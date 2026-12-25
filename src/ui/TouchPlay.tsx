@@ -6,10 +6,14 @@ import { createScreenLock, preventGestures } from "../touch/guard";
 import type { Act } from "./App";
 import { editorStore, notePart, recordingStore } from "./layoutState";
 import { useStore } from "./store";
+import { ChordDialog } from "./ChordDialog";
+import { TouchChords } from "./TouchChords";
 import { TouchSettings } from "./TouchSettings";
+import { TouchSizer } from "./TouchSizer";
+import { SIZES_OF, useSizes } from "./touchSizes";
 import { TouchSurface, type Drawn } from "./TouchSurface";
 import {
-  colsRange, colsStore, hasKeys, layoutStore, shownCols, shownLayout, sizeStore, slideStore, turnStore, type Box, type Layout,
+  hasKeys, layoutStore, shownLayout, slideStore, turnStore, type Box, type Layout,
 } from "./touchState";
 import { runUiAction } from "./uiActions";
 import { useThrough } from "./useThrough";
@@ -30,13 +34,14 @@ interface Props {
 /** 画面いっぱいの楽器。音は getLiveInput() を通すので、記録も鍵盤と同じように働く。 */
 export function TouchPlay({ song, engine, playing, act, error, onDismissError, onClose }: Props) {
   const layout = useStore(layoutStore);
-  const size = useStore(sizeStore);
   const slide = useStore(slideStore);
   const turn = useStore(turnStore);
   const part = notePart(useStore(editorStore));
   const recording = useStore(recordingStore);
   const through = useThrough(engine, song);
-  const [settings, setSettings] = useState(false);
+  const [panel, setPanel] = useState<"sizes" | "chords" | "settings" | null>(null);
+  const [registering, setRegistering] = useState(false);
+  const toggle = (next: "sizes" | "chords" | "settings") => setPanel(panel === next ? null : next);
   const [box, setBox] = useState<Box>({ width: Infinity, height: Infinity });
   const [drawn, setDrawn] = useState<Drawn>({ notes: [], start: 0, atLow: true, atHigh: true });
   const [keyStart, setKeyStart] = useState<number | null>(null);
@@ -77,17 +82,16 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
     const onKeyDown = (event: KeyboardEvent) => {
       // 「キーボードで弾く」を終えるEscは、そちらが先に使う
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (settings) setSettings(false);
+      if (panel) setPanel(null);
       else onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [settings, onClose]);
+  }, [panel, onClose]);
 
   const shown = shownLayout(layout, box);
-  const chosenCols = colsStore(box);
-  const cols = shownCols(useStore(chosenCols), size, box.width);
-  const colsLimit = colsRange(box.width);
+  const { sizes, limits } = useSizes(shown, box);
+  const sizable = SIZES_OF[shown].length > 0;
   const move = (direction: 1 | -1) => {
     if (shown === "pads") setGridStart(drawn.start + 12 * direction);
     else setKeyStart(drawn.start + 7 * direction);
@@ -97,11 +101,12 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
   const modes = [
     ["鍵盤", hasKeys(layout), lastKeys.current],
     ["パッド", layout === "pads", "pads"],
+    ["コード", layout === "chords", "chords"],
     ["ドラム", layout === "drums", "drums"],
   ] as const;
 
   return (
-    <div ref={root} className="touch-screen" role="dialog" aria-modal="true" aria-label="タッチで弾く" tabIndex={-1}>
+    <div ref={root} className="touch-screen" role="dialog" aria-modal="true" aria-label="タッチで弾く" tabIndex={-1} data-turn={turn}>
       <div className="turnable touch-turnable" data-turn={turn}>
         <div className="touch-bar">
           <div>
@@ -111,44 +116,57 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
                 <button key={name} type="button" aria-pressed={pressed} onClick={() => layoutStore.set(next)}>{name}</button>
               ))}
             </span>
-            {shown === "pads" && (
-              <span className="touch-group" role="group" aria-label="パッドの列の数">
-                <button type="button" aria-label="列を減らす" disabled={cols <= colsLimit.min} onClick={() => chosenCols.set(cols - 1)}>−</button>
-                <span className="touch-cols">{cols}列</span>
-                <button type="button" aria-label="列を増やす" disabled={cols >= colsLimit.max} onClick={() => chosenCols.set(cols + 1)}>＋</button>
-              </span>
-            )}
-            {shown !== "drums" && (
-              <span className="touch-group" role="group" aria-label="音域">
-                <button type="button" aria-label="低い音へ" disabled={drawn.atLow} onClick={() => move(-1)}>◀</button>
-                <span className="touch-range">{range}</span>
-                <button type="button" aria-label="高い音へ" disabled={drawn.atHigh} onClick={() => move(1)}>▶</button>
-              </span>
-            )}
             <button type="button" onClick={() => void act(playing ? "stop" : "play")}>{playing ? "■ 停止" : "▶ 再生"}</button>
+            {shown === "chords" && (
+              <button type="button" aria-expanded={panel === "chords"} onClick={() => toggle("chords")}>キーと登録</button>
+            )}
+            {sizable && (
+              <button type="button" aria-expanded={panel === "sizes"} onClick={() => toggle("sizes")}>
+                {shown === "pads" ? "パッドの数" : "鍵盤の大きさ"}
+              </button>
+            )}
+            {(hasKeys(shown) || shown === "pads") && (
+              <span className="touch-group" role="group" aria-label="音域">
+                <button type="button" aria-label="低い音へ" disabled={drawn.atLow} onClick={() => move(-1)}>◀低</button>
+                <span className="touch-range">{range}</span>
+                <button type="button" aria-label="高い音へ" disabled={drawn.atHigh} onClick={() => move(1)}>高▶</button>
+              </span>
+            )}
             <button type="button" className="touch-record" aria-pressed={recording} disabled={through} onClick={() => runUiAction("record-notes")}>
               ● {recording ? "記録中" : "記録"}
             </button>
-            <button type="button" aria-expanded={settings} onClick={() => setSettings(!settings)}>設定</button>
+            <button type="button" aria-expanded={panel === "settings"} onClick={() => toggle("settings")}>設定</button>
           </div>
         </div>
+        {panel === "sizes" && sizable && (
+          <div className="touch-under-bar">
+            <TouchSizer layout={shown} turn={turn} box={box} sizes={sizes} limits={limits} onClose={() => setPanel(null)} />
+          </div>
+        )}
         <TouchSurface
           engine={engine}
           layout={layout}
-          size={size}
+          sizes={sizes}
+          autoWhites={limits.whites.auto}
           slide={slide}
           turn={turn}
           keyStart={keyStart}
           gridStart={gridStart}
-          cols={cols}
           onDrawn={setDrawn}
           onMeasure={setBox}
         />
-        {settings && (
-          <div className="touch-backdrop" onClick={(event) => event.target === event.currentTarget && setSettings(false)}>
-            <div className="touch-settings" role="group" aria-label="タッチで弾く設定">
-              <button type="button" className="touch-close" onClick={() => setSettings(false)}>閉じる</button>
-              <TouchSettings song={song} act={act} box={box} />
+        {(panel === "settings" || (panel === "chords" && shown === "chords")) && (
+          <div className="touch-backdrop" onClick={(event) => event.target === event.currentTarget && setPanel(null)}>
+            <div className="touch-settings" role="group" aria-label={panel === "chords" ? "キーとコードの登録" : "タッチで弾く設定"}>
+              <button type="button" className="touch-close" onClick={() => setPanel(null)}>閉じる</button>
+              {panel === "chords" ? (
+                <TouchChords onRegister={() => {
+                  setPanel(null);
+                  setRegistering(true);
+                }} />
+              ) : (
+                <TouchSettings song={song} act={act} box={box} />
+              )}
             </div>
           </div>
         )}
@@ -159,6 +177,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
           </div>
         )}
       </div>
+      {registering && <ChordDialog engine={engine} onClose={() => setRegistering(false)} />}
     </div>
   );
 }

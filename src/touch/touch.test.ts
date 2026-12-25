@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KEY_PITCHES, PITCHES } from "../core/song";
 import { PAD_KEYMAPS } from "../live/keymap";
 import { gridCells, isBlackNote, keyRange, whiteCount } from "./layout";
-import { lockPoint, slideAmount, upDistance } from "./slide";
+import { lockPoint, ratioAlong, slideAmount, upDistance } from "./slide";
 
 describe("格子の並び", () => {
   it("キー配置の「パッドの並び」と同じ", () => {
@@ -58,5 +58,15 @@ describe("指の上下", () => {
 
   it("最初の12pxは効かせない", () => {
     expect([0, 12, -12, 20, -30].map(slideAmount)).toEqual([0, 0, -0, 8, -18]);
+  });
+});
+
+describe("つまみ", () => {
+  it("画面を回していても、つまみに沿って左端から測る", () => {
+    const box = { left: 100, top: 200, right: 200, bottom: 300 };
+    expect(ratioAlong("none", box, { x: 125, y: 0 })).toBe(0.25);
+    expect(ratioAlong("right", box, { x: 0, y: 225 })).toBe(0.25);
+    expect(ratioAlong("left", box, { x: 0, y: 275 })).toBe(0.25);
+    expect([90, 110, 150, 190, 250].map((x) => ratioAlong("none", box, { x, y: 0 }, 10))).toEqual([0, 0, 0.5, 1, 1]);
   });
 });

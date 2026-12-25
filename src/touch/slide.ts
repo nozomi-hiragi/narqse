@@ -22,3 +22,10 @@ export const lockPoint = (turn: Turn, start: Point, now: Point): Point =>
 
 /** 効かない幅を超えた分だけ。 */
 export const slideAmount = (up: number): number => Math.sign(up) * Math.max(0, Math.abs(up) - REST_PX);
+
+/** 横長のつまみの、左端から右端までのどこを指しているか（0〜1）。画面を回していても、つまみに沿って測る。 */
+export function ratioAlong(turn: Turn, box: { left: number; top: number; right: number; bottom: number }, { x, y }: Point, inset = 0): number {
+  const [from, to, at] =
+    turn === "right" ? [box.top, box.bottom, y] : turn === "left" ? [-box.bottom, -box.top, -y] : [box.left, box.right, x];
+  return Math.min(1, Math.max(0, (at - from - inset) / Math.max(1, to - from - inset * 2)));
+}

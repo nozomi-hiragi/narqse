@@ -9,22 +9,43 @@
 .touch-bar button { min-width: 40px; height: 40px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
 .touch-group { display: flex; align-items: center; gap: 2px; }
 .touch-range { min-width: 5.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.touch-cols { min-width: 2.8em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .touch-bar button[aria-pressed="true"], .touch-choices button[aria-pressed="true"] { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
 .touch-bar .touch-record[aria-pressed="true"] { border-color: var(--danger); background: var(--danger); }
 /* せまいときは2行までに収める */
 @container (max-width: 760px) {
   .touch-bar > div { gap: 4px 6px; }
   .touch-bar button { min-width: 32px; padding: 0 6px; font-size: 13px; }
-  .touch-range { min-width: 5em; font-size: 12px; }
-  .touch-cols { min-width: 2.3em; font-size: 12px; }
+  .touch-range { min-width: 4.6em; font-size: 12px; }
+  .touch-group button { padding: 0 4px; }
+}
+/* 縦向きのスマホで2行に収める。今の高さは、鍵の「ド4」で分かる */
+@container (max-width: 350px) {
+  .touch-range { display: none; }
 }
 
 .touch-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
 .touch-rows { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.touch-stage[data-layout="keysDrums"] .surface-pads { flex: 0 0 35%; }
+/* 低くした分は上を空けて、手前にそろえる */
+.touch-stage:is([data-layout="keys"], [data-layout="keys2"]) .touch-rows { flex: 0 0 var(--keys-height); margin-top: auto; }
+.touch-stage[data-layout="keysDrums"] .surface-pads { flex: 0 0 var(--drums-share); }
 .touch-stage[data-layout="keysDrums"] .pad { padding: 0; font-size: 15px; }
 .touch-stage[data-layout="keysDrums"][data-wide="true"] { flex-direction: row; }
+
+/* 大きさのパネル。演奏面の広さを変えないように、場所を取らずに重ねる */
+.touch-under-bar { container-type: inline-size; position: relative; z-index: 4; height: 0; margin-bottom: -8px; }
+.touch-sizer { position: absolute; top: 0; right: 0; box-sizing: border-box; width: min(28rem, 100%); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.55); font-size: 13px; touch-action: none; }
+.touch-sizer-row { display: grid; grid-template-columns: 6em 40px minmax(0, 1fr) 40px 4.5em; align-items: center; gap: 6px; }
+.touch-sizer-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.touch-sizer-track { height: 40px; touch-action: none; }
+.touch-sizer-track input { display: block; width: 100%; height: 100%; margin: 0; pointer-events: none; }
+.touch-sizer button { min-height: 40px; padding: 0 10px; }
+.touch-sizer-foot { display: flex; justify-content: flex-end; gap: 6px; }
+/* せまいときは、名前と今の大きさを上に置いて、つまみを長くする */
+@container (max-width: 480px) {
+  .touch-sizer-row { grid-template-columns: 40px minmax(0, 1fr) 40px; row-gap: 0; }
+  .touch-sizer-row > span { grid-area: 1 / 1 / 2 / 3; }
+  .touch-sizer-row output { grid-area: 1 / 2 / 2 / 4; }
+}
 
 .touch-backdrop { position: absolute; inset: 0; z-index: 5; display: flex; justify-content: flex-end; align-items: flex-start; padding: 56px 12px 12px; background: rgb(0 0 0 / 0.4); }
 .touch-settings { box-sizing: border-box; width: min(30rem, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.55); }
@@ -35,3 +56,8 @@
 .touch-choices > div { display: flex; flex-wrap: wrap; gap: 4px; }
 .touch-choices button { min-width: 44px; min-height: 40px; padding: 0 10px; }
 .touch-error { position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 6; }
+
+/* コードの登録の画面も、弾く向きに合わせて回す */
+.touch-screen .chord-dialog { user-select: text; -webkit-user-select: text; }
+.touch-screen:is([data-turn="right"], [data-turn="left"]) > .chord-dialog { inset: 50% auto auto 50%; margin: 0; width: min(44rem, calc(100dvh - 24px)); max-width: none; max-height: calc(100dvw - 24px); translate: -50% -50%; rotate: 90deg; }
+.touch-screen[data-turn="left"] > .chord-dialog { rotate: -90deg; }

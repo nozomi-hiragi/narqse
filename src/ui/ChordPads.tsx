@@ -8,7 +8,8 @@ import { useUiAction } from "./uiActions";
 import { chordStore, useChords } from "./useChords";
 import "./chords.css";
 
-const pad = (slot: number, chord: Chord | null, key: ChordKey): Pad =>
+/** コードのボタンに書くもの。タッチで弾く画面でも使う。 */
+export const pad = (slot: number, chord: Chord | null, key: ChordKey): Pad =>
   chord
     ? { slot, name: chordName(chord, key), sub: chordPitches(chord).map(solfege).join("・") }
     : { slot, name: "＋", empty: true };

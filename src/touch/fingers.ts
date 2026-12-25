@@ -2,7 +2,7 @@
 import { lockPoint, slideAmount, upDistance, type Point } from "./slide";
 import type { Turn } from "./turn";
 
-export type Kind = "note" | "drum";
+export type Kind = "note" | "chord" | "drum";
 /** 上向きの移動量を受け取る。nullは、動かしていた指が離れた。 */
 export type OnSlide = (up: number | null) => void;
 
@@ -23,7 +23,7 @@ interface Finger {
   note: boolean;
 }
 
-const kindOf = (element: HTMLElement | null): Kind => (element?.dataset.kind === "drum" ? "drum" : "note");
+const kindOf = (element: HTMLElement | null): Kind => ((element?.dataset.kind as Kind | undefined) ?? "note");
 const mark = (element: HTMLElement) => `${kindOf(element)}:${element.dataset.value}`;
 
 export function trackFingers(box: HTMLElement, handlers: FingerHandlers) {
@@ -63,7 +63,7 @@ export function trackFingers(box: HTMLElement, handlers: FingerHandlers) {
     state.target = target;
     const finger = String(event.pointerId);
     // ドラムは叩いたら終わりなので、外れても知らせない
-    if (previous && kindOf(previous) === "note" && (!target || kindOf(target) === "drum")) handlers.leave(finger);
+    if (previous && kindOf(previous) !== "drum" && (!target || kindOf(target) === "drum")) handlers.leave(finger);
     if (target) handlers.enter(finger, Number(target.dataset.value), kindOf(target));
     paint();
   }
@@ -74,7 +74,7 @@ export function trackFingers(box: HTMLElement, handlers: FingerHandlers) {
     const state: Finger = { target: null, start: { x: event.clientX, y: event.clientY }, note: false };
     fingers.set(event.pointerId, state);
     move(event);
-    state.note = state.target !== null && kindOf(state.target) === "note";
+    state.note = state.target !== null && kindOf(state.target) !== "drum";
   }
 
   function lift(event: PointerEvent): void {

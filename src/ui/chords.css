@@ -65,6 +65,8 @@
 @media (pointer: coarse) {
   .chord-dialog button, .chord-dialog select { min-height: 32px; }
   .chord-dialog .chord-keys .chord-key.black { min-height: 0; }
+  /* 指で選べるように、白鍵1つを約42pxにする（横にスクロールできる） */
+  .chord-dialog .chord-keys { min-width: 1218px; }
 }
 @media (max-width: 480px) {
   .chord-slots button { font-size: 12px; padding-inline: 1px; }
