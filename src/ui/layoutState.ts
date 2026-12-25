@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { createStore } from "./store";
 
-export const PANELS = ["keyboard", "recording", "mixer"] as const;
+export const PANELS = ["keyboard", "recording", "mixer", "effects"] as const;
 export type Panel = (typeof PANELS)[number];
-export const PANEL_NAMES: Record<Panel, string> = { keyboard: "鍵盤", recording: "録音", mixer: "ミキサー" };
+export const PANEL_NAMES: Record<Panel, string> = { keyboard: "鍵盤", recording: "録音", mixer: "ミキサー", effects: "音の加工" };
 
 // 高さがない画面では、パネルが打ち込み画面を隠すので、初めての人には打ち込み画面から見せる
 const lowAtStart = typeof window !== "undefined" && window.matchMedia?.("(max-height: 500px)").matches;
@@ -21,6 +21,7 @@ export const activityStores = {
   keyboard: createStore<string>(""),
   recording: createStore<string>(""),
   mixer: createStore<string>(""),
+  effects: createStore<string>(""),
 } as const;
 
 /** 縦に長いスマホなど、幅がせまい画面。 */

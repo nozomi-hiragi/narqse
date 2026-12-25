@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent } from "react";
 import type { Song } from "../core/song";
 import type { Engine, Recorder } from "../core/types";
 import type { Act } from "./App";
+import { EffectsPanel } from "./EffectsPanel";
 import { HintLine } from "./HintLine";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { KeymapDialog } from "./KeymapDialog";
@@ -11,7 +12,7 @@ import { RecordingPanel } from "./RecordingPanel";
 import { useStore } from "./store";
 import "./bottom-panel.css";
 
-/** 下のパネル。音や録音が止まらないように、3つとも常に置いて、出さないものは隠す。 */
+/** 下のパネル。音や録音が止まらないように、どれも常に置いて、出さないものは隠す。 */
 export function BottomPanel({ song, engine, recorder, act }: {
   song: Song;
   engine: Engine;
@@ -67,6 +68,9 @@ export function BottomPanel({ song, engine, recorder, act }: {
       </div>
       <div className="bottom-pane" role="tabpanel" id="bottom-pane-mixer" aria-labelledby="bottom-tab-mixer" hidden={panel !== "mixer"}>
         <MixerPanel song={song} act={act} />
+      </div>
+      <div className="bottom-pane" role="tabpanel" id="bottom-pane-effects" aria-labelledby="bottom-tab-effects" hidden={panel !== "effects"}>
+        <EffectsPanel song={song} act={act} />
       </div>
     </div>
   );

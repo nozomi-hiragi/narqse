@@ -2,6 +2,7 @@ import { memo, useCallback } from "react";
 import { DRUM_SOUNDS, songSteps, type DrumSound, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
+import { DrumKitSelect } from "./DrumKitSelect";
 import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
@@ -64,6 +65,7 @@ export function DrumGrid({ song, engine, playing, act }: {
     <section className="panel drums" aria-labelledby="drums-title">
       <div className="panel-head">
         <h2 id="drums-title">ドラム</h2>
+        <DrumKitSelect song={song} engine={engine} act={act} />
         <VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />
         <span className="hint" title="押すと付き、もう一度で消えます。">押すと付き、もう一度で消えます。</span>
       </div>
