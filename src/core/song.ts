@@ -1,0 +1,103 @@
+import { z } from "zod";
+
+export const STEPS_PER_BEAT = 4;
+export const BEATS_PER_BAR = 4;
+export const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR;
+export const BARS = 2;
+export const MAX_STEPS = BARS * STEPS_PER_BAR;
+
+export const TEMPO_MIN = 40;
+export const TEMPO_MAX = 240;
+
+export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
+
+/** 低い音から順。外れた音が出にくいように、ハ長調の音だけにしている。 */
+export const PITCHES = [
+  "C4", "D4", "E4", "F4", "G4", "A4", "B4",
+  "C5", "D5", "E5", "F5", "G5", "A5", "B5",
+  "C6",
+] as const;
+
+export const VOLUME_TARGETS = ["master", "drums", "melody"] as const;
+
+export const drumSoundSchema = z.enum(DRUM_SOUNDS);
+export const pitchSchema = z.enum(PITCHES);
+export const volumeTargetSchema = z.enum(VOLUME_TARGETS);
+export const stepSchema = z.int().min(0).max(MAX_STEPS - 1);
+export const lengthSchema = z.int().min(1).max(MAX_STEPS);
+export const tempoSchema = z.int().min(TEMPO_MIN).max(TEMPO_MAX);
+export const volumeSchema = z.int().min(0).max(100);
+
+export const drumHitSchema = z.strictObject({ sound: drumSoundSchema, step: stepSchema });
+export const noteSchema = z
+  .strictObject({ pitch: pitchSchema, start: stepSchema, length: lengthSchema })
+  .refine((note) => note.start + note.length <= MAX_STEPS, "音符が曲の終わりをはみ出しています");
+
+export type DrumSound = z.infer<typeof drumSoundSchema>;
+export type Pitch = z.infer<typeof pitchSchema>;
+export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
+export type DrumHit = Readonly<z.infer<typeof drumHitSchema>>;
+export type Note = Readonly<z.infer<typeof noteSchema>>;
+
+export const songSchema = z
+  .strictObject({
+    version: z.literal(1),
+    bars: z.literal(BARS),
+    tempo: tempoSchema,
+    volumes: z.strictObject({ master: volumeSchema, drums: volumeSchema, melody: volumeSchema }),
+    drums: z.array(drumHitSchema).readonly(),
+    melody: z.array(noteSchema).readonly(),
+  })
+  .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
+  .refine((song) => !hasOverlap(song.melody), "同じ高さの音符が重なっています");
+
+export type Song = Readonly<z.infer<typeof songSchema>>;
+
+export function songSteps(song: Song): number {
+  return song.bars * STEPS_PER_BAR;
+}
+
+export function notesOverlap(a: Note, b: Note): boolean {
+  return a.pitch === b.pitch && a.start < b.start + b.length && b.start < a.start + a.length;
+}
+
+function hasDuplicateHits(hits: readonly DrumHit[]): boolean {
+  return new Set(hits.map((hit) => `${hit.sound}:${hit.step}`)).size !== hits.length;
+}
+
+function hasOverlap(notes: readonly Note[]): boolean {
+  return notes.some((note, i) => notes.slice(i + 1).some((other) => notesOverlap(note, other)));
+}
+
+export function sortDrums(hits: readonly DrumHit[]): DrumHit[] {
+  return [...hits].sort(
+    (a, b) => a.step - b.step || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound),
+  );
+}
+
+export function sortNotes(notes: readonly Note[]): Note[] {
+  return [...notes].sort(
+    (a, b) => a.start - b.start || PITCHES.indexOf(a.pitch) - PITCHES.indexOf(b.pitch),
+  );
+}
+
+const hits = (sound: DrumSound, steps: number[]): DrumHit[] => steps.map((step) => ({ sound, step }));
+const note = (pitch: Pitch, start: number, length: number): Note => ({ pitch, start, length });
+
+/** 初めて開いたときの見本。再生を押すだけで音が鳴るようにする。 */
+export const EXAMPLE_SONG: Song = {
+  version: 1,
+  bars: BARS,
+  tempo: 110,
+  volumes: { master: 80, drums: 80, melody: 70 },
+  drums: sortDrums([
+    ...hits("kick", [0, 8, 10, 16, 24, 26]),
+    ...hits("snare", [4, 12, 20, 28]),
+    ...hits("hihat", [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]),
+    ...hits("clap", [28]),
+  ]),
+  melody: sortNotes([
+    note("E4", 0, 2), note("G4", 3, 2), note("A4", 6, 2), note("C5", 8, 4), note("A4", 13, 2),
+    note("G4", 16, 3), note("D4", 20, 2), note("E4", 22, 2), note("C4", 24, 6),
+  ]),
+};

@@ -1,3 +1,38 @@
 # Narqse（ならせ）
 
-初心者でも使いやすい、ブラウザで動くDAWです。
+初心者でも使いやすい、ブラウザで動くDAWの試作です。サーバーは使わず、曲は開いたブラウザの中に保存します。
+
+公開版: https://nozomi-hiragi.github.io/narqse/
+
+ドラムとメロディをマス目に打ち込み、ループ再生できます。テンポと音量の調整、元に戻す／やり直す、自動保存に対応しています。
+
+## 動かし方
+
+```sh
+npm install
+npm run dev
+```
+
+## 確認コマンド
+
+- `npm run typecheck`: 型の確認
+- `npm test`: テスト（vitest）
+- `npm run build`: 型の確認のあとに本番用ビルド
+- `npm run preview`: ビルドした結果の確認
+
+## フォルダの役割
+
+- `src/core/`: 曲の型、履歴、共通の命令。Reactにも、DOMにも、Web Audioにも依存しません。
+- `src/audio/`: Web Audioでの再生と音色の合成。
+- `src/storage/`: localStorageへの自動保存と読み込み。
+- `src/ui/`: Reactの部品とCSS。
+- `src/main.tsx`: 上の部品を組み立てて画面に出す場所。
+- `qizu/`: 外のプログラムとつなぐための汎用プロトコル。`src/` は参照しません。詳しくは `qizu/README.md`。
+
+## 公開
+
+`main` に入ると、GitHub Actionsがテストとビルドをして、GitHub Pagesに公開します。
+
+## 決まり
+
+**曲を変える操作は、画面からも必ず共通の命令（`src/core/commands.ts`）を通します。** UIが履歴（history）を直接書き換えてはいけません。命令の一覧は、画面と将来の外部接続の両方で同じものを使います。

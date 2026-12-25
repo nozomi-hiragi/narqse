@@ -1,0 +1,172 @@
+import { z } from "zod";
+import {
+  MAX_STEPS,
+  TEMPO_MAX,
+  TEMPO_MIN,
+  drumSoundSchema,
+  lengthSchema,
+  notesOverlap,
+  pitchSchema,
+  songSteps,
+  sortDrums,
+  sortNotes,
+  stepSchema,
+  tempoSchema,
+  volumeSchema,
+  volumeTargetSchema,
+  type Song,
+} from "./song";
+import { CommandError, type Command, type History, type Transport } from "./types";
+
+export { CommandError, type Command };
+
+const japanese = z.locales.ja().localeError;
+
+function define<S extends z.ZodType>(
+  name: string,
+  description: string,
+  schema: S,
+  run: (input: z.output<S>) => unknown,
+): Command {
+  return {
+    name,
+    description,
+    inputSchema: z.toJSONSchema(schema) as Record<string, unknown>,
+    execute(input) {
+      const parsed = schema.safeParse(input, { error: japanese });
+      if (!parsed.success) {
+        const reasons = parsed.error.issues
+          .map((issue) => (issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message))
+          .join(" / ");
+        throw new CommandError(`${name} の入力が正しくありません。${reasons}`);
+      }
+      return run(parsed.data);
+    },
+  };
+}
+
+const pitch = pitchSchema.describe("音の高さ。C4（低いド）から C6（高いド）までのハ長調の音。C=ド、D=レ、E=ミ");
+const step = stepSchema.describe(
+  `位置。16分音符を1ステップとして0始まり（0〜${MAX_STEPS - 1}）。4ステップで1拍、16ステップで1小節`,
+);
+const none = z.strictObject({});
+
+export function createCommands({ history, transport }: { history: History; transport: Transport }): Command[] {
+  /** 変更して、実際に変わったかを返す */
+  function apply(change: (song: Song) => Song, mergeKey?: string): boolean {
+    const before = history.getSong();
+    history.update(change, mergeKey);
+    return history.getSong() !== before;
+  }
+
+  return [
+    define(
+      "get_song",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、ドラム、メロディと、総ステップ数（16分音符の数）が分かる。",
+      none,
+      () => ({ song: history.getSong(), totalSteps: songSteps(history.getSong()) }),
+    ),
+    define(
+      "add_note",
+      `メロディに音符を置く。start は開始ステップ（0始まり）、length は長さ（ステップ数）。start + length は ${MAX_STEPS} 以下。同じ高さで重なる古い音符は取り除かれる。違う高さは重ねて和音にできる。`,
+      z
+        .strictObject({
+          pitch,
+          start: step,
+          length: lengthSchema.describe("長さ（16分音符の数）。4で1拍"),
+        })
+        .refine(
+          (note) => note.start + note.length <= MAX_STEPS,
+          `音符が曲の終わりをはみ出します。start + length は ${MAX_STEPS} 以下にしてください`,
+        ),
+      (note) => {
+        const removed = history.getSong().melody.filter((old) => notesOverlap(old, note));
+        const changed = apply((song) => ({
+          ...song,
+          melody: sortNotes([...song.melody.filter((old) => !notesOverlap(old, note)), note]),
+        }));
+        return { changed, removed: changed ? removed : [] };
+      },
+    ),
+    define(
+      "remove_note",
+      "指定した高さで、指定したステップを覆っている音符を消す。音符がなければ何もしない。",
+      z.strictObject({ pitch, step }),
+      (input) => ({
+        changed: apply((song) => ({
+          ...song,
+          melody: song.melody.filter(
+            (n) => !(n.pitch === input.pitch && n.start <= input.step && input.step < n.start + n.length),
+          ),
+        })),
+      }),
+    ),
+    define(
+      "set_drum",
+      "ドラムを指定のステップで鳴らす（on=true）か消す（on=false）。kick=バスドラム、snare=スネア、hihat=ハイハット、clap=クラップ。",
+      z.strictObject({
+        sound: drumSoundSchema.describe("ドラムの音の種類"),
+        step,
+        on: z.boolean().describe("true で鳴らす、false で消す"),
+      }),
+      ({ sound, step: at, on }) => ({
+        changed: apply((song) => {
+          const others = song.drums.filter((hit) => hit.sound !== sound || hit.step !== at);
+          return { ...song, drums: on ? sortDrums([...others, { sound, step: at }]) : others };
+        }),
+      }),
+    ),
+    define("clear_song", "音符とドラムをすべて消す。テンポと音量は残る。undo で戻せる。", none, () => ({
+      changed: apply((song) => ({ ...song, drums: [], melody: [] })),
+    })),
+    define(
+      "set_tempo",
+      `テンポを変える。単位はBPM（1分あたりの拍数）、${TEMPO_MIN}〜${TEMPO_MAX}の整数。`,
+      z.strictObject({ tempo: tempoSchema.describe("テンポ（BPM）") }),
+      ({ tempo }) => ({ changed: apply((song) => ({ ...song, tempo }), "set_tempo") }),
+    ),
+    define(
+      "set_volume",
+      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）。volume は0（無音）〜100の整数。",
+      z.strictObject({
+        target: volumeTargetSchema.describe("音量を変える対象"),
+        volume: volumeSchema.describe("音量（0〜100）"),
+      }),
+      ({ target, volume }) => ({
+        changed: apply(
+          (song) => ({ ...song, volumes: { ...song.volumes, [target]: volume } }),
+          `set_volume:${target}`,
+        ),
+      }),
+    ),
+    define("undo", "直前の曲の変更を元に戻す。再生と停止は対象外。", none, () => ({ changed: history.undo() })),
+    define("redo", "元に戻した変更をやり直す。", none, () => ({ changed: history.redo() })),
+    define(
+      "play",
+      "曲を先頭からループ再生する。再生中なら何もしない。ブラウザの制限で、画面が一度も操作されていないと失敗する。",
+      none,
+      async () => {
+        await transport.play();
+        return { playing: true };
+      },
+    ),
+    define("stop", "再生を止める。", none, () => {
+      transport.stop();
+      return { playing: false };
+    }),
+  ];
+}
+
+export async function callCommand(
+  commands: readonly Command[],
+  name: string,
+  input: unknown = {},
+): Promise<unknown> {
+  const command = commands.find((c) => c.name === name);
+  if (!command) {
+    throw new CommandError(
+      `「${name}」という命令はありません。使える命令: ${commands.map((c) => c.name).join(", ")}`,
+    );
+  }
+  return await command.execute(input);
+}

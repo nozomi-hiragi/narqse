@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
+import type { SaveStatus } from "../core/types";
+import type { Act } from "./App";
+import { VolumeSlider } from "./grid";
+
+const SAVE_TEXT: Record<SaveStatus, string> = {
+  saved: "自動保存ずみ",
+  saving: "保存中…",
+  failed: "保存できませんでした",
+};
+
+interface Props {
+  song: Song;
+  playing: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  saveStatus: SaveStatus;
+  act: Act;
+}
+
+export function Header({ song, playing, canUndo, canRedo, saveStatus, act }: Props) {
+  return (
+    <header className="header">
+      <h1 className="logo">
+        Narqse <small>ならせ</small>
+      </h1>
+      <button type="button" className="play" onClick={() => void act(playing ? "stop" : "play")}>
+        <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
+      </button>
+      <Tempo tempo={song.tempo} act={act} />
+      <VolumeSlider label="全体の音量" target="master" value={song.volumes.master} act={act} />
+      <div className="actions">
+        <button type="button" disabled={!canUndo} onClick={() => void act("undo")}>↶ 元に戻す</button>
+        <button type="button" disabled={!canRedo} onClick={() => void act("redo")}>↷ やり直す</button>
+        <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
+      </div>
+      <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
+    </header>
+  );
+}
+
+function Tempo({ tempo, act }: { tempo: number; act: Act }) {
+  // 打ち込み途中の「1」などを命令に渡さないよう、確定するまで手元に持つ
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== "" && Number(draft) !== tempo) void act("set_tempo", { tempo: Number(draft) });
+    setDraft(null);
+  };
+  return (
+    <div className="control">
+      <span>テンポ</span>
+      <input
+        type="range"
+        aria-label="テンポ"
+        min={TEMPO_MIN}
+        max={TEMPO_MAX}
+        value={tempo}
+        onChange={(event) => void act("set_tempo", { tempo: Number(event.target.value) })}
+      />
+      <input
+        type="number"
+        aria-label="テンポの数値（BPM）"
+        min={TEMPO_MIN}
+        max={TEMPO_MAX}
+        value={draft ?? tempo}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+          if (event.key === "Escape") setDraft(null);
+        }}
+      />
+      <span>BPM</span>
+    </div>
+  );
+}

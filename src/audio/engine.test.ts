@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EXAMPLE_SONG } from "../core/song";
+import { createEngine } from "./engine";
+
+/** 予約された音源の開始と停止の時刻だけを記録する、最小の偽物。 */
+let sources: { startedAt: number; stoppedAt: number }[];
+let resumeWorks: boolean;
+
+function fakeNode() {
+  const param = {
+    value: 0,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    setTargetAtTime() {},
+  };
+  return {
+    gain: param,
+    frequency: param,
+    connect: (to: unknown) => to,
+    disconnect() {},
+    addEventListener() {},
+  };
+}
+
+function fakeSource() {
+  const record = { startedAt: Number.NaN, stoppedAt: Number.NaN };
+  sources.push(record);
+  return Object.assign(fakeNode(), {
+    start: (time: number) => void (record.startedAt = time),
+    stop: (time: number) => void (record.stoppedAt = time),
+  });
+}
+
+class FakeAudioContext {
+  state = "suspended";
+  currentTime = 0;
+  sampleRate = 100;
+  destination = {};
+  resume = () =>
+    resumeWorks
+      ? Promise.resolve().then(() => void (this.state = "running"))
+      : new Promise<void>(() => {});
+  createGain = fakeNode;
+  createBiquadFilter = fakeNode;
+  createDynamicsCompressor = fakeNode;
+  createOscillator = fakeSource;
+  createBufferSource = fakeSource;
+  createBuffer = () => ({ getChannelData: () => new Float32Array(1) });
+}
+
+beforeEach(() => {
+  sources = [];
+  resumeWorks = true;
+  vi.useFakeTimers();
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** 1ステップ目で鳴る数（見本の曲は kick、hihat、E4）。 */
+const FIRST_STEP_SOUNDS = 3;
+
+describe("createEngine", () => {
+  it("play()を連打しても二重に鳴らない", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    await Promise.all([engine.play(), engine.play()]);
+    await engine.play();
+    expect(engine.isPlaying()).toBe(true);
+    expect(sources).toHaveLength(FIRST_STEP_SOUNDS);
+    engine.stop();
+  });
+
+  it("resumeを待つ間にstop()したら始めない", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    const playing = engine.play();
+    engine.stop();
+    await playing;
+    expect(engine.isPlaying()).toBe(false);
+    expect(sources).toHaveLength(0);
+  });
+
+  it("待つ間に止めてすぐ再生しても1回分だけ鳴る", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    const first = engine.play();
+    engine.stop();
+    await Promise.all([first, engine.play()]);
+    expect(sources).toHaveLength(FIRST_STEP_SOUNDS);
+    engine.stop();
+  });
+
+  it("停止で予約済みの音を止める", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    await engine.play();
+    engine.stop();
+    expect(sources.every((source) => source.stoppedAt <= 0.03)).toBe(true);
+    expect(engine.currentStep()).toBeNull();
+  });
+
+  it("runningにならなければ約1秒でCommandError", async () => {
+    resumeWorks = false;
+    const engine = createEngine(() => EXAMPLE_SONG);
+    const result = expect(engine.play()).rejects.toMatchObject({
+      name: "CommandError",
+      message: "画面を一度クリックしてから再生してください",
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await result;
+    expect(engine.isPlaying()).toBe(false);
+  });
+});
