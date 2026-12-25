@@ -9,7 +9,7 @@ import { countOutside, fitRange, MAX_LOW, MIN_LOW, rangePitches, revealAdded } f
 import { midiToPitch } from "../live/pitch";
 import type { Act } from "./App";
 import {
-  Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
+  Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { editorStore, useCompact } from "./layoutState";
 import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
@@ -156,8 +156,7 @@ function reveal(scroller: HTMLElement, rows: readonly Pitch[], notes: readonly N
   const middle = rangePitches(low).filter((pitch) => pitch.startsWith("C") && !isBlackKey(pitch)).slice(1, 3);
   const at = found.length > 0 ? found : middle.map((pitch) => rows.indexOf(pitch));
   const center = ((Math.min(...at) + Math.max(...at) + 1) / 2) * (body.offsetHeight / rows.length);
-  // body.offsetTop は、上に残る目盛りの高さ
-  scroller.scrollTop = center - (scroller.clientHeight - body.offsetTop) / 2;
+  scroller.scrollTop = center - (scroller.clientHeight - bodyTop(scroller, body)) / 2;
 }
 
 /** その高さの音符を、行に渡す文字列にする。 */

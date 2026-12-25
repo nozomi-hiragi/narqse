@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { pitchName, solfege, type Pitch } from "../core/song";
 import type { PitchListener, PitchState } from "../hum/listener";
 import { revealRange } from "../live/melodyRange";
+import { bodyTop } from "./grid";
 import { createStore, useStore } from "./store";
 import "./pick.css";
 
@@ -106,8 +107,7 @@ export function usePickFollow(
       const row = scroller?.querySelector<HTMLElement>(".row[data-lit]");
       const body = row?.parentElement;
       if (!scroller || !row || !body) return;
-      // body.offsetTop は、上に残る目盛りの高さ
-      const height = scroller.clientHeight - body.offsetTop;
+      const height = scroller.clientHeight - bodyTop(scroller, body);
       if (row.offsetTop >= scroller.scrollTop && row.offsetTop + row.offsetHeight <= scroller.scrollTop + height) return;
       scroller.scrollTop = row.offsetTop - (height - row.offsetHeight) / 2;
     });
