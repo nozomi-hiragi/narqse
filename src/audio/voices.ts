@@ -1,5 +1,6 @@
 import { allPatterns } from "../core/patterns";
 import type { DrumKit, DrumSound, MelodySound, Pitch, Song } from "../core/song";
+import type { Bend } from "./bend";
 import { DRUM_MAX_SEC, renderDrum, SAMPLE_RATE } from "./drumKits";
 import { renderPlucked, type PluckedSound } from "./plucked";
 import { PITCH_FREQUENCIES } from "./timing";
@@ -220,17 +221,17 @@ function synthTone(ctx: BaseAudioContext, out: AudioNode, frequency: number, ton
     });
     sources.push(lfo);
   }
-  return { sources, gain: envelope.gain };
+  return { sources, pitched: oscillators, gain: envelope.gain };
 }
 
-/** メロディの音源。鳴らし方（音量の包絡）は呼び出し側で決める。 */
+/** メロディの音源。鳴らし方（音量の包絡）は呼び出し側で決める。pitched は、高さを持つ音源（ビブラートの揺れを除く）。 */
 function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound, start: number) {
   const tone = TONES[sound];
   const frequency = PITCH_FREQUENCIES[pitch];
   if (!("plucked" in tone)) return { tone, ...synthTone(ctx, out, frequency, tone, start) };
   const source = ctx.createBufferSource();
   source.buffer = pluckedBuffer(ctx, tone.plucked, pitch);
-  return { tone, sources: [source] as AudioScheduledSourceNode[], gain: connect(ctx, source, out).gain };
+  return { tone, sources: [source] as AudioScheduledSourceNode[], pitched: [source], gain: connect(ctx, source, out).gain };
 }
 
 /**
@@ -245,10 +246,11 @@ export function prepareSounds(ctx: BaseAudioContext, song: Song): void {
   }
 }
 
-/** 離すまで鳴り続ける音（ピアノ風やベルは自然に小さくなる）。戻り値を呼ぶと止まる。 */
-export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound): () => void {
+/** 離すまで鳴り続ける音（ピアノ風やベルは自然に小さくなる）。bend を渡すと、高さがそれに合わせてずれる。戻り値を呼ぶと止まる。 */
+export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound, bend?: Bend): () => void {
   const start = ctx.currentTime;
-  const { tone, sources, gain } = melodyTone(ctx, out, pitch, sound, start);
+  const { tone, sources, pitched, gain } = melodyTone(ctx, out, pitch, sound, start);
+  for (const source of pitched) bend?.attach(source);
   gain.setTargetAtTime(tone.peak, start, tone.attack / 3);
   if (tone.decay) gain.setTargetAtTime(tone.peak * tone.sustain, start + tone.attack * 2, tone.decay);
   for (const source of sources) source.start();

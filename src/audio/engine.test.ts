@@ -79,7 +79,19 @@ class FakeAudioContext {
   createChannelMerger = fakeNode;
   createOscillator = () => Object.assign(fakeSource(), { setPeriodicWave() {} });
   createPeriodicWave = () => ({});
-  createBufferSource = fakeSource;
+  createBufferSource = () => Object.assign(fakeSource(), { playbackRate: { value: 1 } });
+  /** 高さのずれの元。音ではないので sources には数えない。 */
+  bends: { target: number; to: unknown[] }[] = [];
+  createConstantSource = () => {
+    const bend = { target: 0, to: [] as unknown[] };
+    this.bends.push(bend);
+    return {
+      offset: { value: 0, setTargetAtTime: (value: number) => void (bend.target = value) },
+      start() {},
+      connect: (to: unknown) => void bend.to.push(to),
+      disconnect() {},
+    };
+  };
   createBuffer = () => ({ getChannelData: () => new Float32Array(1), copyToChannel() {} });
 }
 
@@ -120,6 +132,26 @@ describe("createEngine", () => {
       expect(count).toBeLessThanOrEqual(4);
     }
     expect(sources.every((source) => source.stoppedAt > 0)).toBe(true);
+    engine.stop();
+  });
+
+  it("高さのずれは、弾いた音だけに付く", async () => {
+    let song: Song = { ...EXAMPLE_SONG, melodySound: "piano" };
+    const engine = createEngine(() => song);
+    await engine.play();
+    engine.setBend(-12);
+    const [cents, rate] = context.bends;
+    expect(cents!.target).toBe(-1200);
+    expect(rate!.target).toBe(-0.5);
+    expect(cents!.to).toHaveLength(0);
+    expect(rate!.to).toHaveLength(0);
+
+    engine.noteOn("C4")();
+    expect(rate!.to).toHaveLength(1);
+    // 層が3つとビブラート。ビブラートの速さは変えない
+    song = { ...song, melodySound: "strings" };
+    engine.noteOn("C4")();
+    expect(cents!.to).toHaveLength(3);
     engine.stop();
   });
 

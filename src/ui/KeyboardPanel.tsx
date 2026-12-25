@@ -16,6 +16,7 @@ import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, keyToPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
+import { BendControl } from "./BendControl";
 import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
 import { useStore } from "./store";
 import { useUiAction } from "./uiActions";
@@ -199,6 +200,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
+        <BendControl engine={engine} />
         <Midi player={player} />
         <span className="hint" title={hint}>{hint}</span>
         {narrow && (
