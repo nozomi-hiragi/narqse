@@ -1,15 +1,26 @@
 :root {
-  --bg: #f6f3ee;
-  --panel: #fffdf9;
-  --text: #2b2a28;
-  --muted: #5c584f;
-  --line: #ddd7cc;
-  --beat: #aaa294;
-  --bar: #5c584f;
-  --drum: #b34b16;
-  --melody: #1f62a8;
+  --bg: #14161b;
+  --panel: #1d2027;
+  --control: #282c36;
+  --beat-cell: #252a33;
+  --text: #e9eaee;
+  --muted: #a8adb9;
+  --line: #323844;
+  --beat: #5a6273;
+  --bar: #98a0b2;
+  --drum: #f2935a;
+  --melody: #62adff;
+  --recording: #d09af0;
+  --play: #f5c451;
+  /* --drum などの明るい色の上に置く文字 */
+  --on-accent: #14161b;
+  --danger: #ff7b7b;
+  --danger-bg: #3b1d22;
+  --danger-text: #ffc2c2;
+  --focus: #fff;
   --label: 88px;
-  color-scheme: light;
+  color-scheme: dark;
+  accent-color: var(--melody);
   font-family: system-ui, sans-serif;
 }
 
@@ -17,24 +28,24 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .app { max-width: 1400px; margin: 0 auto; padding: 12px 16px; }
 
 button, input { font: inherit; color: inherit; }
-button { border: 1px solid var(--beat); border-radius: 6px; background: var(--panel); padding: 6px 12px; cursor: pointer; }
+button { border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 6px 12px; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
-:focus-visible { outline: 3px solid #111; outline-offset: 1px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 
 .header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .header-main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .logo { margin: 0; font-size: 24px; }
 .logo small { font-size: 12px; color: var(--muted); font-weight: normal; }
-.play { min-width: 130px; padding: 10px 24px; font-size: 20px; font-weight: bold; background: var(--text); border-color: var(--text); color: #fff; }
+.play { min-width: 130px; padding: 10px 24px; font-size: 20px; font-weight: bold; background: var(--play); border-color: var(--play); color: var(--on-accent); }
 .control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .control input[type="range"] { width: 120px; min-width: 0; }
 .control input[type="number"] { width: 4.5em; }
 .control .value { min-width: 2.2em; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .save { margin-left: auto; font-size: 13px; color: var(--muted); }
-.save-failed { color: #a3101b; font-weight: bold; }
+.save-failed { color: var(--danger); font-weight: bold; }
 
-.error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 12px; border: 2px solid #a3101b; border-radius: 6px; background: #fdecec; color: #7a0b14; }
+.error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 12px; border: 2px solid var(--danger); border-radius: 6px; background: var(--danger-bg); color: var(--danger-text); }
 .hint { font-size: 13px; color: var(--muted); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
@@ -52,8 +63,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cells { flex: 1; position: relative; display: grid; }
 
 .cell { box-sizing: border-box; min-width: 0; height: 30px; padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
-.cell.beat-start { border-left-color: var(--beat); background: #f3efe6; }
-.cell.bar-start { border-left: 3px solid var(--bar); background: #f3efe6; }
+.cell.beat-start { border-left-color: var(--beat); background: var(--beat-cell); }
+.cell.bar-start { border-left: 3px solid var(--bar); background: var(--beat-cell); }
 .ruler .cell { height: 20px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
@@ -61,25 +72,25 @@ button:disabled { opacity: 0.45; cursor: default; }
 .melody .cell { height: 24px; }
 .melody .body .cells { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .melody .row.octave .cell { border-bottom-color: var(--beat); }
-.note { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 5px; background: var(--accent); border: 1px solid #fff; border-left: 4px solid #103a68; pointer-events: none; z-index: 1; }
+.note { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 5px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
 /* 音符の上にいるときもフォーカスの枠が見えるようにする */
 .melody .cells .cell:focus-visible { z-index: 2; }
 
 .playhead-track { position: absolute; top: 0; bottom: 0; left: var(--label); right: 0; pointer-events: none; z-index: 2; overflow: hidden; }
-.playhead { height: 100%; visibility: hidden; box-sizing: border-box; background: rgb(255 196 0 / 0.3); border-inline: 2px solid #9a6a00; }
+.playhead { height: 100%; visibility: hidden; box-sizing: border-box; background: rgb(245 196 81 / 0.25); border-inline: 2px solid var(--play); }
 
 .connect-open.connected { border: 2px solid var(--text); font-weight: bold; }
 
 .connect { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
-.connect::backdrop { background: rgb(0 0 0 / 0.4); }
+.connect::backdrop { background: rgb(0 0 0 / 0.6); }
 .connect h2 { margin: 0; font-size: 18px; }
 .connect h3 { margin: 16px 0 6px; font-size: 15px; }
 .connect p { margin: 6px 0; }
 .connect-head, .connect-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .connect-row { justify-content: flex-start; }
-.connect textarea, .connect input { box-sizing: border-box; font: inherit; color: inherit; background: #fff; border: 1px solid var(--beat); border-radius: 6px; padding: 6px 8px; }
+.connect textarea, .connect input { box-sizing: border-box; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--beat); border-radius: 6px; padding: 6px 8px; }
 .connect textarea { width: 100%; resize: vertical; }
 .connect .connect-row input { flex: 1 1 12rem; min-width: 0; }
 .connect details { margin-top: 8px; }

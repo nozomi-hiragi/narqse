@@ -1,0 +1,6 @@
+.panel.recording { --accent: var(--recording); }
+.recording p { margin: 6px 0; font-size: 14px; }
+.recording-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.recording-count { display: inline-block; min-width: 1.5em; font-size: 32px; text-align: center; vertical-align: middle; }
+.recording-now { font-size: 20px; color: var(--danger); }
+.recording-message { color: var(--danger-text); font-weight: bold; }

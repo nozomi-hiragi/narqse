@@ -1,0 +1,88 @@
+import { stepSeconds } from "../audio/timing";
+import { songSteps, type Note, type Pitch, type Song } from "../core/song";
+import type { Engine } from "../core/types";
+import { quantizeNote } from "./quantize";
+
+interface Held {
+  /** この音を押している指やキー。全部離れたら止める。 */
+  sources: Set<string>;
+  off(): void;
+  /** 記録する場合の、押したときの情報。 */
+  take: { position: number; time: number; tempo: number; totalSteps: number } | null;
+}
+
+export interface PlayerDeps {
+  engine: Pick<Engine, "noteOn" | "position" | "isPlaying">;
+  getSong(): Song;
+  isRecording(): boolean;
+  place(note: Note): void;
+  onChange(held: ReadonlySet<Pitch>): void;
+  /** ミリ秒の時計。 */
+  now?(): number;
+}
+
+/**
+ * 画面の鍵盤、パソコンのキー、MIDIをまとめて受ける。
+ * 同じ高さは1つの音にする（記録した音符どうしが消し合わないように）。
+ */
+export function createPlayer({ engine, getSong, isRecording, place, onChange, now = () => performance.now() }: PlayerDeps) {
+  const held = new Map<Pitch, Held>();
+  const changed = () => onChange(new Set(held.keys()));
+
+  function end(pitch: Pitch, note: Held, record: boolean): void {
+    held.delete(pitch);
+    note.off();
+    const { take } = note;
+    if (!record || !take) return;
+    const length = (now() - take.time) / 1000 / stepSeconds(take.tempo);
+    place({ pitch, ...quantizeNote(take.position, length, take.totalSteps) });
+  }
+
+  function releaseWhere(match: (source: string) => boolean, record = true): void {
+    let ended = false;
+    for (const [pitch, note] of held) {
+      for (const source of note.sources) if (match(source)) note.sources.delete(source);
+      if (note.sources.size > 0) continue;
+      end(pitch, note, record);
+      ended = true;
+    }
+    if (ended) changed();
+  }
+
+  return {
+    press(source: string, pitch: Pitch): void {
+      if (held.get(pitch)?.sources.has(source)) return;
+      // 1つの指やキーが鳴らす音は1つ。
+      releaseWhere((other) => other === source);
+      const current = held.get(pitch);
+      if (current) {
+        current.sources.add(source);
+        return;
+      }
+      let take: Held["take"] = null;
+      if (isRecording() && engine.isPlaying()) {
+        const song = getSong();
+        // 再生を始めた直後で、まだ1音目が聞こえていなければ、先頭とみなす。
+        take = { position: engine.position() ?? 0, time: now(), tempo: song.tempo, totalSteps: songSteps(song) };
+      }
+      held.set(pitch, { sources: new Set([source]), off: engine.noteOn(pitch), take });
+      changed();
+    },
+    release(source: string): void {
+      releaseWhere((other) => other === source);
+    },
+    /** 名前が prefix で始まるものをまとめて離す。 */
+    releasePrefix(prefix: string): void {
+      releaseWhere((source) => source.startsWith(prefix));
+    },
+    releaseAll(): void {
+      releaseWhere(() => true);
+    },
+    /** 部品が消えるとき用。音を止めるだけで、記録はしない。 */
+    silence(): void {
+      releaseWhere(() => true, false);
+    },
+  };
+}
+
+export type Player = ReturnType<typeof createPlayer>;

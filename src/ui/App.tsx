@@ -3,7 +3,9 @@ import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
+import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
+import { RecordingPanel } from "./RecordingPanel";
 import "./app.css";
 
 /** 画面の操作用。成功したらtrue。失敗は画面に出すので、呼ぶ側で例外を扱わなくてよい。 */
@@ -12,7 +14,7 @@ export type Act = (name: string, input?: unknown) => Promise<boolean>;
 // src/core は qizu を参照しないので、接続の部品はここで足す
 type Props = AppProps & { client: Client };
 
-export function App({ history, engine, autosave, run, client }: Props) {
+export function App({ history, engine, autosave, recorder, run, client }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -86,9 +88,11 @@ export function App({ history, engine, autosave, run, client }: Props) {
       <main>
         <DrumGrid song={song} engine={engine} playing={playing} act={act} />
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
+        <KeyboardPanel song={song} engine={engine} act={act} />
+        <RecordingPanel song={song} recorder={recorder} act={act} />
       </main>
       <p className="hint">
-        キーボード: Spaceで再生/停止、⌘/Ctrl+Zで戻す、⇧⌘Z / Ctrl+Yでやり直す、矢印で移動、Enter / Spaceで切り替え、Shift+左右で音符の長さ。狭い画面は目盛りをなぞって横へ移動。
+        困ったら「ヘルプ」へ（?キーでも開きます）。
       </p>
     </div>
   );

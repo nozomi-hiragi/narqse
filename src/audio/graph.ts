@@ -4,6 +4,7 @@ export interface Mixer {
   master: GainNode;
   drums: GainNode;
   melody: GainNode;
+  recording: GainNode;
 }
 
 /**
@@ -20,5 +21,10 @@ export function createMixer(ctx: BaseAudioContext, volumes: Song["volumes"]): Mi
     return node;
   };
   const master = gain(volumes.master, compressor);
-  return { master, drums: gain(volumes.drums, master), melody: gain(volumes.melody, master) };
+  return {
+    master,
+    drums: gain(volumes.drums, master),
+    melody: gain(volumes.melody, master),
+    recording: gain(volumes.recording, master),
+  };
 }

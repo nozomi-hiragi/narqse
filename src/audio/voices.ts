@@ -1,5 +1,6 @@
 import type { DrumSound, Pitch } from "../core/song";
 import { PITCH_FREQUENCIES } from "./timing";
+import type { RecordedAudio } from "../storage/recordings";
 
 /** 鳴らし始めた音源を返す。呼び出し側は停止のためにこれを持っておく。 */
 export type Voice = AudioScheduledSourceNode[];
@@ -98,6 +99,37 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, sound: DrumSound
   }
 }
 
+const ATTACK_SEC = 0.012;
+const PEAK = 0.35;
+const RELEASE_SEC = 0.06;
+
+/** メロディの音色。鳴らし方（音量の包絡）は呼び出し側で決める。 */
+function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch) {
+  const osc = ctx.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.value = PITCH_FREQUENCIES[pitch];
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 2500;
+  return { osc, gain: connect(ctx, osc, out, filter).gain };
+}
+
+/** 離すまで鳴り続ける音。戻り値を呼ぶと止まる。 */
+export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch): () => void {
+  const { osc, gain } = melodyTone(ctx, out, pitch);
+  gain.setTargetAtTime(PEAK, ctx.currentTime, ATTACK_SEC / 3);
+  osc.start();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const now = ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(0, now, RELEASE_SEC / 3);
+    osc.stop(now + RELEASE_SEC * 3);
+  };
+}
+
 export function playNote(
   ctx: BaseAudioContext,
   out: AudioNode,
@@ -105,23 +137,55 @@ export function playNote(
   time: number,
   seconds: number,
 ): Voice {
-  const osc = ctx.createOscillator();
-  osc.type = "triangle";
-  osc.frequency.value = PITCH_FREQUENCIES[pitch];
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 2500;
-  const { gain } = connect(ctx, osc, out, filter);
+  const { osc, gain } = melodyTone(ctx, out, pitch);
 
   // クリックノイズが出ないように、0から立ち上げて0まで下げる。
-  const attack = 0.012;
-  const release = Math.min(0.06, seconds / 2);
+  const release = Math.min(RELEASE_SEC, seconds / 2);
   gain.setValueAtTime(0, time);
-  gain.linearRampToValueAtTime(0.35, time + attack);
+  gain.linearRampToValueAtTime(PEAK, time + ATTACK_SEC);
   gain.linearRampToValueAtTime(0.25, time + seconds - release);
   gain.linearRampToValueAtTime(0, time + seconds);
 
   osc.start(time);
   osc.stop(time + seconds + 0.01);
+  return [osc];
+}
+
+/** 録音を time から鳴らす。endAt（次の周の頭）で切れる。 */
+export function playRecording(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, time: number) {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const fade = ctx.createGain();
+  source.connect(fade).connect(out);
+  source.addEventListener("ended", () => {
+    source.disconnect();
+    fade.disconnect();
+  });
+  source.start(time);
+  return {
+    source,
+    endAt(end: number) {
+      // 切れ目で雑音が出ないように、直前で下げる。
+      fade.gain.setValueAtTime(1, Math.max(time, end - 0.005));
+      fade.gain.linearRampToValueAtTime(0, end);
+      source.stop(end);
+    },
+  };
+}
+
+/** 録った音（モノラル）を AudioBuffer にする。 */
+export function toAudioBuffer(ctx: BaseAudioContext, audio: RecordedAudio): AudioBuffer {
+  const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate);
+  buffer.copyToChannel(audio.samples, 0);
+  return buffer;
+}
+
+/** 録音前のカウントのクリック音。 */
+export function playClick(ctx: BaseAudioContext, out: AudioNode, time: number, accent: boolean): Voice {
+  const osc = ctx.createOscillator();
+  osc.frequency.value = accent ? 1600 : 1100;
+  decay(connect(ctx, osc, out).gain, 0.5, time, 0.05);
+  osc.start(time);
+  osc.stop(time + 0.06);
   return [osc];
 }

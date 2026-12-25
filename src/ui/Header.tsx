@@ -6,6 +6,7 @@ import type { SaveStatus } from "../core/types";
 import type { Act } from "./App";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
+import { HelpDialog } from "./HelpDialog";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saved: "自動保存ずみ",
@@ -44,6 +45,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
         <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
         <ExportButton song={song} onError={onError} />
         <ConnectDialog client={client} />
+        <HelpDialog />
       </div>
     </header>
   );

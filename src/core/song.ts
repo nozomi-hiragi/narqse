@@ -18,7 +18,7 @@ export const PITCHES = [
   "C6",
 ] as const;
 
-export const VOLUME_TARGETS = ["master", "drums", "melody"] as const;
+export const VOLUME_TARGETS = ["master", "drums", "melody", "recording"] as const;
 
 export const drumSoundSchema = z.enum(DRUM_SOUNDS);
 export const pitchSchema = z.enum(PITCHES);
@@ -33,6 +33,16 @@ export const noteSchema = z
   .strictObject({ pitch: pitchSchema, start: stepSchema, length: lengthSchema })
   .refine((note) => note.start + note.length <= MAX_STEPS, "音符が曲の終わりをはみ出しています");
 
+/** 録音の情報。音の本体は大きいので曲には入れず、id で IndexedDB に置く。 */
+export const recordingSchema = z.strictObject({
+  id: z.string().min(1).max(100),
+  durationSec: z.number().positive().max(60),
+  /** 録ったときのテンポ。 */
+  tempo: tempoSchema,
+});
+export const DEFAULT_RECORDING_VOLUME = 80;
+
+export type Recording = Readonly<z.infer<typeof recordingSchema>>;
 export type DrumSound = z.infer<typeof drumSoundSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
@@ -44,7 +54,13 @@ export const songSchema = z
     version: z.literal(1),
     bars: z.literal(BARS),
     tempo: tempoSchema,
-    volumes: z.strictObject({ master: volumeSchema, drums: volumeSchema, melody: volumeSchema }),
+    volumes: z.strictObject({
+      master: volumeSchema,
+      drums: volumeSchema,
+      melody: volumeSchema,
+      recording: volumeSchema,
+    }),
+    recording: recordingSchema.nullable(),
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
   })
@@ -52,6 +68,22 @@ export const songSchema = z
   .refine((song) => !hasOverlap(song.melody), "同じ高さの音符が重なっています");
 
 export type Song = Readonly<z.infer<typeof songSchema>>;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * 録音がなかった版で保存した曲に、足りない項目を補う。
+ * 版の番号は1のまま。検証（songSchema）の前に通す。
+ */
+export function fillMissingSongFields(data: unknown): unknown {
+  if (!isObject(data) || !isObject(data.volumes)) return data;
+  return {
+    recording: null,
+    ...data,
+    volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
+  };
+}
 
 export function songSteps(song: Song): number {
   return song.bars * STEPS_PER_BAR;
@@ -89,7 +121,8 @@ export const EXAMPLE_SONG: Song = {
   version: 1,
   bars: BARS,
   tempo: 110,
-  volumes: { master: 80, drums: 80, melody: 70 },
+  volumes: { master: 80, drums: 80, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
+  recording: null,
   drums: sortDrums([
     ...hits("kick", [0, 8, 10, 16, 24, 26]),
     ...hits("snare", [4, 12, 20, 28]),
