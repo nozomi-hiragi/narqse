@@ -55,7 +55,7 @@ interface Session {
   /** 鳴らしている録音。次の周の頭で切る。 */
   voice?: { id: string; player: ReturnType<typeof playRecording> };
   /** 録音中の1周。テンポとパターンを固定し、1周で予約をやめ、前の録音は鳴らさない。 */
-  take?: { tempo: number; end: number; pattern: PatternId };
+  take?: { tempo: number; end: number; pattern: PatternId; silent: boolean };
   sources: Set<AudioScheduledSourceNode>;
   voices: Set<Scheduled>;
   /** 最初の音を鳴らす時刻。 */
@@ -85,8 +85,11 @@ export interface TakeEngine extends Engine {
   unlock(): AudioContext;
   /** 鍵盤で弾きそうな音とドラムの波形を先に作る。前の分は取りやめる。戻り値でも取りやめる。 */
   warm(part: NotePart, pitches: readonly Pitch[]): () => void;
-  /** 1小節のカウントのあと、曲を先頭から1周だけ鳴らす。 */
-  startTake(): Promise<Take>;
+  /**
+   * 1小節のカウントのあと、曲を先頭から1周だけ鳴らす。
+   * song が false なら曲の音を出さず位置だけ進め、count が false ならカウントの音を出さない。
+   */
+  startTake(options?: { song?: boolean; count?: boolean }): Promise<Take>;
 }
 
 /**
@@ -305,6 +308,11 @@ export function createEngine(
       if (step === 0 && !take) {
         scheduleRecording(ctx, current, song, time, !through || pattern.id === (song.recording?.pattern ?? "A"));
       }
+      // 音を出さない1周も、位置は進める
+      if (take?.silent) {
+        current.queue.push({ ...planned, pattern: pattern.id });
+        continue;
+      }
       for (const hit of pattern.drums) {
         if (hit.step !== step) continue;
         const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time, song.drumKit));
@@ -363,7 +371,7 @@ export function createEngine(
     return current;
   }
 
-  async function startTake(): Promise<Take> {
+  async function startTake({ song: audible = true, count = true } = {}): Promise<Take> {
     stop();
     const target = getGraph();
     const { ctx, master } = target;
@@ -381,8 +389,9 @@ export function createEngine(
     const songStart = countStart + beat * BEATS_PER_BAR;
     const loopSeconds = songSteps(song) * stepSeconds(song.tempo);
     const pattern = song.patternId;
-    const current = start(target, songStart, { tempo: song.tempo, end: songStart + loopSeconds, pattern });
-    for (let i = 0; i < BEATS_PER_BAR; i++) {
+    const end = songStart + loopSeconds;
+    const current = start(target, songStart, { tempo: song.tempo, end, pattern, silent: !audible });
+    for (let i = 0; count && i < BEATS_PER_BAR; i++) {
       // クリックは全体の音量だけに従う。停止で一緒に消えるように覚えておく。
       track(current, playClick(ctx, master, countStart + i * beat, i === 0));
     }
