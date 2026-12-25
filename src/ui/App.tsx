@@ -1,6 +1,7 @@
-import { useCallback, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
+import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
 import type { Pwa } from "../pwa/start";
 import type { SongLibrary } from "../storage/library";
@@ -23,14 +24,14 @@ import "./ease.css";
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
 // src/core は qizu を参照しないので、接続の部品はここで足す
-type Props = AppProps & { client: Client; songs: SongLibrary; pwa: Pwa; hum: HumSession };
+type Props = AppProps & { client: Client; songs: SongLibrary; pwa: Pwa; hum: HumSession; pitch: PitchListener };
 
 /** マウスや指で動かしたつまみにフォーカスが残ると、次のSpaceが再生にならない。 */
 const blurRange = (event: PointerEvent<HTMLElement>) => {
   if (event.target instanceof HTMLInputElement && event.target.type === "range") event.target.blur();
 };
 
-export function App({ history, engine, autosave, recorder, run, client, songs, pwa, hum }: Props) {
+export function App({ history, engine, autosave, recorder, run, client, songs, pwa, hum, pitch }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -71,6 +72,11 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
 
   const touch = useTouchMode();
   useUiAction("touch-play", touch.show);
+  // マス目が見えなくなったら、音程モードのマイクも止める
+  const gridHidden = panelOnly || touch.open || (compact && editor === "drums");
+  useEffect(() => {
+    if (gridHidden) pitch.stop();
+  }, [gridHidden, pitch]);
 
   useShortcutKeys({
     play: () => void act(engine.isPlaying() ? "stop" : "play"),
@@ -92,6 +98,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
       playing={playing}
       act={act}
       songKey={`${songId}:${song.patternId}`}
+      listener={pitch}
     />
   );
   const drums = <DrumGrid song={song} engine={engine} playing={playing} act={act} />;
@@ -111,6 +118,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
           songs={songs}
           pwa={pwa}
           hum={hum}
+          pitch={pitch}
           onError={setError}
         />
         {error !== null && (

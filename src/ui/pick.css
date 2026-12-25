@@ -1,0 +1,19 @@
+/* 音程モード。拾っている行ははっきり、途切れたあとは薄く光らせる */
+.panel.melody .body .row[data-lit] .cell, .panel.melody .row[data-lit] .label { border-bottom-color: var(--play); background: color-mix(in srgb, var(--play) 22%, var(--panel)); color: var(--text); }
+.panel.melody .body .row[data-lit="live"] .cell, .panel.melody .row[data-lit="live"] .label { background: color-mix(in srgb, var(--play) 60%, var(--panel)); color: var(--on-accent); }
+.panel.melody .row[data-lit="live"] .label small { color: var(--on-accent); }
+.pick-toggle { flex: none; padding: 1px 8px; font-size: 13px; white-space: nowrap; }
+.panel-head .pick-toggle[aria-pressed="true"] { border-color: var(--play); background: var(--play); color: var(--on-accent); font-weight: bold; }
+
+/* 高さを持たせず、目盛りの下の右上に重ねる（マス目の行の高さを変えない） */
+.pick { position: relative; z-index: 7; height: 0; }
+.pick-badge { position: absolute; top: 20px; right: 18px; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border: 1px solid var(--play); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: nowrap; }
+.pick-name { min-width: 4.2em; font-size: 16px; font-weight: bold; }
+.pick-name small { color: var(--muted); font-size: 11px; font-weight: normal; }
+.pick-octave { color: var(--muted); font-size: 11px; }
+.pick-badge button { min-width: 36px; min-height: 36px; padding: 0; }
+.pick-message { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(26rem, 90%); margin: 0; padding: 6px 10px; border: 1px solid var(--play); border-radius: 8px; background: var(--panel); font-size: 13px; }
+.pick-message button { flex: none; min-height: 36px; }
+@media (max-width: 600px) {
+  .pick-octave { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+}
