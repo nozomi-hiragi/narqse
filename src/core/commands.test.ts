@@ -19,7 +19,7 @@ describe("共通の命令", () => {
     const { commands } = setup();
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "clear_song", "remove_recording",
-      "set_tempo", "set_volume", "set_bars", "set_melody_sound", "undo", "redo", "play", "stop",
+      "set_tempo", "set_volume", "set_bars", "set_melody_sound", "apply_drum_pattern", "apply_chords", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
       expect(command.description).not.toBe("");

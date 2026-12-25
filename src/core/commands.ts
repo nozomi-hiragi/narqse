@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
+import { drumPatternHits, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
 import {
   MAX_STEPS,
   MELODY_SOUNDS,
@@ -211,6 +213,29 @@ export function createCommands({ history, transport }: { history: History; trans
       `メロディの音色を変える。${MELODY_SOUNDS.map((s) => `${s}=${MELODY_SOUND_NAMES[s]}`).join("、")}。bass は1オクターブ低く鳴る。`,
       z.strictObject({ sound: melodySoundSchema.describe("音色の種類") }),
       ({ sound }) => ({ changed: apply((song) => ({ ...song, melodySound: sound })) }),
+    ),
+    define(
+      "apply_drum_pattern",
+      `お手本のドラムを曲の長さぶん入れる。今のドラムは置き換わる。undo で戻せる。pattern は ${DRUM_PATTERN_IDS.map((id) => `${id}=${DRUM_PATTERNS[id].name}`).join("、")}。`,
+      z.strictObject({ pattern: z.enum(DRUM_PATTERN_IDS).describe("リズムの名前") }),
+      ({ pattern }) => ({ changed: apply((song) => ({ ...song, drums: drumPatternHits(pattern, song.bars) })) }),
+    ),
+    define(
+      "apply_chords",
+      `お手本のコード進行を、和音としてメロディに曲の長さぶん入れる。2小節の曲は半小節ごと、4小節以上は1小節ごとにコードが変わる。undo で戻せる。progression は ${PROGRESSION_IDS.map((id) => `${id}=${PROGRESSIONS[id].name}（${PROGRESSIONS[id].chords.join(" ")}）`).join("、")}。`,
+      z.strictObject({
+        progression: z.enum(PROGRESSION_IDS).describe("コード進行の名前"),
+        mode: z
+          .enum(["add", "replace"])
+          .optional()
+          .describe("add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
+      }),
+      ({ progression, mode = "add" }) => ({
+        changed: apply((song) => {
+          const chords = chordNotes(progression, song.bars);
+          return { ...song, melody: mode === "add" ? addChordNotes(song.melody, chords) : chords };
+        }),
+      }),
     ),
     define("undo", "直前の曲の変更を元に戻す。再生と停止は対象外。", none, () => ({ changed: history.undo() })),
     define("redo", "元に戻した変更をやり直す。", none, () => ({ changed: history.redo() })),

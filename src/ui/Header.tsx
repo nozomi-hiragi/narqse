@@ -7,6 +7,7 @@ import type { Act } from "./App";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
+import { PresetDialog } from "./PresetDialog";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saved: "自動保存ずみ",
@@ -50,6 +51,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
       <div className="actions">
         <button type="button" disabled={!canUndo} onClick={() => void act("undo")}>↶ 元に戻す</button>
         <button type="button" disabled={!canRedo} onClick={() => void act("redo")}>↷ やり直す</button>
+        <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
         <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
         <ExportButton song={song} onError={onError} />
         <ConnectDialog client={client} />
