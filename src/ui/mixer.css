@@ -1,20 +1,32 @@
-.mixer summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; }
-.mixer summary::before { content: "▶"; font-size: 11px; color: var(--muted); }
-.mixer[open] summary::before { content: "▼"; }
-.mixer summary h2 { display: inline; margin: 0; font-size: 16px; }
-.mixer-badge { margin-right: 4px; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; color: var(--on-accent); }
-.mixer-badge.mute { background: var(--danger); }
-.mixer-badge.solo { background: var(--play); }
-
-.mixer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 0; border-top: 1px solid var(--line); }
-.mixer summary + .mixer-row { margin-top: 8px; }
+.mixer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 2px 0; }
+.mixer-row + .mixer-row { border-top: 1px solid var(--line); }
 .mixer-row.drums strong { color: var(--drum); }
 .mixer-row.melody strong { color: var(--melody); }
 .mixer-row.recording strong { color: var(--recording); }
-.mixer-name { display: flex; flex-direction: column; min-width: 7em; }
+.mixer-name { display: flex; align-items: baseline; gap: 6px; min-width: 11em; font-size: 14px; }
 .mixer-name small { font-size: 11px; color: var(--muted); }
-.mixer-buttons { display: flex; gap: 8px; }
+.mixer-buttons { display: flex; gap: 6px; }
+.mixer-buttons button { padding: 2px 10px; font-size: 13px; }
 .mixer-buttons button[aria-pressed="true"] { font-weight: bold; color: var(--on-accent); }
 .mixer-buttons button.mute[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); }
 .mixer-buttons button.solo[aria-pressed="true"] { background: var(--play); border-color: var(--play); }
+.mixer-row .control { flex-wrap: nowrap; gap: 6px; font-size: 13px; }
 .mixer-row .control .value { min-width: 3em; }
+@media (max-width: 800px) {
+  .mixer-name { min-width: 7em; }
+  .mixer-row .control input[type="range"] { width: 90px; }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 500px) {
+  .mixer-buttons button { min-height: 32px; }
+}
+/* 3本のつまみを横に並べて、低くする */
+@media (max-width: 600px) {
+  .mixer-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; padding: 4px 0; }
+  .mixer-buttons { grid-column: 2 / 4; justify-self: end; }
+  .mixer-row .control { flex-wrap: wrap; justify-content: space-between; gap: 0 4px; font-size: 12px; }
+  .mixer-row .control input[type="range"] { order: 1; width: 100%; }
+}
+.mixer-name strong, .mixer-name small { white-space: nowrap; }
+@media (max-width: 600px) {
+  .mixer-name { flex-wrap: wrap; row-gap: 0; }
+}

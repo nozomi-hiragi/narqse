@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { SongLibrary, SongSummary } from "../storage/library";
 import { FILE_EXTENSION, NAME_MAX } from "../storage/songfile";
+import { useUiAction } from "./uiActions";
 import "./songs.css";
 
 const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-/** 「曲」のボタンと、曲の一覧の画面。 */
-export function SongsDialog({ songs }: { songs: SongLibrary }) {
-  const { name, notice } = useSyncExternalStore(
+/** 曲の一覧の画面。メニューからの新しい曲・読み込み・書き出しも受け持つ。 */
+export function SongsDialog({ songs, onError }: { songs: SongLibrary; onError(message: string | null): void }) {
+  const { notice } = useSyncExternalStore(
     useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
     () => songs.getState(),
   );
@@ -33,17 +34,52 @@ export function SongsDialog({ songs }: { songs: SongLibrary }) {
     }
   };
 
+  const save = async (id: string) => {
+    const { filename, text, warning } = await songs.exportFile(id);
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return { filename, warning };
+  };
+
   const download = (id: string) =>
     run(async () => {
-      const { filename, text, warning } = await songs.exportFile(id);
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      const { filename, warning } = await save(id);
       return warning ?? `「${filename}」に書き出しました（声の録音も入っています）。`;
     });
+
+  const open = () => {
+    if (dialogRef.current?.open) return;
+    setEditing(null);
+    setMessage("");
+    setShown(true);
+    dialogRef.current?.showModal();
+  };
+
+  useUiAction("songs", open);
+  useUiAction("songs-new", () => {
+    onError(null);
+    try {
+      songs.create();
+    } catch (cause) {
+      onError(messageOf(cause));
+    }
+  });
+  useUiAction("songs-import", () => fileRef.current?.click());
+  useUiAction("songs-export", () => {
+    onError(null);
+    void save(songs.getState().id).then(
+      ({ warning }) => {
+        if (warning === null) return;
+        open();
+        setMessage(warning);
+      },
+      (cause) => onError(messageOf(cause)),
+    );
+  });
 
   const row = ({ id, name: songName, current, broken }: SongSummary) => {
     const mode = editing?.id === id ? editing.mode : null;
@@ -97,19 +133,6 @@ export function SongsDialog({ songs }: { songs: SongLibrary }) {
 
   return (
     <>
-      <button
-        type="button"
-        className="songs-open"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setEditing(null);
-          setMessage("");
-          setShown(true);
-          dialogRef.current?.showModal();
-        }}
-      >
-        曲：{name}
-      </button>
       {notice !== null && (
         <span className="songs-notice" role="alert">
           {notice}
@@ -132,7 +155,10 @@ export function SongsDialog({ songs }: { songs: SongLibrary }) {
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (file) void run(async () => (await songs.importFile(file)) ?? "読み込んで、新しい曲として開きました。");
+              if (!file) return;
+              // メニューから読み込んだときは、結果を見せるために開く
+              open();
+              void run(async () => (await songs.importFile(file)) ?? "読み込んで、新しい曲として開きました。");
             }}
           />
         </div>

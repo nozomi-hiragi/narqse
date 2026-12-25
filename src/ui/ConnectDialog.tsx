@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Client, ClientState, Stage } from "../../qizu/app/client";
 import { DEFAULT_URL, isLoopbackDenied } from "../../qizu/app/websocket";
+import { useUiAction } from "./uiActions";
 
 const STEPS: readonly { stage: Stage; label: string }[] = [
   { stage: "open", label: "接続を開く" },
@@ -49,7 +50,7 @@ export function connectWith(client: Client, url: string, input: { readonly value
   client.connect(url, input.value);
 }
 
-/** 「AIとつなぐ」のボタンと画面。画面を閉じても接続は続く。 */
+/** 「AIとつなぐ」の画面。画面を閉じても接続は続く。 */
 export function ConnectDialog({ client }: { client: Client }) {
   const state = useSyncExternalStore(
     useCallback((listener: () => void) => client.subscribe(listener), [client]),
@@ -92,76 +93,68 @@ export function ConnectDialog({ client }: { client: Client }) {
     connectWith(client, url, input);
   };
 
+  useUiAction("connect", () => {
+    setCopyMessage("");
+    dialogRef.current?.showModal();
+  });
+
   return (
-    <>
-      <button
-        type="button"
-        className={connected ? "connect-open connected" : "connect-open"}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setCopyMessage("");
-          dialogRef.current?.showModal();
-        }}
-      >
-        AIとつなぐ{connected && "（✓ 接続中）"}
-      </button>
-      <dialog ref={dialogRef} className="connect" aria-labelledby="connect-title">
-        <div className="connect-head">
-          <h2 id="connect-title">AIとつなぐ</h2>
-          <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
-        </div>
+    <dialog ref={dialogRef} className="connect" aria-labelledby="connect-title">
+      <div className="connect-head">
+        <h2 id="connect-title">AIとつなぐ</h2>
+        <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
+      </div>
 
-        {connected ? (
-          <>
-            <p>つながっている間、AIは曲の変更と再生ができます。変更は「元に戻す」で戻せます。</p>
-            <button type="button" onClick={() => client.disconnect()}>切断</button>
-          </>
-        ) : (
-          <>
-            <h3>1. AIに頼む</h3>
-            <textarea ref={requestRef} aria-label="AIへの依頼文" readOnly rows={3} value={request} />
+      {connected ? (
+        <>
+          <p>つながっている間、AIは曲の変更と再生ができます。変更は「元に戻す」で戻せます。</p>
+          <button type="button" onClick={() => client.disconnect()}>切断</button>
+        </>
+      ) : (
+        <>
+          <h3>1. AIに頼む</h3>
+          <textarea ref={requestRef} aria-label="AIへの依頼文" readOnly rows={3} value={request} />
+          <div className="connect-row">
+            <button type="button" onClick={() => void copy()}>コピー</button>
+            <span role="status">{copyMessage}</span>
+          </div>
+
+          <h3>2. 合言葉を入れる</h3>
+          <form onSubmit={connect}>
             <div className="connect-row">
-              <button type="button" onClick={() => void copy()}>コピー</button>
-              <span role="status">{copyMessage}</span>
+              <input ref={passphraseRef} type="password" autoComplete="off" aria-label="合言葉" placeholder="合言葉" />
+              <button type="submit" disabled={connecting}>つなぐ</button>
+              {connecting && <button type="button" onClick={() => client.disconnect()}>中止</button>}
             </div>
+            <details>
+              <summary>くわしい設定</summary>
+              <label>
+                接続先
+                <input type="text" spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} />
+              </label>
+            </details>
+          </form>
+          <p className="hint">ブラウザに、このデバイス上のアプリへの接続を許可するか聞かれたら、許可してください。</p>
+        </>
+      )}
 
-            <h3>2. 合言葉を入れる</h3>
-            <form onSubmit={connect}>
-              <div className="connect-row">
-                <input ref={passphraseRef} type="password" autoComplete="off" aria-label="合言葉" placeholder="合言葉" />
-                <button type="submit" disabled={connecting}>つなぐ</button>
-                {connecting && <button type="button" onClick={() => client.disconnect()}>中止</button>}
-              </div>
-              <details>
-                <summary>くわしい設定</summary>
-                <label>
-                  接続先
-                  <input type="text" spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} />
-                </label>
-              </details>
-            </form>
-            <p className="hint">ブラウザに、このデバイス上のアプリへの接続を許可するか聞かれたら、許可してください。</p>
-          </>
-        )}
-
-        <h3>接続チェック</h3>
-        <ol>
-          {STEPS.map((step, index) => {
-            const progress = progressOf(state, index);
-            return (
-              <li key={step.stage} className={progress}>
-                {step.label}（{PROGRESS_TEXT[progress]}）
-              </li>
-            );
-          })}
-        </ol>
-        <p role="status">{statusText(state)}</p>
-        {denied && (
-          <p role="alert">
-            ブラウザが、このPCの中への接続を止めています。アドレスバーの左にあるアイコンからサイトの設定を開き、ローカルネットワークやこのデバイス上のアプリへの接続を許可してから、もう一度つないでください。
-          </p>
-        )}
-      </dialog>
-    </>
+      <h3>接続チェック</h3>
+      <ol>
+        {STEPS.map((step, index) => {
+          const progress = progressOf(state, index);
+          return (
+            <li key={step.stage} className={progress}>
+              {step.label}（{PROGRESS_TEXT[progress]}）
+            </li>
+          );
+        })}
+      </ol>
+      <p role="status">{statusText(state)}</p>
+      {denied && (
+        <p role="alert">
+          ブラウザが、このPCの中への接続を止めています。アドレスバーの左にあるアイコンからサイトの設定を開き、ローカルネットワークやこのデバイス上のアプリへの接続を許可してから、もう一度つないでください。
+        </p>
+      )}
+    </dialog>
   );
 }

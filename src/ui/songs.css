@@ -1,6 +1,5 @@
 /* 見た目は「ヘルプ」の画面にそろえる */
-.songs-open { max-width: 16em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.songs-notice { order: 1; flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px; border: 2px solid var(--play); border-radius: 6px; }
+.songs-notice { position: fixed; z-index: 20; top: calc(84px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: min(34rem, 100vw - 16px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px; border: 2px solid var(--play); border-radius: 6px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.55); font-size: 14px; }
 dialog.songs { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
 dialog.songs::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
 dialog.songs h2 { margin: 0; font-size: 18px; }

@@ -25,63 +25,80 @@
 }
 
 body { margin: 0; background: var(--bg); color: var(--text); }
-.app { max-width: 1400px; margin: 0 auto; padding: 12px 16px; }
+/* ページ全体は動かさず、中の部品だけをスクロールさせる */
+html:has(.app) { overflow: hidden; overscroll-behavior: none; }
+.app { display: flex; flex-direction: column; gap: 4px; height: 100dvh; overflow: hidden; }
+.app > :not(header) { margin-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right)); }
 
 button, input, select { font: inherit; color: inherit; }
 select { border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 5px 8px; }
 button { border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 6px 12px; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.header-main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.logo { margin: 0; font-size: 24px; }
-.logo small { font-size: 12px; color: var(--muted); font-weight: normal; }
-.play { min-width: 130px; padding: 10px 24px; font-size: 20px; font-weight: bold; background: var(--play); border-color: var(--play); color: var(--on-accent); }
 .control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .control input[type="range"] { width: 120px; min-width: 0; }
 .control input[type="number"] { width: 4.5em; }
 .control .value { min-width: 2.2em; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.save { margin-left: auto; font-size: 13px; color: var(--muted); }
-.save-failed { color: var(--danger); font-weight: bold; }
 
-.error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 12px; border: 2px solid var(--danger); border-radius: 6px; background: var(--danger-bg); color: var(--danger-text); }
+/* 画面を押し下げないように、上に重ねる */
+.app > .error { position: fixed; top: calc(env(safe-area-inset-top) + 44px); left: 50%; transform: translateX(-50%); z-index: 20; box-sizing: border-box; width: min(36rem, calc(100vw - 16px)); margin: 0; }
+.error { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--danger); border-radius: 6px; background: var(--danger-bg); color: var(--danger-text); }
 .hint { font-size: 13px; color: var(--muted); }
 
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.panel { box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 .panel.drums { --accent: var(--drum); }
 .panel.melody { --accent: var(--melody); }
-.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 6px; }
-.panel-head h2 { margin: 0; font-size: 16px; color: var(--accent); }
+.panel-head { display: flex; align-items: center; gap: 4px 16px; min-width: 0; margin-bottom: 2px; }
+.panel-head h2 { margin: 0; font-size: 15px; color: var(--accent); white-space: nowrap; }
+.panel-head .control { flex: none; flex-wrap: nowrap; gap: 6px; font-size: 13px; white-space: nowrap; }
+.panel-head select { padding: 1px 4px; }
+.panel-head input[type="range"] { margin-block: 0; }
+.panel-head > .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.scroll { overflow-x: auto; padding-bottom: 2px; scroll-padding-left: var(--label); }
+.editors { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.editor-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.editors .drums { flex: none; }
+.editors .melody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* 縦のバーがメロディだけに出ても、ドラムと列がずれないように場所を空けておく */
+.scroll { overflow-x: auto; overflow-y: hidden; scrollbar-gutter: stable; scroll-padding-left: var(--label); }
+.melody .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
+.melody .sheet { flex: 1 0 auto; display: flex; flex-direction: column; }
 /* 幅の下限は、曲の長さに合わせて画面側で指定する */
 .body { position: relative; }
 .row { display: flex; }
-.label { flex: 0 0 var(--label); position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; background: var(--panel); font-size: 13px; white-space: nowrap; }
+.label { flex: 0 0 var(--label); position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; background: var(--panel); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .label small { color: var(--muted); font-size: 10px; }
 .cells { flex: 1; position: relative; display: grid; }
 
-.cell { box-sizing: border-box; min-width: 0; height: 30px; padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.cell { box-sizing: border-box; min-width: 0; height: clamp(18px, 2.7dvh, 40px); padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .cell.beat-start { border-left-color: var(--beat); background: var(--beat-cell); }
 .cell.bar-start { border-left: 3px solid var(--bar); background: var(--beat-cell); }
-.ruler .cell { height: 20px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
+.ruler { position: sticky; top: 0; z-index: 5; flex: none; background: var(--panel); }
+.ruler .cell { height: 18px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 
-.melody .cell { height: 16px; }
-.melody .label { font-size: 11px; line-height: 1; }
+/* 37行を高さに合わせて伸び縮みさせる。入らないときだけ縦にスクロールする */
+.melody .body { --row-min: 11px; flex: 1 0 auto; display: grid; grid-auto-rows: minmax(var(--row-min), 1fr); max-height: max(calc(var(--rows) * 30px), calc(var(--rows) * var(--row-min))); }
+.melody .body .row { min-height: 0; }
+.melody .body .cells { grid-template-rows: 100%; }
+.melody .body .cell { height: auto; min-height: 0; }
+.melody .label { font-size: 10px; line-height: 1; }
+.melody .label small { font-size: 9px; }
 .melody .row.black .label { box-sizing: border-box; padding-left: 6px; color: var(--muted); }
 .melody .row.black .cell { background: #14171d; }
 .melody .row.black .cell.beat-start, .melody .row.black .cell.bar-start { background: #1b1f27; }
 /* 指で押す画面では、押せる大きさを優先する */
 @media (pointer: coarse), (max-width: 600px) {
-  .melody .cell { height: 22px; }
+  .melody .body { --row-min: 24px; }
+  .melody .label { font-size: 11px; }
 }
 .melody .body .cells { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .melody .row.octave .cell { border-bottom-color: var(--beat); }
-.note { position: absolute; top: 2px; bottom: 2px; box-sizing: border-box; border-radius: 5px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
+.note { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; border-radius: 4px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
 /* 音符の上にいるときもフォーカスの枠が見えるようにする */
@@ -89,6 +106,25 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .playhead-track { position: absolute; top: 0; bottom: 0; left: var(--label); right: 0; pointer-events: none; z-index: 2; overflow: hidden; }
 .playhead { height: 100%; visibility: hidden; box-sizing: border-box; background: rgb(245 196 81 / 0.25); border-inline: 2px solid var(--play); }
+
+/* せまい画面では、打ち込み画面を切り替える。タブは見出しの行の左に重ねて、行を増やさない */
+.editor-tabs { position: absolute; top: 3px; left: 5px; z-index: 6; display: flex; gap: 2px; }
+.editor-tabs button { width: 58px; min-height: 32px; padding: 0; font-size: 12px; }
+.editor-tabs button[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); font-weight: bold; }
+.editors[data-compact] .panel-head { min-height: 34px; padding-left: 120px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.editors[data-compact] .panel-head h2, .editors[data-compact] .panel-head > .hint { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.editors[data-compact] .panel-head select { min-height: 32px; }
+.editors[data-compact] .drums { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.editors[data-compact] .drums .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.editors[data-compact] .drums .sheet { flex: 1 0 auto; display: flex; flex-direction: column; }
+.editors[data-compact] .drums .body { flex: 1 0 auto; display: grid; grid-auto-rows: minmax(28px, 1fr); max-height: 224px; }
+.editors[data-compact] .drums .cell { height: auto; }
+.editors[data-compact] .drums .ruler .cell { height: 18px; }
+@media (max-width: 600px) {
+  :root { --label: 64px; }
+  .editors[data-compact] .panel-head .control > span:not(.value, .major-only), .editors[data-compact] .panel-head .value, .editors[data-compact] .wide { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .editors[data-compact] .panel-head input[type="range"] { width: 48px; }
+}
 
 .connect-open.connected { border: 2px solid var(--text); font-weight: bold; }
 
@@ -107,8 +143,3 @@ button:disabled { opacity: 0.45; cursor: default; }
 .connect ol { margin: 0; padding-left: 1.4em; }
 .connect li.current, .connect li.stopped { font-weight: bold; }
 .connect li.todo { color: var(--muted); }
-
-@media (max-width: 600px) {
-  :root { --label: 72px; }
-  .app { padding: 8px; }
-}

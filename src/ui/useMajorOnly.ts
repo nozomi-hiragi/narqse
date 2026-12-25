@@ -1,24 +1,10 @@
-import { useState } from "react";
-import { defaultStorage } from "../storage/autosave";
+import { createStore, useStore } from "./store";
 
-const KEY = "narqse:major-only";
+/** 「ドレミだけ表示」の設定。メニューとメロディの両方から変えられる。ブラウザに覚えておく。 */
+// 低い画面では、選んだことがない人には黒鍵の行を畳んで出し、全部の行が見えるようにする
+const lowScreen = typeof window !== "undefined" && window.matchMedia?.("(min-width: 801px) and (max-height: 820px)").matches;
+export const majorOnlyStore = createStore<boolean>(lowScreen, "narqse:major-only", (text) => text === "1" || text === "true");
 
-/** 「ドレミだけ表示」の設定。ブラウザに覚えておく。 */
 export function useMajorOnly(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return defaultStorage()?.getItem(KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const change = (next: boolean) => {
-    setOn(next);
-    try {
-      defaultStorage()?.setItem(KEY, next ? "1" : "0");
-    } catch {
-      // 保存できなくても、ページを開いている間は使える
-    }
-  };
-  return [on, change];
+  return [useStore(majorOnlyStore), majorOnlyStore.set];
 }

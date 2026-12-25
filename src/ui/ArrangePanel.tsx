@@ -35,7 +35,7 @@ function usePlayingEntry(engine: Engine): number | null {
   return entry;
 }
 
-/** パターンを増やして、並べて1曲にする。増やすまでは1行だけ出す。 */
+/** パターンを増やして、並べて1曲にする。増やすまでは出さない。 */
 export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine; act: Act }) {
   const through = useThrough(engine, song);
   const playing = usePlayingEntry(engine);
@@ -48,20 +48,14 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
     const list = order.current;
     const item = playing === null ? undefined : (list?.children[playing] as HTMLElement | undefined);
     if (!list || !item) return;
-    const left = item.offsetLeft - list.offsetLeft;
-    if (left < list.scrollLeft || left + item.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left;
+    // せまい画面では、並びではなく行のほうが横に動く
+    const row = list.scrollWidth > list.clientWidth ? list : list.parentElement!;
+    const at = item.getBoundingClientRect();
+    const view = row.getBoundingClientRect();
+    if (at.left < view.left || at.right > view.right) row.scrollLeft += at.left - view.left;
   }, [playing]);
 
-  if (!isArranged(song)) {
-    return (
-      <div className="arrange-simple">
-        <button type="button" onClick={(event) => { blur(event); void act("add_pattern"); }}>
-          ＋ パターンを増やす
-        </button>
-        <span className="hint">Aメロやサビを作り、並べて1曲にできます。</span>
-      </div>
-    );
-  }
+  if (!isArranged(song)) return null;
 
   const patterns = allPatterns(song);
   const names = new Map(patterns.map((p) => [p.id, p.name]));

@@ -65,7 +65,7 @@ export function DrumGrid({ song, engine, playing, act }: {
       <div className="panel-head">
         <h2 id="drums-title">ドラム</h2>
         <VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />
-        <span className="hint">押すと付き、もう一度で消えます。</span>
+        <span className="hint" title="押すと付き、もう一度で消えます。">押すと付き、もう一度で消えます。</span>
       </div>
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
