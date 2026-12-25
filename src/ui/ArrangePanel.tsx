@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { allPatterns, isArranged } from "../core/patterns";
 import { ARRANGEMENT_MAX, PATTERN_IDS, PATTERN_NAME_MAX, type PatternId, type Song } from "../core/song";
 import type { Engine } from "../core/types";
@@ -42,6 +42,15 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
   const [chosen, setChosen] = useState<number | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [song.patternId]);
+  const order = useRef<HTMLOListElement>(null);
+  // 鳴っている所が行からはみ出したら、行の中だけを横に動かす
+  useEffect(() => {
+    const list = order.current;
+    const item = playing === null ? undefined : (list?.children[playing] as HTMLElement | undefined);
+    if (!list || !item) return;
+    const left = item.offsetLeft - list.offsetLeft;
+    if (left < list.scrollLeft || left + item.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left;
+  }, [playing]);
 
   if (!isArranged(song)) {
     return (
@@ -140,11 +149,19 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
         <button type="button" disabled={patterns.length === 1} onClick={(event) => { blur(event); void act("remove_pattern"); }}>
           削除
         </button>
+        <span className="arrange-modes" role="group" aria-label="再生のしかた">
+          <button type="button" className="arrange-mode" aria-pressed={!through} onClick={(event) => { blur(event); engine.setPlayMode("pattern"); }}>
+            このパターンをくり返す
+          </button>
+          <button type="button" className="arrange-mode" aria-pressed={through} onClick={(event) => { blur(event); engine.setPlayMode("song"); }}>
+            並びを通しで再生
+          </button>
+        </span>
       </div>
 
       <div className="arrange-row">
         <h2>並び</h2>
-        <ol className="arrange-chips">
+        <ol className="arrange-chips arrange-order" ref={order}>
           {arrangement.map((id, index) => (
             <li key={index}>
               <button
@@ -188,15 +205,6 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
             並びから外す
           </button>
         </span>
-      </div>
-
-      <div className="arrange-row" role="group" aria-label="再生のしかた">
-        <button type="button" className="arrange-mode" aria-pressed={!through} onClick={(event) => { blur(event); engine.setPlayMode("pattern"); }}>
-          このパターンをくり返す
-        </button>
-        <button type="button" className="arrange-mode" aria-pressed={through} onClick={(event) => { blur(event); engine.setPlayMode("song"); }}>
-          並びを通しで再生
-        </button>
       </div>
     </section>
   );
