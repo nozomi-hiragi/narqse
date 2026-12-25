@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Client, ClientState, Stage } from "../../qizu/app/client";
-import { DEFAULT_URL } from "../../qizu/app/websocket";
+import { DEFAULT_URL, isLoopbackDenied } from "../../qizu/app/websocket";
 
 const STEPS: readonly { stage: Stage; label: string }[] = [
   { stage: "open", label: "接続を開く" },
@@ -54,6 +54,17 @@ export function ConnectDialog({ client }: { client: Client }) {
   const [copyMessage, setCopyMessage] = useState("");
   const connected = state.status === "connected";
   const connecting = state.status === "connecting";
+  const openFailed = state.status === "disconnected" && state.code === "open_failed";
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    if (!openFailed) return;
+    let current = true;
+    void isLoopbackDenied().then((result) => current && setDenied(result));
+    return () => {
+      current = false;
+      setDenied(false);
+    };
+  }, [openFailed]);
   const request = `${new URL("qizu/connect.md", document.baseURI).href} を読んで、このPCからNarqseを操作できるようにつないでください。`;
 
   const copy = async () => {
@@ -139,6 +150,11 @@ export function ConnectDialog({ client }: { client: Client }) {
           })}
         </ol>
         <p role="status">{statusText(state)}</p>
+        {denied && (
+          <p role="alert">
+            ブラウザが、このPCの中への接続を止めています。アドレスバーの左にあるアイコンからサイトの設定を開き、ローカルネットワークやこのデバイス上のアプリへの接続を許可してから、もう一度つないでください。
+          </p>
+        )}
       </dialog>
     </>
   );

@@ -40,3 +40,20 @@ export const openWebSocket: TransportFactory = (url, events) => {
     close: () => socket.close(),
   };
 };
+
+/**
+ * ブラウザが、このPCの中への接続を拒否する設定になっているか。
+ * 拒否されたときのWebSocketは、相手が動いていないときと同じ切れ方をするので、別に調べる。
+ * 調べられないブラウザではfalse。
+ */
+export async function isLoopbackDenied(): Promise<boolean> {
+  // 権限の名前は途中で変わったので、新しい方から試す。
+  for (const name of ["loopback-network", "local-network-access"]) {
+    try {
+      return (await navigator.permissions.query({ name: name as PermissionName })).state === "denied";
+    } catch {
+      // この名前を知らないブラウザ
+    }
+  }
+  return false;
+}
