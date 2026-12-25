@@ -377,7 +377,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const drums = playKind === "drum";
   const typingGuide = () => {
     if (playKind === "chord" && chordView === "all") {
-      return `${name("KeyQ")}〜${name("BracketRight")} で音の名前、${name("KeyA")}〜${name("Semicolon")} で種類を選びます`;
+      return `${name("Digit1")}〜${name("Equal")} で音の名前、${name("KeyA")}〜${name("Semicolon")} で種類を選びます`;
     }
     if (playKind === "chord") return "置いたキーを押すと、そのコードが鳴ります";
     if (drums) return "置いたキーを押すと、ドラムが鳴ります";
