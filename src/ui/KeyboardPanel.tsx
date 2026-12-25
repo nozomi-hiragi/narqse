@@ -9,27 +9,23 @@ import {
   isBlackKey, NOTE_PART_NAMES, PITCHES, pitchName, pitchSchema, solfege, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
-import { keymapGuide, keyName } from "../live/keymap";
+import { createKeyInput, offsetLabel } from "../live/keyInput";
+import { keymapGuide } from "../live/keymap";
 import { DEFAULT_START, canShift, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
 import { createLiveInput, setLiveInput } from "../live/liveInput";
-import { keyCodeFor, keyToPitch } from "../live/pitch";
+import { keyCodeFor, shiftPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
+import { blackStyle } from "./blackKey";
 import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
 import { useStore } from "./store";
 import { useUiAction } from "./uiActions";
-import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
+import { keymapStore, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useThrough } from "./useThrough";
 import "./keyboard.css";
 
-/** 黒鍵の位置と幅。左にある白鍵との境目に置く。 */
-const blackStyle = (pitch: Pitch, shown: readonly Pitch[]) => {
-  const whites = shown.filter((other) => !isBlackKey(other)).length;
-  const left = shown.slice(0, shown.indexOf(pitch)).filter((other) => !isBlackKey(other)).length;
-  return { left: `${(left / whites) * 100}%`, width: `${(100 / whites) * 0.66}%` };
-};
 /** 文字を打つ場所。ここにいる間は、キーで音を鳴らさない。 */
 const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, dialog, [contenteditable]';
 
@@ -43,8 +39,18 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [start, setStart] = useState(DEFAULT_START);
   const shown = narrow ? windowPitches(start) : PITCHES;
   const keymap = useKeymap();
-  const layout = useKeyLayout();
-  const name = (code: string) => keyName(code, layout);
+  const name = useKeyName();
+  const [input] = useState(createKeyInput);
+  const [offset, setOffset] = useState(0);
+  const changeOffset = (next: number) => {
+    input.setOffset(next);
+    setOffset(input.offset());
+  };
+  // 「元の高さに戻す」はここにまとめる。キー、ボタン、モードの終了で使う
+  const resetPitch = (code?: string) => {
+    input.resetOffset(code);
+    setOffset(input.offset());
+  };
   // イベントは描画を待たずに届くので、refを正とする
   const latest = useRef({ song, act, recording: false, typing: false });
   Object.assign(latest.current, { song, act });
@@ -84,7 +90,10 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const changeTyping = (on: boolean) => {
     latest.current.typing = on;
     setTyping(on);
-    if (!on) player.releasePrefix("key:");
+    if (on) return;
+    player.releasePrefix("key:");
+    input.releaseShifts();
+    resetPitch();
   };
 
   useEffect(() => {
@@ -92,7 +101,6 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       if (!latest.current.typing) return;
       // ⌘を押している間は他のキーのkeyupが届かないことがあるので、先に離す
       if (event.key === "Meta") player.releasePrefix("key:");
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(TYPING) || document.querySelector("dialog[open]")) return;
       // 日本語入力中でも弾けるように、isComposingは見ずに event.code で判定する
@@ -100,22 +108,36 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         changeTyping(false);
         return;
       }
-      const pitch = keyToPitch(event.code, keymapStore.get());
+      const { used, pitch, reset, released } = input.keydown(event, keymapStore.get());
+      for (const code of released) player.release(`key:${code}`);
+      if (reset) resetPitch(event.code);
+      else setOffset(input.offset());
+      if (!used) return;
+      // 置いてあるキーは演奏だけに使う（「/」で検索が出たり、Backspaceで並びが消えたりしないようにする）
+      if (!event.code.startsWith("Shift")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       if (!pitch) return;
-      // 弾くキーは演奏だけに使う（選んだままの選択欄が、文字で切り替わらないようにする）
-      event.preventDefault();
       // せまい画面で、見えていない音を弾いたら、そこへ動かす
       setStart((current) => revealStart(current, pitch));
       if (!event.repeat) player.press(`key:${event.code}`, pitch);
     };
-    const onKeyUp = (event: KeyboardEvent) => player.release(`key:${event.code}`);
-    const releaseAll = () => player.releaseAll();
-    const onVisibility = () => {
-      if (document.hidden) releaseAll();
+    const onKeyUp = (event: KeyboardEvent) => {
+      for (const code of input.keyup(event)) player.release(`key:${code}`);
     };
-    window.addEventListener("keydown", onKeyDown);
+    const releaseAll = () => player.releaseAll();
+    // 画面を離れるとShiftのkeyupが届かないので、離したことにする
+    const onBlur = () => {
+      input.releaseShifts();
+      releaseAll();
+    };
+    const onVisibility = () => {
+      if (document.hidden) onBlur();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", releaseAll);
+    window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);
     const unsubscribe = engine.subscribe(() => {
       if (engine.isPlaying()) return;
@@ -123,14 +145,14 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       changeRecording(false);
     });
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", releaseAll);
+      window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
       player.silence();
     };
-  }, [engine, player]);
+  }, [engine, input, player]);
 
   // スマホなど、画面の外から弾く口を置く
   useEffect(() => {
@@ -168,6 +190,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
 
   const hint = through
     ? "記録は「このパターンをくり返す」のときだけできます。"
+    : typing && offset !== 0
+      ? `高さは${offsetLabel(offset)}です。C3〜C6の外の音は鳴りません。Escで終わります。`
     : typing
       ? `${
           keymapGuide(keymap, name)
@@ -199,6 +223,14 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
+        {typing && (
+          <span className="keyboard-offset" role="group" aria-label="弾く高さ">
+            高さ
+            <OffsetButton title="1オクターブ下げる" onPress={() => changeOffset(offset - 12)}>▼</OffsetButton>
+            <OffsetButton title="元の高さに戻す" onPress={() => resetPitch()}>{offsetLabel(offset)}</OffsetButton>
+            <OffsetButton title="1オクターブ上げる" onPress={() => changeOffset(offset + 12)}>▲</OffsetButton>
+          </span>
+        )}
         <Midi player={player} />
         <span className="hint" title={hint}>{hint}</span>
         {narrow && (
@@ -240,7 +272,9 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         onContextMenu={(event) => event.preventDefault()}
       >
         {shown.map((pitch) => {
-          const code = keyCodeFor(pitch, keymap);
+          // 今の高さで、この鍵の音が鳴るキー
+          const source = shiftPitch(pitch, -offset);
+          const code = source && keyCodeFor(source, keymap);
           const black = isBlackKey(pitch);
           return (
             <button
@@ -261,7 +295,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
                 setTimeout(() => player.release(`click:${pitch}`), 300);
               }}
             >
-              <kbd aria-hidden="true">{code === null ? null : name(code)}</kbd>
+              <kbd aria-hidden="true">{code ? name(code) : null}</kbd>
               <span aria-hidden="true">
                 {solfege(pitch)}
                 <small>{pitch}</small>
@@ -271,6 +305,23 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         })}
       </div>
     </section>
+  );
+}
+
+function OffsetButton({ title, onPress, children }: { title: string; onPress(): void; children: string }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      // 今の高さの表示は、読み上げでも分かるようにする
+      aria-label={children === "▼" || children === "▲" ? title : `${children}。${title}`}
+      onClick={(event) => {
+        if (event.detail !== 0) event.currentTarget.blur();
+        onPress();
+      }}
+    >
+      {children}
+    </button>
   );
 }
 

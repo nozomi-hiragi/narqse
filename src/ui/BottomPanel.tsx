@@ -46,7 +46,7 @@ export function BottomPanel({ song, engine, recorder, act }: {
         <HintLine />
         {/* キー配置の画面はメニューからも開くので、ボタンを出さないときも置いておく */}
         <div className="bottom-keymap" data-show={panel === "keyboard"}>
-          <KeymapDialog />
+          <KeymapDialog engine={engine} />
         </div>
         <button
           type="button"

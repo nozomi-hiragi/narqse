@@ -27,6 +27,7 @@
   .keys .key.black span { display: none; }
   .key kbd { font-size: 10px; }
 }
+.keyboard-offset { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .keys-shift { display: inline-flex; gap: 6px; margin-left: auto; }
 /* 説明は出し切れないので、せまい画面では隠して行を増やさない */
 @media (max-width: 800px) {

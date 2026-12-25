@@ -1,29 +1,30 @@
-import { DEFAULT_KEYMAP, keymapSchema, type Keymap } from "../live/keymap";
+import { z } from "zod";
+import { initialKind, type KeyboardKind, type Stagger } from "../live/keyboards";
+import { DEFAULT_KEYMAP, keymapSchema, NOTE_SLOTS, withDefaultActions, type Keymap } from "../live/keymap";
 import { defaultStorage, type SongStorage } from "./autosave";
 
 export const KEYMAP_KEY = "narqse:keymap";
 
-function load(storage: SongStorage | null): Keymap {
-  try {
-    const raw = storage?.getItem(KEYMAP_KEY);
-    if (raw == null) return DEFAULT_KEYMAP;
-    const result = keymapSchema.safeParse(JSON.parse(raw));
-    return result.success ? result.data : DEFAULT_KEYMAP;
-  } catch {
-    return DEFAULT_KEYMAP;
-  }
-}
+export const KEYBOARD_KEY = "narqse:keyboard";
 
-/** 今のキー配置。変えると保存して、購読している画面に知らせる。 */
-export function createKeymapStore(storage: SongStorage | null = defaultStorage()) {
-  let keymap = load(storage);
+/** 1つの値を保存する入れ物。変えると保存して、購読している画面に知らせる。 */
+function createStore<T>(storage: SongStorage | null, key: string, initial: T, parse: (value: unknown) => T | undefined) {
+  const load = () => {
+    try {
+      const raw = storage?.getItem(key);
+      return raw == null ? initial : (parse(JSON.parse(raw)) ?? initial);
+    } catch {
+      return initial;
+    }
+  };
+  let current = load();
   const listeners = new Set<() => void>();
   return {
-    get: (): Keymap => keymap,
-    set(next: Keymap): void {
-      keymap = next;
+    get: (): T => current,
+    set(next: T): void {
+      current = next;
       try {
-        storage?.setItem(KEYMAP_KEY, JSON.stringify(next));
+        storage?.setItem(key, JSON.stringify(next));
       } catch {
         // 保存できなくても、ページを開いている間は使える
       }
@@ -36,4 +37,32 @@ export function createKeymapStore(storage: SongStorage | null = defaultStorage()
       };
     },
   };
+}
+
+/** 今のキー配置。 */
+export function createKeymapStore(storage: SongStorage | null = defaultStorage()) {
+  return createStore<Keymap>(storage, KEYMAP_KEY, DEFAULT_KEYMAP, (value) => {
+    // 機能が増える前の配置には、足りない機能を補う
+    const list = Array.isArray(value) && value.length >= NOTE_SLOTS ? withDefaultActions(value) : value;
+    return keymapSchema.safeParse(list).data;
+  });
+}
+
+/** キーボードの絵の見せ方。 */
+export interface KeyboardView {
+  kind: KeyboardKind;
+  stagger: Stagger;
+}
+
+/** 選んでいる見せ方。選んでいない、または壊れた項目は、種類は言語から、ずれ方は横ずれにする。 */
+export function createKeyboardStore(
+  storage: SongStorage | null = defaultStorage(),
+  language: string = globalThis.navigator?.language ?? "",
+) {
+  const initial: KeyboardView = { kind: initialKind(language), stagger: "row" };
+  const schema = z.object({
+    kind: z.enum(["us", "jis"]).catch(initial.kind),
+    stagger: z.enum(["row", "column", "grid"]).catch(initial.stagger),
+  });
+  return createStore<KeyboardView>(storage, KEYBOARD_KEY, initial, (value) => schema.safeParse(value).data);
 }

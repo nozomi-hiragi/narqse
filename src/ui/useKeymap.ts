@@ -1,11 +1,18 @@
 import { useSyncExternalStore } from "react";
-import { createKeymapStore } from "../storage/keymap";
+import { keyName } from "../live/keyboards";
+import { createKeyboardStore, createKeymapStore } from "../storage/keymap";
 
 /** 鍵盤とヘルプで共有する、今のキー配置。 */
 export const keymapStore = createKeymapStore();
 
 export function useKeymap() {
   return useSyncExternalStore(keymapStore.subscribe, keymapStore.get);
+}
+
+export const keyboardStore = createKeyboardStore();
+
+export function useKeyboardView() {
+  return useSyncExternalStore(keyboardStore.subscribe, keyboardStore.get);
 }
 
 type Layout = ReadonlyMap<string, string> | null;
@@ -32,6 +39,13 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useKeyLayout(): Layout {
+function useKeyLayout(): Layout {
   return useSyncExternalStore(subscribe, () => layout);
+}
+
+/** 画面に出すキーの名前を作る。選んでいるキーボードと、その刻印に合わせる。 */
+export function useKeyName(): (code: string) => string {
+  const { kind } = useKeyboardView();
+  const layout = useKeyLayout();
+  return (code) => keyName(code, kind, layout);
 }

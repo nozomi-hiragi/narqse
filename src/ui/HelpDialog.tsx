@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { keymapGuide, keyName, type Keymap } from "../live/keymap";
-import { useKeyLayout, useKeymap } from "./useKeymap";
+import { ACTIONS, keymapGuide, NOTE_SLOTS, type Keymap } from "../live/keymap";
+import { useKeymap, useKeyName } from "./useKeymap";
 import { runUiAction, useUiAction } from "./uiActions";
 import "./help.css";
 
@@ -41,7 +41,7 @@ const USAGE: readonly { title: string; text: string }[] = [
   },
   {
     title: "鍵盤で弾いて記録する",
-    text: "下の「鍵盤」タブで「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」（「ヘルプ」メニューにもあります）で変えられます。",
+    text: "下の「鍵盤」タブで「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」（「ヘルプ」メニューにもあります）で変えられます。キーボードの絵（US（英字）かJIS（日本語）と、キーのずれ方（横ずれ、縦ずれ（左右分割）、ずれなし）を選べます）のキーへ音をドラッグするか、音を押してから置きたいキーを押します。音の高さを上げ下げする機能と元の高さに戻す機能も、同じように好きなキーに置けます（はじめは左Shiftで1オクターブ下げ、右Shiftで上げ、Backspaceで元に戻ります）。",
   },
   {
     title: "スマホで弾く（ベータ）",
@@ -110,6 +110,10 @@ function shortcutGroups(
           action: `${sound}を弾く`,
           keys: keys.map((key) => [key]),
         })) ?? [{ action: "弾く", keys: [["画面の鍵盤に出ている文字のキー"]] }]),
+        ...ACTIONS.flatMap(({ name: action }, index) => {
+          const code = keymap[NOTE_SLOTS + index];
+          return code ? [{ action, keys: [[name(code)]] }] : [];
+        }),
         { action: "モードを終える", keys: [["Esc"]] },
       ],
     },
@@ -128,8 +132,8 @@ export function HelpDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const keymap = useKeymap();
-  const layout = useKeyLayout();
-  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform), keymap, (code) => keyName(code, layout));
+  const name = useKeyName();
+  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform), keymap, name);
 
   const open = () => {
     dialogRef.current?.showModal();
