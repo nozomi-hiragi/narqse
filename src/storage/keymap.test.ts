@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEYMAP, NOTE_SLOTS, PIANO_KEYMAP } from "../live/keymap";
+import { DEFAULT_KEYMAP, fromList, NOTE_SLOTS, PAD_KEYMAPS, PIANO_KEYMAP, SLOT_NAMES, type Keymap } from "../live/keymap";
 import { createKeyboardStore, createKeymapStore, KEYBOARD_KEY, KEYMAP_KEY } from "./keymap";
 
 function memory(initial?: string) {
@@ -9,6 +9,10 @@ function memory(initial?: string) {
     setItem: (key: string, value: string) => void data.set(key, value),
   };
 }
+
+/** 前の形の配列にする。 */
+const list = (keymap: Keymap) =>
+  SLOT_NAMES.map((_, slot) => Object.keys(keymap).find((code) => keymap[code] === slot) ?? null);
 
 describe("キー配置の保存", () => {
   it("変えたら保存して知らせ、次に開くと読める", () => {
@@ -24,9 +28,10 @@ describe("キー配置の保存", () => {
     expect(createKeymapStore(storage).get()).toEqual(PIANO_KEYMAP);
   });
   it("壊れている、重複、使えないキーは初期値にする", () => {
-    const duplicated = [...PIANO_KEYMAP.slice(0, -1), "KeyZ"];
-    const blocked = [...PIANO_KEYMAP.slice(0, -1), "Space"];
-    for (const raw of ["{", "null", "[]", JSON.stringify(duplicated), JSON.stringify(blocked)]) {
+    const duplicated = [...list(PIANO_KEYMAP).slice(0, -1), "KeyZ"];
+    const blocked = [...list(PIANO_KEYMAP).slice(0, -1), "Space"];
+    const values = [duplicated, blocked, [], { Space: 0 }, { KeyA: 99 }];
+    for (const raw of ["{", "null", ...values.map((value) => JSON.stringify(value))]) {
       expect(createKeymapStore(memory(raw)).get()).toEqual(DEFAULT_KEYMAP);
     }
   });
@@ -34,16 +39,22 @@ describe("キー配置の保存", () => {
     const old = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyZ", "KeyX"];
     expect(createKeymapStore(memory(JSON.stringify(old))).get()).toEqual(DEFAULT_KEYMAP);
   });
-  it("音だけの前の配置は、機能を足して読む", () => {
-    const notes = PIANO_KEYMAP.slice(0, NOTE_SLOTS);
-    expect(createKeymapStore(memory(JSON.stringify(notes))).get()).toEqual(PIANO_KEYMAP);
-    const four = PIANO_KEYMAP.slice(0, -1);
-    expect(createKeymapStore(memory(JSON.stringify(four))).get()).toEqual(PIANO_KEYMAP);
+  it("前の形（音37個、機能まで42個の配列）を読む", () => {
+    const load = (value: unknown) => createKeymapStore(memory(JSON.stringify(value))).get();
+    const notes = list(PIANO_KEYMAP).slice(0, NOTE_SLOTS);
+    expect(list(PIANO_KEYMAP)).toHaveLength(42);
+    expect(load(list(PIANO_KEYMAP))).toEqual(PIANO_KEYMAP);
+    expect(load(notes)).toEqual(PIANO_KEYMAP);
+    expect(load(list(PIANO_KEYMAP).slice(0, -1))).toEqual(PIANO_KEYMAP);
     // 補うキーが使われていたら、キーなしにする
     const used = ["Backspace", ...notes.slice(1)];
-    expect(createKeymapStore(memory(JSON.stringify(used))).get()).toEqual([...used, "ShiftLeft", "ShiftRight", null, null, null]);
-    const broken = [...notes.slice(0, -1), "Space"];
-    expect(createKeymapStore(memory(JSON.stringify(broken))).get()).toEqual(DEFAULT_KEYMAP);
+    expect(load(used)).toEqual(fromList([...used, "ShiftLeft", "ShiftRight", null, null, null]));
+    expect(load([...notes.slice(0, -1), "Space"])).toEqual(DEFAULT_KEYMAP);
+  });
+  it("同じ音がいくつものキーにある配置も読む", () => {
+    const storage = memory();
+    createKeymapStore(storage).set(PAD_KEYMAPS.jis);
+    expect(createKeymapStore(storage).get()).toEqual(PAD_KEYMAPS.jis);
   });
   it("読み書きできなくても、その場では使える", () => {
     const fail = () => {

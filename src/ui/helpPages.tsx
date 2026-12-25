@@ -203,6 +203,9 @@ export function helpPages(compact: boolean): readonly DialogPage[] {
               <>Escキーで終わります。</>,
             ]}
           />
+          <p>
+            同じ音は、いくつものキーに置けます。「パッドの並び（4度）」を選ぶと、右へ半音ずつ、上の段は半音5つ分高くなります。
+          </p>
           <p><Go to="keymap">キー配置を変える</Go></p>
           <More
             items={[
@@ -211,6 +214,10 @@ export function helpPages(compact: boolean): readonly DialogPage[] {
               <>
                 WindowsでShiftを何度も押すと、「固定キー機能」などの確認が出ることがあります。
                 キー配置で音の上げ下げを別のキーに移すと、出なくなります。
+              </>,
+              <>
+                F1〜F12にも音を置けます。Macではfnキーを押しながら押します（F11は届かないことがあります）。
+                WindowsではF11やF12で全画面表示や開発者ツールが開くことがあります。
               </>,
             ]}
           />

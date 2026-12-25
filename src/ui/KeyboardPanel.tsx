@@ -10,11 +10,12 @@ import {
 } from "../core/song";
 import type { Engine } from "../core/types";
 import { createKeyInput, offsetLabel } from "../live/keyInput";
+import { shortKeys } from "../live/keyboards";
 import { keymapGuide } from "../live/keymap";
 import { DEFAULT_START, canShift, offsetPitches, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
 import { createLiveInput, setLiveInput } from "../live/liveInput";
-import { keyCodeFor, shiftPitch } from "../live/pitch";
+import { keyCodesFor, shiftPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
 import { BenderControl } from "./BenderControl";
@@ -45,7 +46,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [input] = useState(createKeyInput);
   const [offset, setOffset] = useState(0);
   const shown = narrow ? windowPitches(start) : offsetPitches(offset);
-  const { press } = useKeyboardView();
+  const { kind, press } = useKeyboardView();
   const changeOffset = (semitones: number) => {
     input.setOffset(input.base() + semitones);
     setOffset(input.offset());
@@ -217,6 +218,12 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     else if (!event.repeat) player.press(`button:${pitch}`, pitch);
   };
 
+  /** 今の高さで、その鍵の音が鳴るキー。 */
+  const keysFor = (pitch: Pitch) => {
+    const source = shiftPitch(pitch, -offset);
+    return source ? keyCodesFor(source, keymap, kind) : [];
+  };
+
   const hint = through
     ? "記録は「このパターンをくり返す」のときだけできます。"
     : typing && offset !== 0
@@ -280,6 +287,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         role="group"
         aria-label="鍵盤"
         data-typing={typing}
+        data-multi={shown.some((pitch) => keysFor(pitch).length > 1)}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           pointers.current.add(event.pointerId);
@@ -303,9 +311,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         onContextMenu={(event) => event.preventDefault()}
       >
         {shown.map((pitch) => {
-          // 今の高さで、この鍵の音が鳴るキー
-          const source = shiftPitch(pitch, -offset);
-          const code = source && keyCodeFor(source, keymap);
+          const codes = keysFor(pitch);
           const black = isBlackKey(pitch);
           return (
             <button
@@ -326,7 +332,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
                 setTimeout(() => player.release(`click:${pitch}`), 300);
               }}
             >
-              <kbd aria-hidden="true">{code ? name(code) : null}</kbd>
+              <kbd aria-hidden="true">{shortKeys(codes.map(name))}</kbd>
               <span aria-hidden="true">
                 {solfege(pitch)}
                 <small>{pitch}</small>
