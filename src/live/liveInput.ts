@@ -13,11 +13,16 @@ export interface LiveInput {
   sounds(): { sound: MelodySound; kit: DrumKit };
   /** 利用者の操作の中で呼び、音を出せる状態にする。 */
   unlock(): void;
+  /** 弾きそうな音を、先に作っておく。 */
+  warm(pitches: readonly Pitch[]): void;
 }
 
 export interface LiveInputDeps {
   player: Pick<Player, "press" | "release" | "releasePrefix">;
-  engine: Pick<Engine, "hitDrum" | "position" | "isPlaying"> & { unlock?(): unknown };
+  engine: Pick<Engine, "hitDrum" | "position" | "isPlaying"> & {
+    unlock?(): unknown;
+    warm?(part: NotePart, pitches: readonly Pitch[]): unknown;
+  };
   getSong(): Song;
   getPart?(): NotePart;
   isRecording(): boolean;
@@ -49,6 +54,7 @@ export function createLiveInput({ player, engine, getSong, getPart = () => "melo
       }
     },
     unlock: () => void engine.unlock?.(),
+    warm: (pitches) => void engine.warm?.(getPart(), pitches),
   };
 }
 

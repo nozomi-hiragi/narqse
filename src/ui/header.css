@@ -11,6 +11,7 @@
 .header-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 46px; }
 .header-bar button { padding: 5px 10px; font-size: 14px; white-space: nowrap; }
 .header-bar .play { position: static; min-width: 110px; padding: 5px 20px; font-size: 18px; font-weight: bold; background: var(--play); border-color: var(--play); color: var(--on-accent); box-shadow: none; }
+.header-bar .touch-enter { background: var(--melody); border-color: var(--melody); color: var(--on-accent); font-weight: bold; }
 .header .control { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
 .header-bar .control input[type="range"] { width: 100px; }
 .header-tempo input[type="number"] { width: 4em; }
@@ -24,6 +25,19 @@
 .header-compact .header-tempo input[type="number"] { box-sizing: border-box; width: 3.8em; height: 40px; text-align: center; }
 .header-compact .control { gap: 4px; font-size: 12px; }
 .header-compact .save { font-size: 11px; }
+
+/* タッチの画面の広い帯は、テンポのつまみを数字だけにして、「タッチで弾く」の場所を空ける */
+@media (max-width: 1240px) {
+  .header:not(.header-compact) .header-bar:has(.touch-enter) .header-tempo input[type="range"] { display: none; }
+  .header-bar:has(.touch-enter) .add-pattern { display: none; }
+  .header:not(.header-compact) .header-bar:has(.touch-enter) .control input[type="range"] { width: 44px; }
+}
+
+/* 「弾く」も1行に入るように、360pxくらいでは「テンポ」の字を隠す */
+@media (max-width: 400px) {
+  .header-compact .header-bar:has(.touch-enter) { gap: 4px; }
+  .header-compact .header-bar:has(.touch-enter) .header-tempo > span { display: none; }
+}
 
 .header-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: 14px; }
 

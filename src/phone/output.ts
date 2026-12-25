@@ -1,4 +1,5 @@
 /** 音を出す場所の切り替え。音の部品は、スマホで鳴らすときにだけ読み込む。 */
+import { setAudioSession } from "../touch/guard";
 
 export type Output = "pc" | "phone" | "both";
 export const parseOutput = (text: string | null): Output | null =>
@@ -17,12 +18,6 @@ export interface OutputDeps {
   load(context: AudioContext): Promise<Speaker>;
   /** 読み込みが終わったか、失敗した。 */
   onChange(): void;
-}
-
-/** iPhoneの消音スイッチがオンでも鳴らすための口。ないブラウザもある。 */
-function setAudioSession(type: "playback" | "auto"): void {
-  const session = (navigator as { audioSession?: { type: string } }).audioSession;
-  if (session) session.type = type;
 }
 
 export function createOutput({ createContext, load, onChange }: OutputDeps) {

@@ -1,0 +1,15 @@
+/* 指で弾く所（鍵盤、ドラム、格子）の見た目。 */
+.surface { flex: 1; min-height: 0; min-width: 0; touch-action: none; }
+.surface-keys { position: relative; display: flex; }
+.surface-keys .key { flex: 1; min-width: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: center; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 8px 8px; }
+.surface-keys .key.black { position: absolute; top: 0; height: 58%; z-index: 1; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); font-size: 11px; }
+.surface-keys .key.black.edge { transform: translateX(-100%); }
+.surface-pads { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+.surface-pads .pad { font-size: 20px; font-weight: bold; border: 2px solid var(--drum); border-radius: 12px; }
+.surface-keys .key[data-held="true"] { background: var(--melody); color: var(--on-accent); }
+.surface-pads .pad[data-held="true"] { background: var(--drum); color: var(--on-accent); }
+.surface-grid { display: grid; gap: 4px; }
+.surface-grid .grid-key { min-width: 0; min-height: 0; padding: 0; overflow: hidden; border-radius: 8px; font-size: 14px; }
+.surface-grid .grid-key.root { border: 2px solid var(--melody); color: var(--melody); font-weight: bold; }
+.surface-grid .grid-key.sharp { background: var(--bg); border-color: var(--line); color: var(--muted); }
+.surface-grid .grid-key[data-held="true"] { background: var(--melody); border-color: var(--melody); color: var(--on-accent); }

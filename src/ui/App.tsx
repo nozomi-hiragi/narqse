@@ -9,8 +9,10 @@ import { Header } from "./Header";
 import { MelodyGrid } from "./MelodyGrid";
 import { editorStore, notePart, panelStore, useCompact, useShort, type Editor } from "./layoutState";
 import { useStore } from "./store";
+import { TouchPlay } from "./TouchPlay";
+import { useTouchMode } from "./touchMode";
 import { Tour } from "./Tour";
-import { runUiAction } from "./uiActions";
+import { runUiAction, useUiAction } from "./uiActions";
 import { useShortcutKeys } from "./useShortcuts";
 import "./app.css";
 import "./ease.css";
@@ -65,6 +67,9 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
     [run],
   );
 
+  const touch = useTouchMode();
+  useUiAction("touch-play", touch.show);
+
   useShortcutKeys({
     play: () => void act(engine.isPlaying() ? "stop" : "play"),
     undo: () => void act("undo"),
@@ -90,49 +95,63 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
   const drums = <DrumGrid song={song} engine={engine} playing={playing} act={act} />;
 
   return (
-    <div className="app" data-panel-only={panelOnly || undefined} onPointerUp={blurRange}>
-      <Header
-        song={song}
-        playing={playing}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        saveStatus={saveStatus}
-        engine={engine}
-        act={act}
-        client={client}
-        songs={songs}
-        onError={setError}
-      />
-      {error !== null && (
-        <div className="error" role="alert">
-          <span>{error}</span>
-          <button type="button" onClick={() => setError(null)}>閉じる</button>
-        </div>
+    <>
+      <div className="app" data-panel-only={panelOnly || undefined} onPointerUp={blurRange} inert={touch.open}>
+        <Header
+          song={song}
+          playing={playing}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          saveStatus={saveStatus}
+          engine={engine}
+          act={act}
+          client={client}
+          songs={songs}
+          onError={setError}
+        />
+        {error !== null && (
+          <div className="error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError(null)}>閉じる</button>
+          </div>
+        )}
+        {panelOnly && <Tour />}
+        {!panelOnly && (
+          <>
+            <ArrangePanel song={song} engine={engine} act={act} />
+            <main className="editors" data-compact={compact || undefined}>
+              {compact ? (
+                <>
+                  <EditorTabs editor={editor} />
+                  <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${editor}`}>
+                    {editor === "drums" ? drums : melody}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {drums}
+                  {melody}
+                </>
+              )}
+              <Tour />
+            </main>
+          </>
+        )}
+        <BottomPanel song={song} engine={engine} recorder={recorder} act={act} />
+      </div>
+      {/* 下の鍵盤が鳴らす口を持つので、下は消さずに上を覆う */}
+      {touch.open && (
+        <TouchPlay
+          song={song}
+          engine={engine}
+          playing={playing}
+          act={act}
+          error={error}
+          onDismissError={() => setError(null)}
+          onClose={touch.close}
+        />
       )}
-      {panelOnly && <Tour />}
-      {!panelOnly && (
-        <>
-          <ArrangePanel song={song} engine={engine} act={act} />
-          <main className="editors" data-compact={compact || undefined}>
-            {compact ? (
-              <>
-                <EditorTabs editor={editor} />
-                <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${editor}`}>
-                  {editor === "drums" ? drums : melody}
-                </div>
-              </>
-            ) : (
-              <>
-                {drums}
-                {melody}
-              </>
-            )}
-            <Tour />
-          </main>
-        </>
-      )}
-      <BottomPanel song={song} engine={engine} recorder={recorder} act={act} />
-    </div>
+    </>
   );
 }
 

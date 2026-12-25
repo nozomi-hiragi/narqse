@@ -1,25 +1,22 @@
 import "../ui/app.css";
+import "../touch/turn.css";
+import "../touch/surface.css";
 import "./phone.css";
+import { drawKeys as drawKeyButtons, drawPads } from "../touch/draw";
+import { trackFingers, type FingerHandlers } from "../touch/fingers";
+import { createScreenLock, preventGestures } from "../touch/guard";
+import { keyRange, whiteCount } from "../touch/layout";
+import { nextTurn, parseTurn, TURN_LABELS } from "../touch/turn";
 import { createGuest, type GuestState } from "./guest";
-import { isBlackNote, keyRange, noteName, whiteCount } from "./notes";
 import { createOutput, parseOutput } from "./output";
 import { createStore } from "./stored";
-import { nextTurn, parseTurn, TURN_LABELS } from "./turn";
 import { createGuestLink } from "./ufragLink";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const keys = get("keys");
 const pads = get("pads");
 
-let wakeLock: WakeLockSentinel | null = null;
-async function keepAwake(): Promise<void> {
-  if (document.hidden || (wakeLock && !wakeLock.released)) return;
-  try {
-    wakeLock = (await navigator.wakeLock?.request("screen")) ?? null;
-  } catch {
-    // 使えなくても演奏はできる
-  }
-}
+const screenLock = createScreenLock();
 
 const turn = createStore("narqse:phone-turn", "none", parseTurn);
 const where = createStore("narqse:phone-output", "pc", parseOutput);
@@ -46,7 +43,7 @@ function render(state: GuestState): void {
   get("play-box").hidden = !connected;
   get("diagnostics").textContent = state.diagnostics;
   get("diagnostics-box").hidden = state.diagnostics === "";
-  if (connected) void keepAwake();
+  if (connected) void screenLock.keep();
   if (state.sound !== null && state.kit !== null) output.setTimbre(state.sound, state.kit);
   if (shown === state.phase) return;
   shown = state.phase;
@@ -57,65 +54,28 @@ function render(state: GuestState): void {
 const guest = createGuest(createGuestLink, render);
 const { sender } = guest;
 
-// 指ごとに、今どこを押しているか
-const fingers = new Map<number, HTMLElement | null>();
-
-function paint(): void {
-  const down = new Set(fingers.values());
-  for (const element of [...keys.children, ...pads.children]) {
-    element.setAttribute("data-held", String(down.has(element as HTMLElement)));
-  }
-}
-
-function moveFinger(box: HTMLElement, event: PointerEvent): void {
-  const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-value]") ?? null;
-  const target = hit && box.contains(hit) ? hit : null;
-  if (fingers.get(event.pointerId) === target) return;
-  fingers.set(event.pointerId, target);
-  const finger = String(event.pointerId);
-  const value = Number(target?.dataset.value);
-  // スマホの音は、通信を待たずに先に鳴らす
-  if (box === pads) {
-    if (target) {
+// スマホの音は、通信を待たずに先に鳴らす
+const play: FingerHandlers = {
+  enter(finger, value, kind) {
+    if (kind === "drum") {
       output.drum(value);
       sender.drum(value);
+    } else {
+      output.press(finger, value);
+      sender.press(finger, value);
     }
-  } else if (target) {
-    output.press(finger, value);
-    sender.press(finger, value);
-  } else {
+  },
+  leave(finger) {
     output.release(finger);
     sender.release(finger);
-  }
-  paint();
-}
-
-function liftFinger(event: PointerEvent): void {
-  if (!fingers.delete(event.pointerId)) return;
-  output.release(String(event.pointerId));
-  sender.release(String(event.pointerId));
-  paint();
-}
+  },
+};
+const trackers = [keys, pads].map((box) => trackFingers(box, play));
 
 function releaseAll(): void {
-  fingers.clear();
+  for (const tracker of trackers) tracker.releaseAll();
   output.releaseAll();
   sender.releaseAll();
-  paint();
-}
-
-for (const box of [keys, pads]) {
-  box.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    box.setPointerCapture(event.pointerId);
-    fingers.set(event.pointerId, null);
-    moveFinger(box, event);
-  });
-  box.addEventListener("pointermove", (event) => {
-    if (fingers.has(event.pointerId)) moveFinger(box, event);
-  });
-  box.addEventListener("pointerup", liftFinger);
-  box.addEventListener("pointercancel", liftFinger);
 }
 
 /** 最初はC4から。 */
@@ -127,38 +87,12 @@ function drawKeys(): void {
   const range = keyRange(start, whites);
   start = range.start;
   releaseAll();
-  let left = 0;
-  keys.replaceChildren(
-    ...range.notes.map((note) => {
-      const key = document.createElement("button");
-      key.type = "button";
-      key.dataset.value = String(note);
-      key.textContent = noteName(note);
-      if (isBlackNote(note)) {
-        key.className = "key black";
-        key.style.left = `${(left / whites) * 100}%`;
-        key.style.width = `${(100 / whites) * 0.66}%`;
-      } else {
-        key.className = "key";
-        left++;
-      }
-      return key;
-    }),
-  );
+  drawKeyButtons(keys, range, whites);
   get<HTMLButtonElement>("low").disabled = range.start === 0;
   get<HTMLButtonElement>("high").disabled = range.start === range.max;
 }
 
-pads.replaceChildren(
-  ...["バスドラム", "スネア", "ハイハット", "クラップ"].map((name, drum) => {
-    const pad = document.createElement("button");
-    pad.type = "button";
-    pad.className = "pad";
-    pad.dataset.value = String(drum);
-    pad.textContent = name;
-    return pad;
-  }),
-);
+drawPads(pads);
 
 function setMode(drums: boolean): void {
   releaseAll();
@@ -214,13 +148,10 @@ get("copy").addEventListener("click", () => {
   );
 });
 
-// 拡大、長押しのメニューは出さない（文字の選択とスクロールはCSSで止める）
-for (const type of ["contextmenu", "gesturestart", "dblclick"]) {
-  document.addEventListener(type, (event) => event.preventDefault());
-}
+preventGestures();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) releaseAll();
-  else void keepAwake();
+  else void screenLock.keep();
 });
 window.addEventListener("blur", releaseAll);
 window.addEventListener("resize", drawKeys);

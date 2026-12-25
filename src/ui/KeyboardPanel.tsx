@@ -20,7 +20,7 @@ import { createPlayer } from "../live/player";
 import type { Act } from "./App";
 import { BenderControl } from "./BenderControl";
 import { blackStyle } from "./blackKey";
-import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
+import { activityStores, editorStore, notePart, panelStore, recordingStore } from "./layoutState";
 import { useStore } from "./store";
 import { useKeyScroll } from "./useKeyScroll";
 import { runUiAction, useUiAction } from "./uiActions";
@@ -87,12 +87,15 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const changeRecording = (on: boolean) => {
     latest.current.recording = on;
     setRecording(on);
+    recordingStore.set(on);
   };
   const toggleRecording = async () => {
     const on = !latest.current.recording;
     changeRecording(on);
     if (on && !engine.isPlaying() && !(await act("play"))) changeRecording(false);
   };
+  useUiAction("record-notes", () => void toggleRecording());
+  useEffect(() => () => recordingStore.set(false), []);
 
   // パネルを隠していても分かるように、タブに出す
   useEffect(() => {
@@ -134,6 +137,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       if (target?.closest(TYPING) || document.querySelector("dialog[open]")) return;
       // 日本語入力中でも弾けるように、isComposingは見ずに event.code で判定する
       if (event.code === "Escape") {
+        // タッチで弾く画面が、同じEscで閉じないようにする
+        event.preventDefault();
         changeTyping(false);
         return;
       }

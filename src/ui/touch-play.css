@@ -1,0 +1,35 @@
+/* タッチで弾く画面。下のアプリは消さずに、上を覆う。 */
+/* 見えない間は描かせない。再生位置の線などを描く分、弾いた音が遅れるのを防ぐ */
+.app[inert] { visibility: hidden; }
+.touch-screen { position: fixed; inset: 0; z-index: 30; overflow: hidden; overscroll-behavior: none; background: var(--bg); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.touch-screen:focus-visible { outline: none; }
+.touch-turnable { position: relative; background: var(--bg); }
+.touch-bar { flex: none; container-type: inline-size; }
+.touch-bar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.touch-bar button { min-width: 40px; height: 40px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+.touch-group { display: flex; align-items: center; gap: 2px; }
+.touch-range { min-width: 5.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.touch-bar button[aria-pressed="true"], .touch-choices button[aria-pressed="true"] { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
+.touch-bar .touch-record[aria-pressed="true"] { border-color: var(--danger); background: var(--danger); }
+/* せまいときは2行までに収める */
+@container (max-width: 640px) {
+  .touch-bar > div { gap: 4px 6px; }
+  .touch-bar button { min-width: 32px; padding: 0 6px; font-size: 13px; }
+  .touch-range { min-width: 5em; font-size: 12px; }
+}
+
+.touch-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
+.touch-rows { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.touch-stage[data-layout="keysDrums"] .surface-pads { flex: 0 0 35%; }
+.touch-stage[data-layout="keysDrums"] .pad { padding: 0; font-size: 15px; }
+.touch-stage[data-layout="keysDrums"][data-wide="true"] { flex-direction: row; }
+
+.touch-backdrop { position: absolute; inset: 0; z-index: 5; display: flex; justify-content: flex-end; align-items: flex-start; padding: 56px 12px 12px; background: rgb(0 0 0 / 0.4); }
+.touch-settings { box-sizing: border-box; width: min(30rem, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.55); }
+/* 中をスクロールしても、いつも押せる */
+.touch-close { position: sticky; top: 0; z-index: 1; float: right; min-height: 40px; }
+.touch-settings p { margin: 0 0 8px; }
+.touch-choices { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13px; }
+.touch-choices > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.touch-choices button { min-width: 56px; min-height: 40px; padding: 0 10px; }
+.touch-error { position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 6; }

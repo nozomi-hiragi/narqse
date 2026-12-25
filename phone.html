@@ -8,7 +8,7 @@
     <title>Narqse スマホで弾く（ベータ）</title>
   </head>
   <body>
-    <main id="phone">
+    <main id="phone" class="turnable">
       <header class="phone-head">
         <p id="status" role="status">つないでいます…</p>
         <p id="rtt" class="hint"></p>
@@ -31,8 +31,8 @@
             <button type="button" id="high">高い音へ ▶</button>
           </span>
         </div>
-        <div id="keys" role="group" aria-label="鍵盤"></div>
-        <div id="pads" role="group" aria-label="ドラム" hidden></div>
+        <div id="keys" class="surface surface-keys" role="group" aria-label="鍵盤"></div>
+        <div id="pads" class="surface surface-pads" role="group" aria-label="ドラム" hidden></div>
       </section>
       <section id="diagnostics-box" hidden>
         <pre id="diagnostics"></pre>

@@ -1,6 +1,7 @@
 /** スマホで鳴らす。PCと同じ声を使い、遅れを増やさないようにエフェクトとミキサーは通さない。 */
 import { LIMIT_RANGE, limitCurve } from "../audio/curves";
-import { holdNote, playDrum, prepareDrum, prepareNote } from "../audio/voices";
+import { holdNote, playDrum } from "../audio/voices";
+import { warmSounds } from "../audio/warm";
 import { DRUM_KITS, DRUM_SOUNDS, MELODY_SOUNDS, KEY_PITCHES, type DrumKit, type MelodySound } from "../core/song";
 import type { Speaker } from "./output";
 import { MAX_HELD } from "./protocol";
@@ -24,25 +25,16 @@ export function createSpeaker(ctx: AudioContext): Speaker {
   /** 指ごとの音。鳴り始める前に離したら、鳴らさない。 */
   const notes = new Map<string, { stop?: () => void }>();
   let drums = 0;
-  let warming: ReturnType<typeof setTimeout> | undefined;
+  let cancelWarm: (() => void) | undefined;
 
   function whenRunning(run: () => void): void {
     if (ctx.state === "running") run();
     else void ctx.resume().then(run, () => {});
   }
 
-  /** 最初の1音が遅れないように、波形を少しずつ先に作る。 */
   function warm(): void {
-    clearTimeout(warming);
-    const tasks = [
-      ...DRUM_SOUNDS.map((drum) => () => prepareDrum(ctx, kit, drum)),
-      ...KEY_PITCHES.map((pitch) => () => prepareNote(ctx, sound, pitch)),
-    ];
-    const next = () => {
-      tasks.shift()?.();
-      if (tasks.length > 0) warming = setTimeout(next, 0);
-    };
-    warming = setTimeout(next, 0);
+    cancelWarm?.();
+    cancelWarm = warmSounds(ctx, sound, KEY_PITCHES, kit);
   }
 
   function release(finger: string): void {

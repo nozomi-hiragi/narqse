@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 /** メニューや操作の帯から、離れた部品の画面や機能を呼ぶための名前。 */
 export type UiAction =
   | "songs" | "songs-new" | "songs-import" | "songs-export"
-  | "presets" | "help" | "settings" | "shortcuts" | "about" | "tour" | "connect" | "phone" | "keymap" | "midi" | "export-wav" | "bender-reset" | "keys-release" | "typing-start";
+  | "presets" | "help" | "settings" | "shortcuts" | "about" | "tour" | "connect" | "phone" | "keymap" | "midi" | "export-wav" | "bender-reset" | "keys-release" | "typing-start" | "record-notes" | "touch-play";
 
 const handlers = new Map<UiAction, () => void>();
 

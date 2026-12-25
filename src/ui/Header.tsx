@@ -10,7 +10,7 @@ import { AboutDialog } from "./AboutDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
-import { PANEL_NAMES, PANELS, panelStore, useCompact } from "./layoutState";
+import { PANEL_NAMES, PANELS, panelStore, useCompact, useTouchScreen } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
@@ -49,6 +49,7 @@ const blur = (event: MouseEvent<HTMLElement>) => {
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
 export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, onError }: Props) {
   const compact = useCompact();
+  const touchScreen = useTouchScreen();
   const { name: songName } = useSyncExternalStore(
     useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
     () => songs.getState(),
@@ -95,6 +96,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     call("設定…", "settings", { shortcut: keyOf("settings") }),
   ];
   const view: MenuEntry[] = [
+    call("タッチで弾く", "touch-play"),
     { label: "ドレミだけ表示", checked: majorOnly, run: () => setMajorOnly(!majorOnly) },
     separator,
     ...PANELS.map((id) => ({
@@ -159,6 +161,20 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
       <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
     </button>
   );
+  const touchButton = touchScreen && (
+    <button
+      type="button"
+      className="touch-enter"
+      aria-label={compact ? "タッチで弾く" : undefined}
+      data-hint="画面いっぱいの鍵盤やドラムを、指で弾けます。"
+      onClick={(event) => {
+        blur(event);
+        runUiAction("touch-play");
+      }}
+    >
+      {compact ? "弾く" : "タッチで弾く"}
+    </button>
+  );
   const historyButtons = (["undo", "redo"] as const).map((command) => {
     const label = command === "undo" ? "元に戻す" : "やり直す";
     const mark = command === "undo" ? "↶" : "↷";
@@ -198,6 +214,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
           <h1 className="menu-sr">Narqse ならせ</h1>
           <MenuBar menus={[all]} label="メニュー" />
           {playButton}
+          {touchButton}
           {historyButtons}
           <Tempo tempo={song.tempo} act={act} compact />
           <span className="save save-failed" role="status">
@@ -228,6 +245,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
           </div>
           <div className="header-bar">
             {playButton}
+            {touchButton}
             {historyButtons}
             <button
               type="button"

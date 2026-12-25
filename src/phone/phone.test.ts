@@ -3,7 +3,7 @@ import { DRUM_SOUNDS, isBlackKey, KEY_PITCHES } from "../core/song";
 import { createGuest, type GuestState } from "./guest";
 import { createHost, QR_LIFETIME_MS, type PhoneInput } from "./host";
 import { RetryError, type GuestLink, type HostLink } from "./link";
-import { isBlackNote, keyRange, whiteCount } from "./notes";
+import { isBlackNote, keyRange, whiteCount } from "../touch/layout";
 import { createOutput, type Speaker } from "./output";
 import { DRUM_COUNT, MAX_AGE_MS, MAX_HELD, MAX_MESSAGE_LENGTH, MAX_RECENT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
 import { backdateMs, createReceiver, MAX_BACKDATE_MS, TAP_MS } from "./receiver";

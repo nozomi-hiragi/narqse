@@ -47,3 +47,19 @@ describe("外から叩くドラム", () => {
     }
   });
 });
+
+describe("音を先に作る", () => {
+  it("今の列で作る。できない再生機能でも困らない", () => {
+    const warm = vi.fn();
+    const deps = {
+      player: { press: vi.fn(), release: vi.fn(), releasePrefix: vi.fn() },
+      engine: { hitDrum: vi.fn(), position: () => null, isPlaying: () => false },
+      getSong: () => EXAMPLE_SONG,
+      isRecording: () => false,
+      act: vi.fn(),
+    };
+    createLiveInput({ ...deps, engine: { ...deps.engine, warm }, getPart: () => "bass" }).warm(["C3"]);
+    expect(warm).toHaveBeenCalledWith("bass", ["C3"]);
+    expect(() => createLiveInput(deps).warm(["C3"])).not.toThrow();
+  });
+});

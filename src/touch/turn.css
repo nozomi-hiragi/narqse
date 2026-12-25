@@ -1,0 +1,7 @@
+/* 指で弾く画面の、余白と回し方。 */
+/* 画面の各辺の余白。左右は、戻るスワイプが始まる端から鍵盤を離す */
+.turnable { --edge-top: max(8px, env(safe-area-inset-top)); --edge-right: max(20px, env(safe-area-inset-right)); --edge-bottom: max(8px, env(safe-area-inset-bottom)); --edge-left: max(20px, env(safe-area-inset-left)); box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left); touch-action: none; }
+/* 端末の回転は使わず、幅と高さを入れ替えて回す。余白は、回したあとに向く辺のものにする */
+.turnable[data-turn="right"], .turnable[data-turn="left"] { position: fixed; width: 100dvh; height: 100dvw; transform-origin: top left; }
+.turnable[data-turn="right"] { top: 0; left: 100dvw; transform: rotate(90deg); padding: var(--edge-right) var(--edge-bottom) var(--edge-left) var(--edge-top); }
+.turnable[data-turn="left"] { top: 100dvh; left: 0; transform: rotate(-90deg); padding: var(--edge-left) var(--edge-top) var(--edge-right) var(--edge-bottom); }

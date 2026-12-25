@@ -28,6 +28,9 @@ export const activityStores = {
   effects: createStore<string>(""),
 } as const;
 
+/** 鍵盤の部品が、弾いた音を記録中か。タッチで弾く画面にも出す。 */
+export const recordingStore = createStore<boolean>(false);
+
 /** 縦に長いスマホなど、幅がせまい画面。 */
 export const NARROW_QUERY = "(max-width: 800px)";
 /** 横向きのスマホなど、高さがない画面。 */
@@ -46,5 +49,7 @@ function useMedia(query: string): boolean {
     () => false,
   );
 }
+/** 指で触れる画面。 */
+export const useTouchScreen = () => useMedia("(any-pointer: coarse)");
 export const useShort = () => useMedia(SHORT_QUERY);
 export const useCompact = () => useMedia(COMPACT_QUERY);
