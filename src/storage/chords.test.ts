@@ -22,6 +22,11 @@ describe("createChordStore", () => {
     expect(createChordStore(saved).get()).toEqual(book);
   });
 
+  it("低い音も保存でき、前の保存もそのまま読める", () => {
+    const mine = [{ ...chord, bass: 4 }, chord, { ...chord, bass: 12 }];
+    expect(createChordStore(storage({ key: cMajor, mine })).get().mine.slice(0, 3)).toEqual([{ ...chord, bass: 4 }, chord, null]);
+  });
+
   it("壊れた所だけを捨てる", () => {
     const mine = [
       chord, { ...chord, type: "x" }, { pitches: [] }, { pitches: Array(9).fill("C3") },
