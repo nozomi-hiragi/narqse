@@ -33,7 +33,7 @@ export function TouchChords({ onRegister }: { onRegister(): void }) {
         onSelect={(sevenths) => change({ sevenths: sevenths === "on" })}
       />
       <div className="touch-choices">
-        <span>自分のコード（10個まで）。名前の付いたコードは「全部のコード」から置けます</span>
+        <span>自分のコード（10個まで）。名前の付いたコードは「コードを選ぶ」から置けます</span>
         <div>
           <button type="button" onClick={onRegister}>コードを作る・編集</button>
         </div>

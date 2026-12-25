@@ -45,7 +45,7 @@ export function ChordPads({ engine, typing, held, keysOf, press, release }: Pads
           <ChordViewSwitch />
           <PickedName />
           <span className="chord-actions">
-            <PickerButtons onSave={() => setSaving(true)} />
+            <PickerButtons onSave={() => setSaving(true)} keysOf={keysOf} />
           </span>
         </div>
         <div className="chord-all">

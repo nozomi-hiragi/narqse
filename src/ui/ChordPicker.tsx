@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { solfege } from "../core/song";
-import { pickedChord } from "../live/chordPicker";
+import { BASS_SLOT, MORE_SLOT, pickedChord } from "../live/chordPicker";
 import { chordName, chordPitches } from "../live/chords";
 import { chordStore, chordViewStore, pickStore, useChords, useChordView, usePick, type ChordView } from "./useChords";
 import "./presets.css";
 import "./chords.css";
 
-const VIEWS: readonly (readonly [ChordView, string])[] = [["fit", "おすすめ"], ["all", "全部のコード"]];
+const VIEWS: readonly (readonly [ChordView, string])[] = [["fit", "曲に合うコード"], ["all", "コードを選ぶ"]];
 
 /** マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない。 */
 const blur = (event: MouseEvent<HTMLButtonElement>) => {
@@ -48,21 +48,29 @@ export function PickedName() {
   );
 }
 
-export function PickerButtons({ onSave }: { onSave(): void }) {
+export function PickerButtons({ onSave, keysOf }: {
+  onSave(): void;
+  /** 切り替えのキーの名前。タッチの画面では渡さない。 */
+  keysOf?(slot: number): string[];
+}) {
   const pick = usePick();
+  const hint = (slot: number) => {
+    const keys = keysOf?.(slot);
+    return keys?.length ? <kbd>{keys.join(" ")}</kbd> : null;
+  };
   return (
     <>
       <button type="button" className="chord-bass" aria-pressed={pick.choosingBass} onClick={(event) => {
         blur(event);
         pickStore.set({ ...pickStore.get(), choosingBass: !pick.choosingBass });
       }}>
-        低い音を変える
+        低い音を変える{hint(BASS_SLOT)}
       </button>
       <button type="button" onClick={(event) => {
         blur(event);
         pickStore.set({ ...pickStore.get(), more: !pick.more });
       }}>
-        {pick.more ? "よく使う種類" : "もっと見る"}
+        {pick.more ? "よく使う種類" : "もっと見る"}{hint(MORE_SLOT)}
       </button>
       <button type="button" onClick={(event) => {
         blur(event);
