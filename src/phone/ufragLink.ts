@@ -12,7 +12,9 @@
  */
 import { connectionState, report } from "./diagnostics";
 import { RetryError, type Channel, type GuestLink, type HostLink } from "./link";
-import { buildSdp, createSeed, decodeOffer, encodeOffer, readSdp, type Description, type Ice } from "./sdp";
+import {
+  addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, readSdp, type Description, type Ice,
+} from "./sdp";
 
 const GATHER_TIMEOUT_MS = 3000;
 const BYTES = 32;
@@ -22,7 +24,7 @@ const DELIVER_TIMEOUT_MS = 20_000;
 export const UNSUPPORTED_PC = "このブラウザではつなげません。PCは、ChromeかEdgeで開いてください。";
 const UNSUPPORTED_PHONE = "このスマホのブラウザではつなげません。ブラウザを最新にするか、Chromeで開いてください。";
 const UNREACHABLE =
-  "相手に届きませんでした。スマホとPCが同じWi-Fiにつながっているか確かめてください。来客用や会社のWi-Fiは端末どうしの通信を止めていることがあります。その場合はスマホのテザリングを試してください。";
+  "相手に届きませんでした。スマホとPCが同じWi-Fiにつながっているか確かめてください。それでもだめなら、PCの画面の「つながらないとき」にPCの住所を入れてください。";
 
 const byteHex = (value: number) => value.toString(16).padStart(2, "0");
 export const probeUfrag = (position: number, value: number) => `n${byteHex(position)}${byteHex(value)}`;
@@ -146,7 +148,8 @@ async function gather({ pc }: Rtc): Promise<Description> {
   return info;
 }
 
-export function createHostLink(): HostLink {
+/** addresses は、手で入れたPCの住所。 */
+export function createHostLink(addresses: readonly string[] = []): HostLink {
   const rtcs: Rtc[] = [];
   const { channel, attach, isClosed } = createChannel(() => rtcs.forEach(({ pc }) => pc.close()));
   let probe: Rtc | undefined;
@@ -155,6 +158,7 @@ export function createHostLink(): HostLink {
   let stage = "QRコードを作る";
   let arrived = 0;
   let read = 0;
+  let found = "なし";
 
   return {
     ...channel,
@@ -165,7 +169,11 @@ export function createHostLink(): HostLink {
       attach(main);
       main.data.addEventListener("open", () => (stage = "つながった"));
       seed = createSeed();
-      const [a, m] = await Promise.all([gather(probe), gather(main)]);
+      const [a, m] = (await Promise.all([gather(probe), gather(main)])).map((info) => ({
+        ...info,
+        candidates: addAddresses(info.candidates, addresses),
+      })) as [Description, Description];
+      found = describeCandidates(m.candidates);
       stage = "スマホが読むのを待つ";
       return encodeOffer({ seed, fingerprint: a.fingerprint, probe: a, main: m });
     },
@@ -210,6 +218,7 @@ export function createHostLink(): HostLink {
     diagnostics: () =>
       report("PC", [
         `段階: ${stage}`,
+        `QRに入れた住所: ${found}`,
         `作った接続: ${rtcs.length}、届いた相手: ${arrived}、読めた: ${read}/${BYTES}`,
         `演奏の道: ${connectionState(main?.pc)}`,
       ]),
@@ -234,6 +243,13 @@ export function createGuestLink(): GuestLink {
   let stage = "始める前";
   let made = 0;
   let sent = 0;
+  let found = "なし";
+  let failure = "";
+  const probeStates = () => {
+    const counts = new Map<string, number>();
+    probes.forEach(({ pc }) => counts.set(pc.iceConnectionState, (counts.get(pc.iceConnectionState) ?? 0) + 1));
+    return [...counts].map(([state, count]) => `${state}×${count}`).join("、") || "なし";
+  };
   const closeProbes = () => {
     probes.forEach(({ pc }) => pc.close());
     probes.clear();
@@ -285,6 +301,7 @@ export function createGuestLink(): GuestLink {
     async connect(code, onProgress) {
       stage = "QRコードを読む";
       const offer = decodeOffer(code);
+      found = describeCandidates(offer.main.candidates);
       try {
         stage = "証明書を作る";
         const certificate = await createCertificate();
@@ -304,13 +321,18 @@ export function createGuestLink(): GuestLink {
         stage = main.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
       } catch (cause) {
         if (cause instanceof Error && cause.message === UNREACHABLE) throw cause;
+        // 断られた理由の種類だけを残す（文には住所や鍵が入ることがある）
+        failure = cause instanceof Error ? cause.name : "不明";
         throw new Error(UNSUPPORTED_PHONE);
       }
     },
     diagnostics: () =>
       report("スマホ", [
         `段階: ${stage}`,
+        `QRの住所: ${found}`,
+        ...(failure ? [`断られた: ${failure}`] : []),
         `作れた接続: ${made}、届いた: ${sent}/${BYTES}`,
+        `知らせる道: ICE ${probeStates()}`,
         `演奏の道: ${connectionState(main?.pc)}`,
       ]),
   };
