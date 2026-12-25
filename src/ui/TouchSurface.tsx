@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { DRUM_SOUNDS, PITCHES } from "../core/song";
 import { NEUTRAL_BENDER, type Engine } from "../core/types";
 import { getLiveInput } from "../live/liveInput";
 import { drawGrid, drawKeys, drawPads } from "../touch/draw";
 import { trackFingers } from "../touch/fingers";
-import { gridCells, isBlackNote, keyRange, whiteCount } from "../touch/layout";
+import { gridCells, isBlackNote, keyRange } from "../touch/layout";
 import type { Turn } from "../touch/turn";
 import { benderStore } from "./useBender";
-import { hasKeys, isWide, shownLayout, SIZES, slideState, type Box, type Layout, type Size, type Slide } from "./touchState";
+import { WHITE_TOTAL, type Sizes } from "./touchSizes";
+import { hasKeys, isWide, shownLayout, slideState, type Box, type Layout, type Slide } from "./touchState";
 
 /** 番号0（PITCHESの先頭）は1オクターブ目。 */
 const FIRST_OCTAVE = 1;
@@ -15,9 +16,9 @@ const FIRST_OCTAVE = 1;
 const WIDE_WHITES = 14;
 const WIDE_START = 14;
 const NARROW_START = 21;
-const WHITE_TOTAL = PITCHES.filter((pitch) => !pitch.includes("#")).length;
-/** 格子の段の数の下限と上限。 */
-const GRID_ROWS = { min: 3, max: 10 };
+/** これよりせまい鍵とパッドは、字を小さくする（px）。 */
+const DENSE_KEY = 36;
+const DENSE_PAD = 48;
 
 /** 今出している音の様子。 */
 export interface Drawn {
@@ -32,20 +33,20 @@ export interface Drawn {
 interface Props {
   engine: Engine;
   layout: Layout;
-  size: Size;
+  sizes: Sizes;
+  /** 初期値の白鍵の数。最初の位置は、大きさを変えても動かないように、これで決める。 */
+  autoWhites: number;
   slide: Slide;
   turn: Turn;
   /** nullは、幅に合わせた最初の位置。 */
   keyStart: number | null;
   gridStart: number;
-  /** パッドの列の数。 */
-  cols: number;
   onDrawn(drawn: Drawn): void;
   onMeasure(box: Box): void;
 }
 
 /** 演奏面。中のボタンは命令的に作り、Reactの再描画で作り直して音が切れないようにする。 */
-export function TouchSurface({ engine, layout, size, slide, turn, keyStart, gridStart, cols, onDrawn, onMeasure }: Props) {
+export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, onDrawn, onMeasure }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const drums = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -101,10 +102,10 @@ export function TouchSurface({ engine, layout, size, slide, turn, keyStart, grid
     const options = { octave: FIRST_OCTAVE };
     if (drums.current) drawPads(drums.current);
     if (lower.current) {
-      const whites = whiteCount(lower.current.clientWidth, {
-        keyWidth: SIZES[size].key, min: SIZES[size].whites, max: Math.floor(WHITE_TOTAL / rows),
-      });
-      const wanted = keyStart ?? (whites >= WIDE_WHITES ? WIDE_START : NARROW_START);
+      const { whites } = sizes;
+      const dense = String(lower.current.clientWidth / whites < DENSE_KEY);
+      for (const row of [lower.current, upper.current]) if (row) row.dataset.dense = dense;
+      const wanted = keyStart ?? (autoWhites >= WIDE_WHITES ? WIDE_START : NARROW_START);
       const start = Math.min(wanted, WHITE_TOTAL - whites * rows);
       const low = keyRange(start, whites, PITCHES.length);
       let notes = low.notes;
@@ -123,18 +124,18 @@ export function TouchSurface({ engine, layout, size, slide, turn, keyStart, grid
     if (grid.current) {
       const { start, max, cells } = gridCells(
         gridStart,
-        cols,
-        whiteCount(grid.current.clientHeight, { keyWidth: SIZES[size].cell, ...GRID_ROWS }),
+        sizes.cols,
+        sizes.rows,
         PITCHES.length,
       );
       drawGrid(grid.current, cells, options);
       // せまい列でも「ファ#」が切れないようにする
-      grid.current.dataset.dense = String(grid.current.clientWidth / cols < 48);
+      grid.current.dataset.dense = String(grid.current.clientWidth / sizes.cols < DENSE_PAD);
       const notes = [...new Set(cells.flat().filter((note) => note !== null))].sort((a, b) => a - b);
       onDrawn({ notes, start, atLow: start === 0, atHigh: start === max });
     }
     if (!lower.current && !grid.current) onDrawn({ notes: [], start: 0, atLow: true, atHigh: true });
-  }, [shown, box.width, box.height, size, keyStart, gridStart, cols, turn]);
+  }, [shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn]);
 
   // 上下の動きを使う間だけ、ベンダーを有効にしておく
   useEffect(() => {
@@ -156,7 +157,12 @@ export function TouchSurface({ engine, layout, size, slide, turn, keyStart, grid
   }, []);
 
   return (
-    <div ref={stage} className="touch-stage" data-layout={shown} data-wide={isWide(box)}>
+    <div
+      ref={stage}
+      className="touch-stage"
+      data-layout={shown} data-wide={isWide(box)}
+      style={{ "--keys-height": `${sizes.height}%`, "--drums-share": `${sizes.drums}%` } as CSSProperties}
+    >
       {(shown === "drums" || shown === "keysDrums") && (
         <div ref={drums} className="surface surface-pads" role="group" aria-label="ドラム" />
       )}

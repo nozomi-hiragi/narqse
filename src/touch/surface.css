@@ -2,8 +2,11 @@
 .surface { flex: 1; min-height: 0; min-width: 0; touch-action: none; }
 .surface-keys { position: relative; display: flex; }
 .surface-keys .key { flex: 1; min-width: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: center; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 8px 8px; }
-.surface-keys .key.black { position: absolute; top: 0; height: 58%; z-index: 1; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); font-size: 11px; }
+.surface-keys .key.black { position: absolute; top: 0; height: 58%; z-index: 1; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); font-size: 11px; white-space: nowrap; letter-spacing: -0.05em; }
 .surface-keys .key.black.edge { transform: translateX(-100%); }
+/* せまい鍵では、黒鍵の名前は入らないので出さない */
+.surface-keys[data-dense="true"] .key { font-size: 10px; }
+.surface-keys[data-dense="true"] .key.black { font-size: 0; }
 .surface-pads { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
 .surface-pads .pad { font-size: 20px; font-weight: bold; border: 2px solid var(--drum); border-radius: 12px; }
 .surface-keys .key[data-held="true"] { background: var(--melody); color: var(--on-accent); }
