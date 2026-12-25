@@ -6,12 +6,15 @@ import {
   MAX_STEPS,
   MELODY_SOUNDS,
   MELODY_SOUND_NAMES,
+  DRUM_KITS,
+  DRUM_KIT_NAMES,
   PATTERN_IDS,
   PATTERN_NAME_MAX,
   STEPS_PER_BAR,
   TEMPO_MAX,
   TEMPO_MIN,
   barsSchema,
+  drumKitSchema,
   drumSoundSchema,
   lengthSchema,
   melodySoundSchema,
@@ -31,6 +34,9 @@ import {
 import {
   addPattern, allPatterns, hasPattern, isArranged, keepView, removePattern, renamePattern, selectPattern,
 } from "./patterns";
+import {
+  EFFECT_PRESETS, EFFECT_PRESET_IDS, SPACE_NAMES, SPACES, amountSchema, balanceSchema, spaceSchema,
+} from "./effects";
 import { effectSchema, mixTrackSchema, panSchema } from "./mixer";
 import { CommandError, type Command, type History, type Transport } from "./types";
 
@@ -107,7 +113,7 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）が分かる。song の drums、melody、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ドラムの音色の組（drumKit）、音の加工と響きの場所（effects）が分かる。song の drums、melody、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();
@@ -244,6 +250,49 @@ export function createCommands({
           }, mergeKey),
         };
       },
+    ),
+    define(
+      "set_effects",
+      "ドラム、メロディ、声の録音ごとの音の加工を変える。変えたい項目だけ渡す。tone=明るさ（-100でこもる、0でそのまま、100ではっきり）、low=低音（-100で少なく、0でそのまま、100で多く）、drive=迫力（0〜100。太く、少しざらついた音）、width=広がり（0〜100。左右に広げる）。左右の位置、響き、やまびこは set_mixer を使う。今の値は get_song の effects で分かる。undo で戻せる。",
+      z.strictObject({
+        track: mixTrackSchema.describe("変える列。drums=ドラム、melody=メロディ、recording=声の録音"),
+        tone: balanceSchema.optional().describe("明るさ（-100〜100、0でそのまま）"),
+        low: balanceSchema.optional().describe("低音の量（-100〜100、0でそのまま）"),
+        drive: amountSchema.optional().describe("迫力（0〜100、0でかけない）"),
+        width: amountSchema.optional().describe("左右への広がり（0〜100、0でかけない）"),
+      }),
+      ({ track, ...input }) => {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+        return {
+          changed: apply(
+            (song) => ({
+              ...song,
+              effects: { ...song.effects, [track]: { ...song.effects[track], ...patch } },
+            }),
+            `set_effects:${track}:${Object.keys(patch).join(",")}`,
+          ),
+        };
+      },
+    ),
+    define(
+      "set_space",
+      `響きがどんな場所の響きに聞こえるかを変える。${SPACES.map((s) => `${s}=${SPACE_NAMES[s]}`).join("、")}。聞こえるのは、ミキサーの響き（set_mixer の reverb）を上げた列だけ。undo で戻せる。`,
+      z.strictObject({ space: spaceSchema.describe("響きの場所") }),
+      ({ space }) => ({ changed: apply((song) => ({ ...song, effects: { ...song.effects, space } })) }),
+    ),
+    define(
+      "apply_effect_preset",
+      `3つの列の音の加工（tone、low、drive、width）を、おまかせの設定にまとめて置き換える。響きの場所（space）とミキサーは変えない。undo 1回で戻せる。preset は ${EFFECT_PRESET_IDS.map((id) => `${id}=${EFFECT_PRESETS[id].name}（${EFFECT_PRESETS[id].detail}）`).join("、")}。`,
+      z.strictObject({ preset: z.enum(EFFECT_PRESET_IDS).describe("おまかせの設定の名前") }),
+      ({ preset }) => ({
+        changed: apply((song) => ({ ...song, effects: { ...song.effects, ...EFFECT_PRESETS[preset].tracks } })),
+      }),
+    ),
+    define(
+      "set_drum_kit",
+      `ドラムの音色の組を変える。${DRUM_KITS.map((k) => `${k}=${DRUM_KIT_NAMES[k]}`).join("、")}。鳴らせる音の種類と、置いたドラムは変わらない。undo で戻せる。`,
+      z.strictObject({ kit: drumKitSchema.describe("ドラムの音色の組") }),
+      ({ kit }) => ({ changed: apply((song) => ({ ...song, drumKit: kit })) }),
     ),
     define(
       "set_bars",

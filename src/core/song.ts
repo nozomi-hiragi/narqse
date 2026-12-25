@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_EFFECTS, effectsSchema } from "./effects";
 import { DEFAULT_MIX, mixSchema } from "./mixer";
 
 export const STEPS_PER_BEAT = 4;
@@ -14,6 +15,14 @@ export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
 
 export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
+/** ドラムの音色の組。どれを選んでも、鳴らせる音の種類は DRUM_SOUNDS のまま。 */
+export const DRUM_KITS = ["standard", "electro", "live", "retro"] as const;
+export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
+  standard: "標準",
+  electro: "エレクトロ",
+  live: "生ドラム風",
+  retro: "レトロ",
+};
 
 /** 低い音から順の、C3〜C6の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
 export const PITCHES = [
@@ -25,18 +34,26 @@ export const PITCHES = [
 
 export const VOLUME_TARGETS = ["master", "drums", "melody", "recording"] as const;
 
-export const MELODY_SOUNDS = ["soft", "piano", "organ", "bass", "bell"] as const;
+export const MELODY_SOUNDS = [
+  "soft", "piano", "epiano", "organ", "guitar", "strings", "lead", "bell", "bass", "synthbass",
+] as const;
 export const MELODY_SOUND_NAMES: Record<(typeof MELODY_SOUNDS)[number], string> = {
   soft: "やわらかい",
   piano: "ピアノ風",
+  epiano: "エレピ",
   organ: "オルガン風",
-  bass: "ベース",
+  guitar: "ギター風",
+  strings: "ストリングス",
+  lead: "シンセ",
   bell: "ベル",
+  bass: "ベース",
+  synthbass: "シンセベース",
 };
 
 export const barsSchema = z.literal(BARS_OPTIONS);
 export const melodySoundSchema = z.enum(MELODY_SOUNDS);
 export const drumSoundSchema = z.enum(DRUM_SOUNDS);
+export const drumKitSchema = z.enum(DRUM_KITS);
 export const pitchSchema = z.enum(PITCHES);
 export const volumeTargetSchema = z.enum(VOLUME_TARGETS);
 export const stepSchema = z.int().min(0).max(MAX_STEPS - 1);
@@ -71,6 +88,7 @@ export const DEFAULT_RECORDING_VOLUME = 80;
 export type Recording = Readonly<z.infer<typeof recordingSchema>>;
 export type Bars = z.infer<typeof barsSchema>;
 export type MelodySound = z.infer<typeof melodySoundSchema>;
+export type DrumKit = z.infer<typeof drumKitSchema>;
 export type DrumSound = z.infer<typeof drumSoundSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
@@ -112,6 +130,8 @@ export const songSchema = z
     }),
     recording: recordingSchema.nullable(),
     mixer: mixSchema,
+    effects: effectsSchema,
+    drumKit: drumKitSchema,
     melodySound: melodySoundSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
@@ -135,7 +155,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択、ミキサー、パターンがなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサー、エフェクト、パターンがなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
@@ -144,6 +164,8 @@ export function fillMissingSongFields(data: unknown): unknown {
     recording: null,
     melodySound: "soft",
     mixer: DEFAULT_MIX,
+    effects: DEFAULT_EFFECTS,
+    drumKit: "standard",
     patternId: "A",
     patternName: "",
     otherPatterns: [],
@@ -215,6 +237,8 @@ export const EXAMPLE_SONG: Song = {
   recording: null,
   melodySound: "soft",
   mixer: DEFAULT_MIX,
+  effects: DEFAULT_EFFECTS,
+  drumKit: "standard",
   drums: sortDrums([
     ...hits("kick", [0, 8, 10, 16, 24, 26]),
     ...hits("snare", [4, 12, 20, 28]),
