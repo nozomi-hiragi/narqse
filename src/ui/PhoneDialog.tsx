@@ -4,6 +4,7 @@ import { getLiveInput } from "../live/liveInput";
 import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
 import { canHost, createHostLink } from "../phone/ufragLink";
+import { forgetPhones, rememberedPhones } from "../phone/remember";
 import { useUiAction } from "./uiActions";
 import "./phone-dialog.css";
 
@@ -24,9 +25,10 @@ const createPhoneHost = (getAddress: () => string) =>
   createHost({
     createLink: () => createHostLink(parseAddresses(getAddress()) ?? []),
     input: {
-      press: (id, note) => getLiveInput()?.press(source(id), PITCHES[note]!),
+      press: (id, note, how) => getLiveInput()?.press(source(id), PITCHES[note]!, how),
       release: (id) => getLiveInput()?.release(source(id)),
-      drum: (drum) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!),
+      drum: (drum, how) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!, how),
+      sounds: () => getLiveInput()?.sounds() ?? { sound: "soft", kit: "standard" },
     },
   });
 
@@ -227,6 +229,20 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
               void host.start();
             }}
           />
+          {rememberedPhones().length > 0 && (
+            <p className="connect-row">
+              <span className="hint">前につないだスマホは、QRコードを読むとすぐつながります。</span>
+              <button
+                type="button"
+                onClick={() => {
+                  forgetPhones();
+                  void host.start();
+                }}
+              >
+                覚えたスマホを忘れる
+              </button>
+            </p>
+          )}
           {state.diagnostics !== "" && <Diagnostics text={state.diagnostics} />}
         </>
       )}

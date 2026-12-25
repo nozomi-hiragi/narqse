@@ -17,16 +17,22 @@ export const SEND_INTERVAL_MS = 50;
 export const SILENCE_TIMEOUT_MS = 300;
 export const PING_INTERVAL_MS = 1000;
 
-/** [押し始めの通し番号, 音の番号またはドラムの番号] */
-export type Hit = [id: number, value: number];
+/** 触れてから送るまでの経過（ミリ秒）の上限。 */
+export const MAX_AGE_MS = 1000;
+const MAX_NAME_LENGTH = 32;
+
+/** [押し始めの通し番号, 音の番号またはドラムの番号, 触れてから送るまでの経過（ミリ秒）] */
+export type Hit = [id: number, value: number, age: number];
 
 export type Message =
-  | { t: "play"; seq: number; held: Hit[]; taps: Hit[]; drums: Hit[] }
+  /** muteは、スマホだけで鳴らすとき。PCは鳴らさず、記録だけする。 */
+  | { t: "play"; seq: number; mute: boolean; held: Hit[]; taps: Hit[]; drums: Hit[] }
   /** rttは、スマホが前に測った往復の遅延（ミリ秒）。 */
   | { t: "ping"; at: number; rtt: number | null }
-  | { t: "pong"; at: number };
+  /** soundとkitは、PCで選んでいる音色の名前。抜けても次で直るように毎回入れる。 */
+  | { t: "pong"; at: number; sound: string; kit: string };
 
-const KEYS = { play: "drums,held,seq,t,taps", ping: "at,rtt,t", pong: "at,t" };
+const KEYS = { play: "drums,held,mute,seq,t,taps", ping: "at,rtt,t", pong: "at,kit,sound,t" };
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < 2 ** 31;
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -34,7 +40,12 @@ const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(
 const isHits = (value: unknown, max: number, limit: number): value is Hit[] =>
   Array.isArray(value) &&
   value.length <= max &&
-  value.every((hit) => Array.isArray(hit) && hit.length === 2 && isCount(hit[0]) && isCount(hit[1]) && hit[1] < limit);
+  value.every(
+    (hit) =>
+      Array.isArray(hit) && hit.length === 3 && isCount(hit[0]) && isCount(hit[1]) && hit[1] < limit &&
+      isCount(hit[2]) && hit[2] <= MAX_AGE_MS,
+  );
+const isName = (value: unknown) => typeof value === "string" && value.length <= MAX_NAME_LENGTH;
 
 export function parseMessage(data: unknown): Message | null {
   if (typeof data !== "string" || data.length > MAX_MESSAGE_LENGTH) return null;
@@ -52,9 +63,13 @@ export function parseMessage(data: unknown): Message | null {
   const valid =
     type === "play"
       ? isCount(message.seq) &&
+        typeof message.mute === "boolean" &&
         isHits(message.held, MAX_HELD, NOTE_COUNT) &&
         isHits(message.taps, MAX_RECENT, NOTE_COUNT) &&
         isHits(message.drums, MAX_RECENT, DRUM_COUNT)
-      : isTime(message.at) && (type === "pong" || message.rtt === null || isTime(message.rtt));
+      : isTime(message.at) &&
+        (type === "pong"
+          ? isName(message.sound) && isName(message.kit)
+          : message.rtt === null || isTime(message.rtt));
   return valid ? (message as unknown as Message) : null;
 }

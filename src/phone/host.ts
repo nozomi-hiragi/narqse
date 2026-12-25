@@ -1,6 +1,6 @@
 import { RetryError, type HostLink } from "./link";
 import { parseMessage } from "./protocol";
-import { createLimiter, createReceiver } from "./receiver";
+import { createLimiter, createReceiver, type How } from "./receiver";
 
 const CONNECT_TIMEOUT_MS = 15_000;
 const TICK_MS = 25;
@@ -11,9 +11,11 @@ export const NETWORK_HELP =
 
 /** スマホの演奏を受け取る側の、音の出口。 */
 export interface PhoneInput {
-  press(id: number, note: number): void;
+  press(id: number, note: number, how: How): void;
   release(id: number): void;
-  drum(drum: number): void;
+  drum(drum: number, how: How): void;
+  /** PCで選んでいる音色の名前。スマホで鳴らすときに合わせる。 */
+  sounds(): { sound: string; kit: string };
 }
 
 export interface HostState {
@@ -61,7 +63,7 @@ export function createHost({ createLink, input, now = () => performance.now() }:
       stop({ phase: "closed", message: "このブラウザはWebRTCに対応していません" });
       return;
     }
-    const receiver = createReceiver({ press: input.press, release: input.release, drum: input.drum, now });
+    const receiver = createReceiver({ press: input.press, release: input.release, drum: input.drum, rtt: () => state.rtt, now });
     const allow = createLimiter(200, 100, now);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let ticker: ReturnType<typeof setInterval> | undefined;
@@ -93,7 +95,7 @@ export function createHost({ createLink, input, now = () => performance.now() }:
       const received = parseMessage(data);
       if (received?.t === "play") receiver.handle(received);
       else if (received?.t === "ping") {
-        link.send(JSON.stringify({ t: "pong", at: received.at }));
+        link.send(JSON.stringify({ t: "pong", at: received.at, ...input.sounds() }));
         if (received.rtt !== null) set({ rtt: Math.round(received.rtt) });
       }
     });

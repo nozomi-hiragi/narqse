@@ -245,6 +245,16 @@ export function prepareSounds(ctx: BaseAudioContext, song: Song): void {
   }
 }
 
+/** 1音・1打の波形を先に作る。スマホで鳴らすとき、曲がなくても準備できるようにする。 */
+export function prepareNote(ctx: BaseAudioContext, sound: MelodySound, pitch: Pitch): void {
+  const tone = TONES[sound];
+  if ("plucked" in tone) pluckedBuffer(ctx, tone.plucked, pitch);
+}
+
+export function prepareDrum(ctx: BaseAudioContext, kit: DrumKit, sound: DrumSound): void {
+  drumBuffer(ctx, kit, sound);
+}
+
 /** 離すまで鳴り続ける音（ピアノ風やベルは自然に小さくなる）。戻り値を呼ぶと止まる。 */
 export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound): () => void {
   const start = ctx.currentTime;
