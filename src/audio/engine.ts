@@ -83,6 +83,20 @@ export interface TakeEngine extends Engine {
   startTake(): Promise<Take>;
 }
 
+/**
+ * 次の処理の番まで待つ。currentTime は1つの処理の中では進まないので、音を作る重い計算のあとに
+ * そのまま予約すると、最初の音の時刻を過ぎてしまうことがある（特にFirefox）。
+ */
+const nextTask = () =>
+  new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+
 export function createEngine(
   getSong: () => Song,
   getRecording: (id: string) => RecordedAudio | undefined = (id) => recordingLibrary.peek(id),
@@ -380,12 +394,13 @@ export function createEngine(
     const startedAt = generation;
     // resume()は操作の扱いが切れないうちに呼ぶ必要があるので、ここまでに await を挟まない。
     const attempt = resume(target.ctx)
-      .then((running) => {
+      .then(async (running) => {
         if (startedAt !== generation) return;
         if (!running) throw new CommandError("画面を一度クリックしてから再生してください");
         if (session) return;
         prepareSounds(target.ctx, getSong());
-        start(target);
+        await nextTask();
+        if (startedAt === generation && !session) start(target);
       })
       .finally(() => {
         if (pending === attempt) pending = undefined;
