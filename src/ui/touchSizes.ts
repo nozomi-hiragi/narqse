@@ -90,11 +90,12 @@ export function useSizes(layout: Layout, box: Box): { sizes: Sizes; limits: Reco
   return { sizes, limits };
 }
 
-/** その並べ方で変えられるもの。ドラムだけのときは、いつも画面いっぱい。 */
+/** その並べ方で変えられるもの。コードとドラムだけのときは、いつも画面いっぱい。 */
 export const SIZES_OF: Record<Layout, readonly SizeKind[]> = {
   keys: ["whites", "height"],
   keys2: ["whites", "height"],
   pads: ["cols", "rows"],
+  chords: [],
   drums: [],
   keysDrums: ["whites", "drums"],
 };

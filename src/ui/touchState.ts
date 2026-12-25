@@ -3,9 +3,9 @@ import { benderState, EFFECT_IDS, EFFECTS, HOME, type BenderSettings, type Effec
 import { parseTurn, type Turn } from "../touch/turn";
 import { createStore } from "./store";
 
-export const LAYOUTS = ["keys", "keys2", "pads", "drums", "keysDrums"] as const;
+export const LAYOUTS = ["keys", "keys2", "pads", "chords", "drums", "keysDrums"] as const;
 export type Layout = (typeof LAYOUTS)[number];
-export const LAYOUT_NAMES: Record<Layout, string> = { keys: "鍵盤", keys2: "鍵盤2段", pads: "パッド", drums: "ドラム", keysDrums: "鍵盤とドラム" };
+export const LAYOUT_NAMES: Record<Layout, string> = { keys: "鍵盤", keys2: "鍵盤2段", pads: "パッド", chords: "コード", drums: "ドラム", keysDrums: "鍵盤とドラム" };
 
 export const SLIDES = ["none", ...EFFECT_IDS] as const;
 export type Slide = (typeof SLIDES)[number];

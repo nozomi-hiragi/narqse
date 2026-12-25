@@ -1,12 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { DRUM_SOUNDS, PITCHES } from "../core/song";
+import { createChordPlayer } from "../live/chordPlayer";
+import { chordAt, chordPitches, keyChords } from "../live/chords";
+import { MY_CHORD_BASE } from "../live/playKind";
 import { NEUTRAL_BENDER, type Engine } from "../core/types";
 import { getLiveInput } from "../live/liveInput";
-import { drawGrid, drawKeys, drawPads } from "../touch/draw";
+import { drawChords, drawGrid, drawKeys, drawPads } from "../touch/draw";
 import { trackFingers } from "../touch/fingers";
 import { gridCells, isBlackNote, keyRange } from "../touch/layout";
 import type { Turn } from "../touch/turn";
+import { pad } from "./ChordPads";
 import { benderStore } from "./useBender";
+import { chordStore, useChords } from "./useChords";
 import { WHITE_TOTAL, type Sizes } from "./touchSizes";
 import { hasKeys, isWide, shownLayout, slideState, type Box, type Layout, type Slide } from "./touchState";
 
@@ -19,6 +24,8 @@ const NARROW_START = 21;
 /** これよりせまい鍵とパッドは、字を小さくする（px）。 */
 const DENSE_KEY = 36;
 const DENSE_PAD = 48;
+/** 横に並べるコードの数。横長では、キーに合う7つを1段に出す。 */
+const CHORD_COLS = { tall: { key: 3, mine: 3 }, wide: { key: 7, mine: 5 } };
 
 /** 今出している音の様子。 */
 export interface Drawn {
@@ -52,6 +59,18 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
   const lower = useRef<HTMLDivElement>(null);
   const upper = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const chordBox = useRef<HTMLDivElement>(null);
+  const book = useChords();
+  // 曲への記録も含めて、鍵盤の「コード」と同じ鳴らし方にする
+  const [chords] = useState(() =>
+    createChordPlayer(
+      {
+        press: (source, pitch) => getLiveInput()?.press(source, pitch),
+        releasePrefix: (prefix) => getLiveInput()?.releasePrefix(prefix),
+      },
+      () => {},
+    ),
+  );
   const tracker = useRef<ReturnType<typeof trackFingers> | null>(null);
   // 回転の影響を受けない大きさ
   const [box, setBox] = useState<Box>({ width: 0, height: 0 });
@@ -62,6 +81,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
 
   const releaseAll = () => {
     tracker.current?.releaseAll();
+    chords.releaseAll();
     getLiveInput()?.releasePrefix("touch:");
   };
 
@@ -70,9 +90,15 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     const current = trackFingers(element, {
       enter(finger, value, kind) {
         if (kind === "drum") getLiveInput()?.drum(DRUM_SOUNDS[value]!);
-        else getLiveInput()?.press(`touch:${finger}`, PITCHES[value]!);
+        else if (kind === "chord") {
+          const chord = chordAt(chordStore.get(), value);
+          if (chord) chords.press(`touch:${finger}`, value, chordPitches(chord));
+        } else getLiveInput()?.press(`touch:${finger}`, PITCHES[value]!);
       },
-      leave: (finger) => getLiveInput()?.release(`touch:${finger}`),
+      leave(finger) {
+        getLiveInput()?.release(`touch:${finger}`);
+        chords.release(`touch:${finger}`);
+      },
       slide() {
         const effect = latest.current.slide;
         if (effect === "none") return null;
@@ -88,9 +114,10 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     return () => {
       observer.disconnect();
       current.dispose();
+      chords.releaseAll();
       getLiveInput()?.releasePrefix("touch:");
     };
-  }, [engine]);
+  }, [engine, chords]);
 
   useEffect(() => {
     if (box.width > 0) onMeasure(box);
@@ -134,8 +161,28 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
       const notes = [...new Set(cells.flat().filter((note) => note !== null))].sort((a, b) => a - b);
       onDrawn({ notes, start, atLow: start === 0, atHigh: start === max });
     }
-    if (!lower.current && !grid.current) onDrawn({ notes: [], start: 0, atLow: true, atHigh: true });
-  }, [shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn]);
+    if (chordBox.current) {
+      const cols = CHORD_COLS[isWide(box) ? "wide" : "tall"];
+      const mine = book.mine.flatMap((chord, index) => (chord ? [{ slot: MY_CHORD_BASE + index, chord }] : []));
+      const key = keyChords(book.key).map((chord, slot) => ({ slot, chord }));
+      const buttons = (list: typeof mine) =>
+        list.map(({ slot, chord }) => {
+          const { name, sub = "" } = pad(slot, chord, book.key);
+          return { value: slot, name, sub };
+        });
+      drawChords(chordBox.current, [
+        { label: "キーに合うコード", cols: cols.key, chords: buttons(key) },
+        {
+          label: mine.length > 0 ? "自分のコード" : "自分のコードは、上の「キーと登録」から足せます",
+          cols: cols.mine,
+          chords: buttons(mine),
+        },
+      ]);
+      const pitches = [...key, ...mine].flatMap(({ chord }) => chordPitches(chord));
+      onDrawn({ notes: [...new Set(pitches)].map((pitch) => PITCHES.indexOf(pitch)), start: 0, atLow: true, atHigh: true });
+    }
+    if (shown === "drums") onDrawn({ notes: [], start: 0, atLow: true, atHigh: true });
+  }, [shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn, shown === "chords" && book]);
 
   // 上下の動きを使う間だけ、ベンダーを有効にしておく
   useEffect(() => {
@@ -172,6 +219,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
           <div ref={lower} className="surface surface-keys" />
         </div>
       )}
+      {shown === "chords" && <div ref={chordBox} className="surface surface-chords" />}
       {shown === "pads" && <div ref={grid} className="surface surface-grid" role="group" aria-label="パッド" />}
     </div>
   );

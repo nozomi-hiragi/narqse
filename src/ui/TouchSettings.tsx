@@ -10,7 +10,7 @@ import {
 } from "./touchState";
 
 /** 選ぶものは、回転に付いてこない select を使わず、ボタンを並べる。 */
-function Choices<T extends string>({ label, value, options, onSelect, disabled }: {
+export function Choices<T extends string>({ label, value, options, onSelect, disabled }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];

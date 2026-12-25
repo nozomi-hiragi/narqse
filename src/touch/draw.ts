@@ -1,4 +1,5 @@
 /** 鍵盤、ドラム、格子のボタンを作る。指は fingers.ts が追う。 */
+import type { Kind } from "./fingers";
 import { isBlackNote, noteName } from "./layout";
 
 const DRUM_NAMES = ["バスドラム", "スネア", "ハイハット", "クラップ"];
@@ -11,7 +12,7 @@ export interface DrawOptions {
 const label = (note: number, { octave }: DrawOptions) =>
   octave !== undefined && note % 12 === 0 ? `${noteName(note)}${octave + note / 12}` : noteName(note);
 
-function button(className: string, kind: "note" | "drum", value: number, text: string): HTMLButtonElement {
+function button(className: string, kind: Kind, value: number, text: string): HTMLButtonElement {
   const element = document.createElement("button");
   element.type = "button";
   element.className = className;
@@ -42,6 +43,43 @@ export function drawKeys(box: HTMLElement, range: { notes: readonly number[] }, 
 
 export function drawPads(box: HTMLElement): void {
   box.replaceChildren(...DRUM_NAMES.map((name, drum) => button("pad", "drum", drum, name)));
+}
+
+export interface ChordGroup {
+  label: string;
+  cols: number;
+  /** value は番号、sub は鳴る音の名前。 */
+  chords: readonly { value: number; name: string; sub: string }[];
+}
+
+/** 見出しを付けた組ごとに、コードのボタンを並べる。どの組でも、1段の高さをそろえる。 */
+export function drawChords(box: HTMLElement, groups: readonly ChordGroup[]): void {
+  box.replaceChildren(
+    ...groups.flatMap(({ label: title, cols, chords }) => {
+      const heading = document.createElement("span");
+      heading.className = "chords-label";
+      heading.textContent = title;
+      if (chords.length === 0) return [heading];
+      const group = document.createElement("div");
+      group.className = "chords-group";
+      group.role = "group";
+      group.ariaLabel = title;
+      group.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      group.style.flexGrow = String(Math.ceil(chords.length / cols));
+      group.append(
+        ...chords.map(({ value, name, sub }) => {
+          const element = button("chord-pad", "chord", value, "");
+          const strong = document.createElement("b");
+          strong.textContent = name;
+          const small = document.createElement("small");
+          small.textContent = sub;
+          element.append(strong, small);
+          return element;
+        }),
+      );
+      return [heading, group];
+    }),
+  );
 }
 
 export function drawGrid(box: HTMLElement, cells: readonly (readonly (number | null)[])[], options: DrawOptions = {}): void {
