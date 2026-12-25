@@ -7,13 +7,15 @@
 .bender-meter { position: fixed; z-index: 25; top: 45%; left: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px); display: flex; align-items: center; gap: 28px; padding: 18px 26px; border: 2px solid var(--melody); border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.55); pointer-events: none; }
 .bender-pad { position: relative; flex: none; width: clamp(130px, 34dvh, 260px); aspect-ratio: 1; border: 1px solid var(--beat); border-radius: 8px; background: var(--control); }
 .bender-line { position: absolute; background: var(--bar); }
-.bender-line.vertical { inset-block: 0; left: calc(50% - 1px); width: 2px; }
-.bender-line.horizontal { inset-inline: 0; top: calc(50% - 1px); height: 2px; }
+.bender-line.vertical { inset-block: 0; width: 2px; margin-left: -1px; }
+.bender-line.horizontal { inset-inline: 0; height: 2px; margin-top: -1px; }
 .bender-pad span { position: absolute; padding: 0 4px; border-radius: 4px; background: var(--control); font-size: 12px; color: var(--muted); white-space: nowrap; }
 .bender-pad .top { top: 4px; left: 50%; transform: translateX(-50%); }
 .bender-pad .bottom { bottom: 4px; left: 50%; transform: translateX(-50%); }
 .bender-pad .left { left: 4px; top: 50%; transform: translateY(-50%); }
 .bender-pad .right { right: 4px; top: 50%; transform: translateY(-50%); }
+/* 元の音の場所。つまみが離れると見える */
+.bender-home { position: absolute; box-sizing: border-box; width: 18px; height: 18px; margin: -9px; border: 3px solid var(--play); border-radius: 50%; background: var(--panel); }
 .bender-knob { position: absolute; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--melody); box-shadow: 0 0 0 3px var(--text); }
 .bender-meter dl { margin: 0 0 10px; }
 .bender-meter dt { font-size: 13px; color: var(--muted); }

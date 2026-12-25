@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Engine } from "../core/types";
-import { benderState, CENTER, createBenderMotion } from "../live/bender";
+import { benderState, HOME, createBenderMotion } from "../live/bender";
 import { ACTIONS, NOTE_SLOTS } from "../live/keymap";
 import { BenderDialog } from "./BenderDialog";
 import { BenderMeter } from "./BenderMeter";
@@ -35,7 +35,7 @@ export function BenderControl(props: Props) {
 
 function Bender({ engine, typing }: Props) {
   const [active, setActive] = useState(false);
-  const [position, setPosition] = useState(CENTER);
+  const [position, setPosition] = useState(HOME);
   const [failed, setFailed] = useState(false);
   const settings = useBenderSettings();
   // カーソルを止めている間のイベントは、全部ここに届く
@@ -59,7 +59,7 @@ function Bender({ engine, typing }: Props) {
   /** 終えたあとは戻す手段が見えないので、元の音にしておく。 */
   const off = () => {
     motion.reset();
-    setPosition(CENTER);
+    setPosition(HOME);
     engine.setBender(null);
   };
   useUiAction("bender-reset", () => {
