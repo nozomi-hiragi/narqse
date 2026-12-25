@@ -54,6 +54,19 @@ describe("loadSong", () => {
     expect(data.has(BROKEN_KEY)).toBe(false);
   });
 
+  it("音色の選択がなかった版の2小節の曲は、やわらかい音で開く", () => {
+    const { melodySound: _, ...old } = changed;
+    const { storage, data } = memoryStorage({ [SAVE_KEY]: JSON.stringify(old) });
+    expect(loadSong(storage)).toEqual({ ...changed, bars: 2, melodySound: "soft" });
+    expect(data.has(BROKEN_KEY)).toBe(false);
+  });
+
+  it("長い曲も、そのまま開く", () => {
+    const long: Song = { ...changed, bars: 8, melodySound: "organ", drums: [{ sound: "kick", step: 127 }] };
+    const { storage } = memoryStorage({ [SAVE_KEY]: JSON.stringify(long) });
+    expect(loadSong(storage)).toEqual(long);
+  });
+
   it("JSONとして読めないデータは見本で始め、元の文字列を別キーに残す", () => {
     const { storage, data } = memoryStorage({ [SAVE_KEY]: "{壊れ" });
     expect(loadSong(storage)).toEqual(EXAMPLE_SONG);

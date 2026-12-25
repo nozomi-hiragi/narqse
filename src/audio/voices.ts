@@ -1,4 +1,4 @@
-import type { DrumSound, Pitch } from "../core/song";
+import type { DrumSound, MelodySound, Pitch } from "../core/song";
 import { PITCH_FREQUENCIES } from "./timing";
 import type { RecordedAudio } from "../storage/recordings";
 
@@ -99,34 +99,110 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, sound: DrumSound
   }
 }
 
-const ATTACK_SEC = 0.012;
-const PEAK = 0.35;
-const RELEASE_SEC = 0.06;
-
-/** メロディの音色。鳴らし方（音量の包絡）は呼び出し側で決める。 */
-function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch) {
-  const osc = ctx.createOscillator();
-  osc.type = "triangle";
-  osc.frequency.value = PITCH_FREQUENCIES[pitch];
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 2500;
-  return { osc, gain: connect(ctx, osc, out, filter).gain };
+interface Tone {
+  /** 波形。数の並びは、基音から順の倍音の強さ。 */
+  wave: OscillatorType | readonly number[];
+  /** 鳴らす高さの倍率。 */
+  ratio?: number;
+  /** ローパスの周波数。無ければ通さない。 */
+  cutoff?: number;
+  /** 音色どうしが同じくらいの大きさに聞こえるように決めた音量。 */
+  peak: number;
+  attack: number;
+  /** 伸ばしたときに落ち着く音量（peakに対する割合）。 */
+  sustain: number;
+  /** 小さくなる速さ（秒）。無ければ、押している間は変わらない。 */
+  decay?: number;
+  release: number;
+  /** 音符の終わりのあとに残す余韻（秒）。0なら音符の中で消える。 */
+  tail: number;
+  /** 2つ目のサイン波。ベルの金属らしい響きに使う。 */
+  partial?: { ratio: number; level: number; decay: number };
 }
 
-/** 離すまで鳴り続ける音。戻り値を呼ぶと止まる。 */
-export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch): () => void {
-  const { osc, gain } = melodyTone(ctx, out, pitch);
-  gain.setTargetAtTime(PEAK, ctx.currentTime, ATTACK_SEC / 3);
-  osc.start();
+const TONES: Record<MelodySound, Tone> = {
+  soft: { wave: "triangle", cutoff: 2500, peak: 0.35, attack: 0.012, sustain: 1, release: 0.06, tail: 0 },
+  piano: {
+    wave: [1, 0.5, 0.3, 0.15, 0.08, 0.04], cutoff: 3500,
+    peak: 0.45, attack: 0.005, sustain: 0.08, decay: 0.45, release: 0.08, tail: 0.1,
+  },
+  organ: {
+    wave: [1, 0.7, 0.4, 0.45, 0, 0.2, 0, 0.2], cutoff: 4000,
+    peak: 0.24, attack: 0.02, sustain: 1, release: 0.07, tail: 0,
+  },
+  bass: {
+    wave: [1, 0.6, 0.35, 0.2, 0.1], ratio: 0.5, cutoff: 900,
+    peak: 0.55, attack: 0.01, sustain: 0.7, decay: 0.25, release: 0.07, tail: 0,
+  },
+  bell: {
+    wave: "sine", peak: 0.32, attack: 0.003, sustain: 0, decay: 0.7, release: 0.2, tail: 0.3,
+    partial: { ratio: 2.76, level: 0.45, decay: 0.25 },
+  },
+};
+
+const periodicWaves = new WeakMap<BaseAudioContext, Map<MelodySound, PeriodicWave>>();
+
+function periodicWave(ctx: BaseAudioContext, sound: MelodySound, harmonics: readonly number[]): PeriodicWave {
+  let waves = periodicWaves.get(ctx);
+  if (!waves) periodicWaves.set(ctx, (waves = new Map()));
+  let wave = waves.get(sound);
+  if (!wave) {
+    // 添字0は直流なので0。サインの成分（imag）だけを使う。
+    const imag = Float32Array.from([0, ...harmonics]);
+    waves.set(sound, (wave = ctx.createPeriodicWave(new Float32Array(imag.length), imag)));
+  }
+  return wave;
+}
+
+/** メロディの音源。鳴らし方（音量の包絡）は呼び出し側で決める。 */
+function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound) {
+  const tone = TONES[sound];
+  const frequency = PITCH_FREQUENCIES[pitch] * (tone.ratio ?? 1);
+  const osc = ctx.createOscillator();
+  if (typeof tone.wave === "string") osc.type = tone.wave;
+  else osc.setPeriodicWave(periodicWave(ctx, sound, tone.wave));
+  osc.frequency.value = frequency;
+  let filter: BiquadFilterNode | undefined;
+  if (tone.cutoff) {
+    filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = tone.cutoff;
+  }
+  const envelope = connect(ctx, osc, out, filter);
+  const sources: OscillatorNode[] = [osc];
+  let partialGain: AudioParam | undefined;
+  if (tone.partial) {
+    const partial = ctx.createOscillator();
+    partial.frequency.value = frequency * tone.partial.ratio;
+    const level = ctx.createGain();
+    level.gain.value = tone.partial.level;
+    partial.connect(level).connect(envelope);
+    partial.addEventListener("ended", () => {
+      partial.disconnect();
+      level.disconnect();
+    });
+    sources.push(partial);
+    partialGain = level.gain;
+  }
+  return { tone, sources, gain: envelope.gain, partialGain };
+}
+
+/** 離すまで鳴り続ける音（ピアノ風やベルは自然に小さくなる）。戻り値を呼ぶと止まる。 */
+export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound): () => void {
+  const { tone, sources, gain, partialGain } = melodyTone(ctx, out, pitch, sound);
+  const start = ctx.currentTime;
+  gain.setTargetAtTime(tone.peak, start, tone.attack / 3);
+  if (tone.decay) gain.setTargetAtTime(tone.peak * tone.sustain, start + tone.attack * 2, tone.decay);
+  if (tone.partial) partialGain?.setTargetAtTime(0, start, tone.partial.decay);
+  for (const source of sources) source.start();
   let held = true;
   return () => {
     if (!held) return;
     held = false;
     const now = ctx.currentTime;
     gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(0, now, RELEASE_SEC / 3);
-    osc.stop(now + RELEASE_SEC * 3);
+    gain.setTargetAtTime(0, now, tone.release / 3);
+    for (const source of sources) source.stop(now + tone.release * 3);
   };
 }
 
@@ -136,19 +212,34 @@ export function playNote(
   pitch: Pitch,
   time: number,
   seconds: number,
+  sound: MelodySound,
 ): Voice {
-  const { osc, gain } = melodyTone(ctx, out, pitch);
+  const { tone, sources, gain, partialGain } = melodyTone(ctx, out, pitch, sound);
 
   // クリックノイズが出ないように、0から立ち上げて0まで下げる。
-  const release = Math.min(RELEASE_SEC, seconds / 2);
+  const releaseStart = tone.tail ? time + seconds : time + seconds - Math.min(tone.release, seconds / 2);
+  const end = tone.tail ? releaseStart + tone.tail : time + seconds;
+  const attackEnd = time + tone.attack;
+  const floor = tone.peak * tone.sustain;
   gain.setValueAtTime(0, time);
-  gain.linearRampToValueAtTime(PEAK, time + ATTACK_SEC);
-  gain.linearRampToValueAtTime(0.25, time + seconds - release);
-  gain.linearRampToValueAtTime(0, time + seconds);
+  gain.linearRampToValueAtTime(tone.peak, attackEnd);
+  if (tone.decay) {
+    gain.setTargetAtTime(floor, attackEnd, tone.decay);
+    // 下げ始める時点の音量を計算して固定する。そうしないと音が飛ぶ。
+    const level = floor + (tone.peak - floor) * Math.exp(-Math.max(0, releaseStart - attackEnd) / tone.decay);
+    gain.setValueAtTime(level, Math.max(attackEnd, releaseStart));
+  } else {
+    // 伸びる音色のうち、やわらかい音だけは少しずつ下げる。
+    gain.linearRampToValueAtTime(sound === "soft" ? 0.25 : floor, releaseStart);
+  }
+  gain.linearRampToValueAtTime(0, end);
+  if (tone.partial) partialGain?.setTargetAtTime(0, time, tone.partial.decay);
 
-  osc.start(time);
-  osc.stop(time + seconds + 0.01);
-  return [osc];
+  for (const source of sources) {
+    source.start(time);
+    source.stop(end + 0.01);
+  }
+  return sources;
 }
 
 /** 録音を time から鳴らす。endAt（次の周の頭）で切れる。 */

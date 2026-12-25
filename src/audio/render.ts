@@ -43,7 +43,7 @@ export async function renderSong(
       playDrum(ctx, drums, hit.sound, (first + hit.step) * step);
     }
     for (const note of song.melody) {
-      playNote(ctx, melody, note.pitch, (first + note.start) * step, note.length * step);
+      playNote(ctx, melody, note.pitch, (first + note.start) * step, note.length * step, song.melodySound);
     }
   }
 

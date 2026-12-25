@@ -119,7 +119,7 @@ export function createEngine(
       for (const note of song.melody) {
         if (note.start !== step) continue;
         const seconds = note.length * stepSeconds(tempo);
-        track(current, playNote(ctx, current.melody, note.pitch, time, seconds));
+        track(current, playNote(ctx, current.melody, note.pitch, time, seconds, song.melodySound));
       }
       current.queue.push({ step, time });
     }
@@ -257,14 +257,14 @@ export function createEngine(
       preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time));
     },
     previewNote(pitch) {
-      preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3));
+      preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3, getSong().melodySound));
     },
     noteOn(pitch) {
       const { ctx, melody } = getGraph();
       let release: (() => void) | undefined;
       let released = false;
       const begin = () => {
-        if (!released) release = holdNote(ctx, melody, pitch);
+        if (!released) release = holdNote(ctx, melody, pitch, getSong().melodySound);
       };
       // 鍵盤の遅れを増やさないよう、動いているときは待たずに鳴らす。
       if (ctx.state === "running") begin();

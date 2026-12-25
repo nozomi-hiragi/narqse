@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXAMPLE_SONG } from "../core/song";
+import { EXAMPLE_SONG, MELODY_SOUNDS } from "../core/song";
 import { createEngine } from "./engine";
 
 /** 予約された音源の開始と停止の時刻だけを記録する、最小の偽物。 */
@@ -13,6 +13,7 @@ function fakeNode() {
     linearRampToValueAtTime() {},
     exponentialRampToValueAtTime() {},
     setTargetAtTime() {},
+    cancelScheduledValues() {},
   };
   return {
     gain: param,
@@ -44,7 +45,8 @@ class FakeAudioContext {
   createGain = fakeNode;
   createBiquadFilter = fakeNode;
   createDynamicsCompressor = fakeNode;
-  createOscillator = fakeSource;
+  createOscillator = () => Object.assign(fakeSource(), { setPeriodicWave() {} });
+  createPeriodicWave = () => ({});
   createBufferSource = fakeSource;
   createBuffer = () => ({ getChannelData: () => new Float32Array(1), copyToChannel() {} });
 }
@@ -71,6 +73,17 @@ describe("createEngine", () => {
     await engine.play();
     expect(engine.isPlaying()).toBe(true);
     expect(sources).toHaveLength(FIRST_STEP_SOUNDS);
+    engine.stop();
+  });
+
+  it.each(MELODY_SOUNDS)("音色 %s でも再生と鍵盤の音が鳴り、止められる", async (melodySound) => {
+    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: [], melodySound }));
+    await engine.play();
+    const release = engine.noteOn("C4");
+    release();
+    // ベルだけは音源を2つ使う
+    expect(sources).toHaveLength(melodySound === "bell" ? 4 : 2);
+    expect(sources.every((source) => source.stoppedAt > 0)).toBe(true);
     engine.stop();
   });
 

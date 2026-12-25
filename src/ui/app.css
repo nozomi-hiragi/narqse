@@ -27,7 +27,8 @@
 body { margin: 0; background: var(--bg); color: var(--text); }
 .app { max-width: 1400px; margin: 0 auto; padding: 12px 16px; }
 
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+select { border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 5px 8px; }
 button { border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 6px 12px; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -54,8 +55,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 6px; }
 .panel-head h2 { margin: 0; font-size: 16px; color: var(--accent); }
 
-.scroll { overflow-x: auto; padding-bottom: 2px; }
-.sheet { min-width: calc(var(--label) + 32 * 26px); }
+.scroll { overflow-x: auto; padding-bottom: 2px; scroll-padding-left: var(--label); }
+/* 幅の下限は、曲の長さに合わせて画面側で指定する */
 .body { position: relative; }
 .row { display: flex; }
 .label { flex: 0 0 var(--label); position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; background: var(--panel); font-size: 13px; white-space: nowrap; }

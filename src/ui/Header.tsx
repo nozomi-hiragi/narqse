@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
-import { TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
+import { BARS_OPTIONS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { SaveStatus } from "../core/types";
 import type { Act } from "./App";
 import { ConnectDialog } from "./ConnectDialog";
@@ -36,6 +36,14 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
           <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
         </button>
         <Tempo tempo={song.tempo} act={act} />
+        <label className="control" title="長くすると、今の中身をくり返して埋めます。短くすると、はみ出す分は消えます（元に戻せます）。">
+          <span>長さ</span>
+          <select value={song.bars} onChange={(event) => void act("set_bars", { bars: Number(event.target.value) })}>
+            {BARS_OPTIONS.map((bars) => (
+              <option key={bars} value={bars}>{bars}小節</option>
+            ))}
+          </select>
+        </label>
         <VolumeSlider label="全体の音量" target="master" value={song.volumes.master} act={act} />
         <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
       </div>

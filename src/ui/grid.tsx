@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { BEATS_PER_BAR, STEPS_PER_BAR, STEPS_PER_BEAT, type VolumeTarget } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
@@ -17,6 +17,104 @@ export function cellClass(step: number): string {
 
 export function columns(steps: number) {
   return { gridTemplateColumns: `repeat(${steps}, minmax(0, 1fr))` };
+}
+
+/** 1マスが狭くなりすぎないようにする。長い曲は横にスクロールする。 */
+export function sheetStyle(steps: number) {
+  return { minWidth: `calc(var(--label) + ${steps} * 26px)` };
+}
+
+/** 利用者が自分で横に動かしたあと、再生列を追いかけるのを休む時間。 */
+const USER_SCROLL_PAUSE_MS = 3000;
+/** なめらかに動かしている間は、次の指示を出さない。 */
+const FOLLOW_MS = 600;
+
+// ドラムとメロディで横スクロールをそろえるための、共通の状態
+const scrollers = new Set<HTMLElement>();
+/** そろえるために書き込んだ位置。その通知は、もう一方へ送り返さない。 */
+const echoes = new WeakMap<HTMLElement, number>();
+let userMovedAt = -Infinity;
+let followedAt = -Infinity;
+let pointerHeld = false;
+
+/** 横スクロールする要素に付ける ref を返す。 */
+export function useSyncedScroll() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    let onBar = false;
+    const moved = () => {
+      userMovedAt = performance.now();
+      followedAt = -Infinity;
+    };
+    const onScroll = () => {
+      if (onBar) moved();
+      const echo = echoes.get(element);
+      echoes.delete(element);
+      if (echo !== undefined && Math.abs(element.scrollLeft - echo) <= 1) return;
+      for (const other of scrollers) {
+        if (other === element || Math.abs(other.scrollLeft - element.scrollLeft) <= 1) continue;
+        other.scrollLeft = element.scrollLeft;
+        echoes.set(other, other.scrollLeft);
+      }
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) moved();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      // 音符をドラッグしている間に画面が動かないようにする
+      pointerHeld = true;
+      // スクロールバーを押したときは、要素そのものが対象になる
+      onBar = event.target === element;
+      if (onBar) moved();
+    };
+    const onPointerEnd = () => {
+      pointerHeld = false;
+      if (onBar) moved();
+      onBar = false;
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key.startsWith("Arrow") || event.key === "Tab") moved();
+    };
+    scrollers.add(element);
+    element.addEventListener("scroll", onScroll, { passive: true });
+    element.addEventListener("wheel", onWheel, { passive: true });
+    element.addEventListener("touchmove", moved, { passive: true });
+    element.addEventListener("pointerdown", onPointerDown, true);
+    element.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
+    return () => {
+      scrollers.delete(element);
+      element.removeEventListener("scroll", onScroll);
+      element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("touchmove", moved);
+      element.removeEventListener("pointerdown", onPointerDown, true);
+      element.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
+    };
+  }, []);
+  return ref;
+}
+
+/** 再生列が見える範囲から出たら、その列が左端に来るように動かす。 */
+function follow(track: HTMLElement, step: number, steps: number): void {
+  const [scroller] = scrollers;
+  if (!scroller || pointerHeld) return;
+  const now = performance.now();
+  if (now - userMovedAt < USER_SCROLL_PAUSE_MS || now - followedAt < FOLLOW_MS) return;
+  const cell = track.clientWidth / steps;
+  const left = scroller.scrollLeft;
+  // 左の見出しは固定されているので、その分を引いた幅が見える範囲
+  const visible = scroller.clientWidth - track.offsetLeft;
+  if (step * cell >= left - 1 && (step + 1) * cell <= left + visible + 1) return;
+  const target = Math.min(step * cell, scroller.scrollWidth - scroller.clientWidth);
+  if (Math.abs(target - left) <= 1) return;
+  followedAt = now;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  scroller.scrollTo({ left: target, behavior: still ? "auto" : "smooth" });
 }
 
 export function VolumeSlider({ label, target, value, act }: {
@@ -40,7 +138,7 @@ export function VolumeSlider({ label, target, value, act }: {
   );
 }
 
-export function Ruler({ steps }: { steps: number }) {
+export const Ruler = memo(function Ruler({ steps }: { steps: number }) {
   return (
     <div className="row ruler" aria-hidden="true">
       <div className="label" />
@@ -57,7 +155,7 @@ export function Ruler({ steps }: { steps: number }) {
       </div>
     </div>
   );
-}
+});
 
 /** 再生中の列。マスは再描画せず、この要素だけを動かす。 */
 export function Playhead({ engine, playing, steps }: { engine: Engine; playing: boolean; steps: number }) {
@@ -66,10 +164,17 @@ export function Playhead({ engine, playing, steps }: { engine: Engine; playing: 
     const element = ref.current;
     if (!playing || !element) return;
     let frame = 0;
+    let last: number | null = null;
     const tick = () => {
-      const step = engine.currentStep();
+      // 曲を短くした直後は、予約ずみの位置が曲の外を指すことがある
+      const current = engine.currentStep();
+      const step = current !== null && current < steps ? current : null;
       element.style.visibility = step === null ? "hidden" : "visible";
-      if (step !== null) element.style.transform = `translateX(${step * 100}%)`;
+      if (step !== null) {
+        element.style.transform = `translateX(${step * 100}%)`;
+        if (step !== last && element.parentElement) follow(element.parentElement, step, steps);
+      }
+      last = step;
       frame = requestAnimationFrame(tick);
     };
     tick();
@@ -77,7 +182,7 @@ export function Playhead({ engine, playing, steps }: { engine: Engine; playing: 
       cancelAnimationFrame(frame);
       element.style.visibility = "hidden";
     };
-  }, [engine, playing]);
+  }, [engine, playing, steps]);
   return (
     <div className="playhead-track" aria-hidden="true">
       <div ref={ref} className="playhead" style={{ width: `${100 / steps}%` }} />
@@ -85,15 +190,24 @@ export function Playhead({ engine, playing, steps }: { engine: Engine; playing: 
   );
 }
 
+/** Tabで止まるマスの指定と、フォーカスの通知。行ごとに描き直せるように、行が持つ値だけで作る。 */
+export function rovingCell(row: number, col: number, cursorCol: number, onCursor: (row: number, col: number) => void) {
+  return {
+    "data-row": row,
+    "data-col": col,
+    tabIndex: cursorCol === col ? 0 : -1,
+    onFocus: () => onCursor(row, col),
+  };
+}
+
 /** マス目全体でTabの止まる場所を1つにし、矢印キーで移動する。 */
 export function useRovingGrid(rows: number, cols: number) {
   const [cursor, setCursor] = useState({ row: 0, col: 0 });
-  const cellProps = (row: number, col: number) => ({
-    "data-row": row,
-    "data-col": col,
-    tabIndex: cursor.row === row && cursor.col === col ? 0 : -1,
-    onFocus: () => setCursor({ row, col }),
-  });
+  // 曲を短くしたときに、止まるマスがなくならないようにする
+  const current = { row: cursor.row, col: Math.min(cursor.col, cols - 1) };
+  const onCursor = useCallback((row: number, col: number) => setCursor({ row, col }), []);
+  /** その行でTabが止まる列。止まらない行は-1。 */
+  const cursorCol = (row: number) => (current.row === row ? current.col : -1);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
     const move: Record<string, [number, number]> = {
@@ -105,8 +219,8 @@ export function useRovingGrid(rows: number, cols: number) {
     const delta = move[event.key];
     if (!delta) return;
     event.preventDefault();
-    const row = Math.min(rows - 1, Math.max(0, cursor.row + delta[0]));
-    const col = Math.min(cols - 1, Math.max(0, cursor.col + delta[1]));
+    const row = Math.min(rows - 1, Math.max(0, current.row + delta[0]));
+    const col = Math.min(cols - 1, Math.max(0, current.col + delta[1]));
     event.currentTarget.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${col}"]`)?.focus();
   };
   // マウスで押したマスにフォーカスが残ると、次のSpaceが再生ではなくマスの切り替えになる
@@ -114,5 +228,5 @@ export function useRovingGrid(rows: number, cols: number) {
     event.preventDefault();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
-  return { cellProps, gridProps: { onKeyDown, onMouseDown } };
+  return { cursorCol, onCursor, gridProps: { onKeyDown, onMouseDown } };
 }
