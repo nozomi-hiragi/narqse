@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { keyName, NOTE_SLOTS, OCTAVE_DOWN, OCTAVE_UP, type Keymap } from "../live/keymap";
+import { useKeyLayout, useKeymap } from "./useKeymap";
 import "./help.css";
 
 const USAGE: readonly { title: string; text: string }[] = [
@@ -10,7 +12,7 @@ const USAGE: readonly { title: string; text: string }[] = [
   },
   {
     title: "鍵盤で弾いて記録する",
-    text: "「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。",
+    text: "「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」で変えられます。",
   },
   {
     title: "声を録音する",
@@ -34,7 +36,11 @@ const USAGE: readonly { title: string; text: string }[] = [
 
 type Shortcut = { action: string; keys: readonly (readonly string[])[] };
 
-function shortcutGroups(mac: boolean): readonly { title: string; rows: readonly Shortcut[] }[] {
+function shortcutGroups(
+  mac: boolean,
+  keymap: Keymap,
+  name: (code: string) => string,
+): readonly { title: string; rows: readonly Shortcut[] }[] {
   const mod = mac ? "⌘" : "Ctrl";
   const shift = mac ? "⇧" : "Shift";
   return [
@@ -61,13 +67,17 @@ function shortcutGroups(mac: boolean): readonly { title: string; rows: readonly 
       ],
     },
     {
-      title: "鍵盤",
+      title: "キーボードで弾く（キーボードで弾くモードがオンのとき）",
       rows: [
-        { action: "弾く（左からド〜高いド）", keys: [["A"], ["S"], ["D"], ["F"], ["G"], ["H"], ["J"], ["K"]] },
-        { action: "低いほうの音にする", keys: [["Z"]] },
-        { action: "高いほうの音にする", keys: [["X"]] },
-        { action: "Tabで選んだ鍵を鳴らす（押している間）", keys: [["Enter"], ["Space"]] },
+        { action: "弾く（左からド〜高いド）", keys: keymap.slice(0, NOTE_SLOTS).map((code) => [name(code)]) },
+        { action: "低いほうの音にする", keys: [[name(keymap[OCTAVE_DOWN]!)]] },
+        { action: "高いほうの音にする", keys: [[name(keymap[OCTAVE_UP]!)]] },
+        { action: "モードを終える", keys: [["Esc"]] },
       ],
+    },
+    {
+      title: "画面の鍵盤",
+      rows: [{ action: "Tabで選んだ鍵を鳴らす（押している間）", keys: [["Enter"], ["Space"]] }],
     },
   ];
 }
@@ -79,7 +89,9 @@ const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, select, 
 export function HelpDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform));
+  const keymap = useKeymap();
+  const layout = useKeyLayout();
+  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform), keymap, (code) => keyName(code, layout));
 
   const open = () => {
     dialogRef.current?.showModal();
@@ -133,7 +145,7 @@ export function HelpDialog() {
                     <th scope="row">{row.action}</th>
                     <td>
                       {row.keys.map((combo, index) => (
-                        <span key={combo.join("+")}>
+                        <span key={index}>
                           {index > 0 && " / "}
                           <span className="help-combo">
                             {combo.map((key, at) => (

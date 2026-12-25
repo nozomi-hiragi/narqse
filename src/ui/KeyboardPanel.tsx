@@ -7,10 +7,13 @@ import {
 } from "react";
 import { PITCHES, pitchSchema, type Pitch, type Song } from "../core/song";
 import type { Engine } from "../core/types";
+import { keyName, NOTE_SLOTS, OCTAVE_DOWN, OCTAVE_UP } from "../live/keymap";
 import { listenMidi } from "../live/midi";
-import { keyLabel, keyToPitch, type Octave } from "../live/pitch";
+import { keyCodeFor, keyToPitch, type Octave } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
+import { KeymapDialog } from "./KeymapDialog";
+import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import "./keyboard.css";
 
 const SOLFEGE: Record<string, string> = { C: "ド", D: "レ", E: "ミ", F: "ファ", G: "ソ", A: "ラ", B: "シ" };
@@ -21,8 +24,12 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [held, setHeld] = useState<ReadonlySet<Pitch>>(new Set());
   const [recording, setRecording] = useState(false);
   const [octave, setOctave] = useState<Octave>(0);
+  const [typing, setTyping] = useState(false);
+  const keymap = useKeymap();
+  const layout = useKeyLayout();
+  const name = (code: string) => keyName(code, layout);
   // イベントは描画を待たずに届くので、refを正とする
-  const latest = useRef({ song, act, recording: false, octave });
+  const latest = useRef({ song, act, recording: false, octave, typing: false });
   Object.assign(latest.current, { song, act, octave });
 
   const [player] = useState(() =>
@@ -45,18 +52,34 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     if (on && !engine.isPlaying() && !(await act("play"))) changeRecording(false);
   };
 
+  const changeTyping = (on: boolean) => {
+    latest.current.typing = on;
+    setTyping(on);
+    if (!on) player.releasePrefix("key:");
+  };
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!latest.current.typing) return;
       // ⌘を押している間は他のキーのkeyupが届かないことがあるので、先に離す
       if (event.key === "Meta") player.releasePrefix("key:");
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(TYPING) || document.querySelector("dialog[open]")) return;
-      if (event.code === "KeyZ" || event.code === "KeyX") {
-        setOctave(event.code === "KeyZ" ? 0 : 1);
+      // 日本語入力中でも弾けるように、isComposingは見ずに event.code で判定する
+      if (event.code === "Escape") {
+        changeTyping(false);
         return;
       }
-      const pitch = keyToPitch(event.code, latest.current.octave);
+      const slot = keymapStore.get().indexOf(event.code);
+      if (slot < 0) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (slot === OCTAVE_DOWN || slot === OCTAVE_UP) {
+        setOctave(slot === OCTAVE_DOWN ? 0 : 1);
+        return;
+      }
+      const pitch = keyToPitch(event.code, latest.current.octave, keymapStore.get());
       if (pitch) player.press(`key:${event.code}`, pitch);
     };
     const onKeyUp = (event: KeyboardEvent) => player.release(`key:${event.code}`);
@@ -110,15 +133,31 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         <button type="button" className="record" aria-pressed={recording} onClick={() => void toggleRecording()}>
           <span aria-hidden="true">●</span> {recording ? "記録中（押すと終わる）" : "弾いた音を記録"}
         </button>
+        <button
+          type="button"
+          className="typing"
+          aria-pressed={typing}
+          onClick={(event) => {
+            changeTyping(!latest.current.typing);
+            // マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない
+            if (event.detail !== 0) event.currentTarget.blur();
+          }}
+        >
+          {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
+        </button>
+        <KeymapDialog />
         <Midi player={player} />
         <span className="hint">
-          パソコンのキー A〜K で弾けます。Z / X でオクターブ切り替え（今は{octave === 0 ? "低いほう" : "高いほう"}）。
+          {typing
+            ? `パソコンのキー ${keymap.slice(0, NOTE_SLOTS).map(name).join(" ")} で弾けます。${name(keymap[OCTAVE_DOWN]!)} / ${name(keymap[OCTAVE_UP]!)} でオクターブ切り替え（今は${octave === 0 ? "低いほう" : "高いほう"}）。Escで終わります。`
+            : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。"}
         </span>
       </div>
       <div
         className="keys"
         role="group"
         aria-label="鍵盤"
+        data-typing={typing}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           pointers.current.add(event.pointerId);
@@ -141,31 +180,34 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         }}
         onContextMenu={(event) => event.preventDefault()}
       >
-        {PITCHES.map((pitch) => (
-          <button
-            key={pitch}
-            type="button"
-            className="key"
-            data-pitch={pitch}
-            data-held={held.has(pitch)}
-            aria-label={`${SOLFEGE[pitch.charAt(0)]}（${pitch}）`}
-            onKeyDown={onKeyButton(pitch)}
-            onKeyUp={onKeyButton(pitch)}
-            onBlur={() => player.release(`button:${pitch}`)}
-            // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
-            onClick={(event) => {
-              if (event.detail !== 0) return;
-              player.press(`click:${pitch}`, pitch);
-              setTimeout(() => player.release(`click:${pitch}`), 300);
-            }}
-          >
-            <kbd aria-hidden="true">{keyLabel(pitch, octave)}</kbd>
-            <span aria-hidden="true">
-              {SOLFEGE[pitch.charAt(0)]}
-              <small>{pitch}</small>
-            </span>
-          </button>
-        ))}
+        {PITCHES.map((pitch) => {
+          const code = keyCodeFor(pitch, octave, keymap);
+          return (
+            <button
+              key={pitch}
+              type="button"
+              className="key"
+              data-pitch={pitch}
+              data-held={held.has(pitch)}
+              aria-label={`${SOLFEGE[pitch.charAt(0)]}（${pitch}）`}
+              onKeyDown={onKeyButton(pitch)}
+              onKeyUp={onKeyButton(pitch)}
+              onBlur={() => player.release(`button:${pitch}`)}
+              // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
+              onClick={(event) => {
+                if (event.detail !== 0) return;
+                player.press(`click:${pitch}`, pitch);
+                setTimeout(() => player.release(`click:${pitch}`), 300);
+              }}
+            >
+              <kbd aria-hidden="true">{code === null ? null : name(code)}</kbd>
+              <span aria-hidden="true">
+                {SOLFEGE[pitch.charAt(0)]}
+                <small>{pitch}</small>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
