@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { KEY_PITCHES, pitchName } from "../core/song";
 import type { Engine } from "../core/types";
 import { capRejectReason, type KeyboardKind, type Stagger } from "../live/keyboards";
+import type { PressMode } from "../live/keyInput";
 import {
   applyPreset, assignKey, DEFAULT_KEYMAP, PRESETS, sameKeymap, sameNotes, SLOT_NAMES, slotOf, type Keymap,
 } from "../live/keymap";
 import { KeymapKeys, KeymapNotes, type KeymapViewProps } from "./KeymapBoard";
 import { editorStore, notePart } from "./layoutState";
-import { useUiAction } from "./uiActions";
+import { runUiAction, useUiAction } from "./uiActions";
 import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useKeymapDrag, type DragSource, type DropTarget } from "./useKeymapDrag";
 import "./keymap.css";
@@ -28,13 +29,18 @@ const STAGGERS: readonly { stagger: Stagger; label: string }[] = [
   { stagger: "grid", label: "ずれなし（格子）" },
 ];
 
+const PRESSES: readonly { press: PressMode; label: string }[] = [
+  { press: "step", label: "押すたびに変える" },
+  { press: "hold", label: "押している間だけ" },
+];
+
 /** 選んでいるもの。音や機能か、キー（空のキーも選べる）。 */
 type Selection = { slot: number } | { code: string } | null;
 
 /** 「キー配置を変える」のボタンと画面。 */
 export function KeymapDialog({ engine }: { engine: Engine }) {
   const keymap = useKeymap();
-  const { kind, stagger } = useKeyboardView();
+  const { kind, stagger, press } = useKeyboardView();
   const name = useKeyName();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(false);
@@ -273,6 +279,8 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   };
 
   const open = () => {
+    // 押している間だけのキーは、この画面を開くと離したことにする
+    runUiAction("keys-release");
     reset();
     setOpened(true);
     dialogRef.current?.showModal();
@@ -380,7 +388,21 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
           </span>
         </div>
 
-        <KeymapNotes {...view} />
+        <KeymapNotes {...view}>
+          <div className="keymap-press" role="group" aria-label="上げ下げのキー">
+            <span aria-hidden="true">上げ下げのキー</span>
+            {PRESSES.map((each) => (
+              <button
+                key={each.press}
+                type="button"
+                aria-pressed={press === each.press}
+                onClick={() => keyboardStore.set({ ...keyboardStore.get(), press: each.press })}
+              >
+                {each.label}
+              </button>
+            ))}
+          </div>
+        </KeymapNotes>
         <KeymapKeys {...view} />
 
         <div className="keymap-result">
@@ -395,7 +417,7 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
         </div>
         {/Win/.test(navigator.platform) && (
           <p className="keymap-note">
-            WindowsでShiftを5回続けて押すと「固定キー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。
+            WindowsでShiftを5回続けて押すと「固定キー機能」、右Shiftを8秒押し続けると「フィルターキー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。
           </p>
         )}
 

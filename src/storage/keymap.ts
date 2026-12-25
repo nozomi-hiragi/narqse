@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { initialKind, type KeyboardKind, type Stagger } from "../live/keyboards";
+import type { PressMode } from "../live/keyInput";
 import { DEFAULT_KEYMAP, keymapSchema, NOTE_SLOTS, withDefaultActions, type Keymap } from "../live/keymap";
 import { defaultStorage, type SongStorage } from "./autosave";
 
@@ -48,21 +49,23 @@ export function createKeymapStore(storage: SongStorage | null = defaultStorage()
   });
 }
 
-/** キーボードの絵の見せ方。 */
+/** キーボードの絵の見せ方と、上げ下げのキーの効き方。 */
 export interface KeyboardView {
   kind: KeyboardKind;
   stagger: Stagger;
+  press: PressMode;
 }
 
-/** 選んでいる見せ方。選んでいない、または壊れた項目は、種類は言語から、ずれ方は横ずれにする。 */
+/** 選んでいる設定。選んでいない、または壊れた項目は、種類は言語から、ずれ方は横ずれ、効き方は押すたびにする。 */
 export function createKeyboardStore(
   storage: SongStorage | null = defaultStorage(),
   language: string = globalThis.navigator?.language ?? "",
 ) {
-  const initial: KeyboardView = { kind: initialKind(language), stagger: "row" };
+  const initial: KeyboardView = { kind: initialKind(language), stagger: "row", press: "step" };
   const schema = z.object({
     kind: z.enum(["us", "jis"]).catch(initial.kind),
     stagger: z.enum(["row", "column", "grid"]).catch(initial.stagger),
+    press: z.enum(["step", "hold"]).catch(initial.press),
   });
   return createStore<KeyboardView>(storage, KEYBOARD_KEY, initial, (value) => schema.safeParse(value).data);
 }

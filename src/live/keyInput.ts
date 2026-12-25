@@ -3,9 +3,12 @@ import { actionOf, slotOf, type Keymap } from "./keymap";
 import { clampOffset, shiftPitch } from "./pitch";
 
 /*
- * 「キーボードで弾く」のときの、キーの受け方。今の高さと、押しているShiftを覚える。
+ * 「キーボードで弾く」のときの、キーの受け方。もとの高さ、押しているShift、押している上げ下げのキーを覚える。
  * キーは event.code で見る。Shiftを押したままでも、ほかのキーは同じように鳴らせる。
  */
+
+/** 上げ下げのキーの効き方。押すたびに変える、押している間だけ。 */
+export type PressMode = "step" | "hold";
 
 export interface KeyStroke {
   code: string;
@@ -32,12 +35,19 @@ export interface KeyResult {
 const isShift = (code: string) => code === "ShiftLeft" || code === "ShiftRight";
 
 export function createKeyInput() {
+  /** もとの高さ。「押している間だけ」のキーの分は含まない。 */
   let offset = 0;
+  /** 「押している間だけ」で押しているキーと、その半音の数。 */
+  const holds = new Map<string, number>();
+  const actual = () => clampOffset([...holds.values()].reduce((sum, each) => sum + each, offset));
+  /** 押している間だけのキーを、全部離したことにする。 */
+  const releaseHolds = () => holds.clear();
   /** 押しているShiftと、それで変えた半音の数。 */
   const shifts = new Map<string, number>();
 
   const releaseShifts = () => {
     const codes = [...shifts.keys()];
+    for (const code of codes) holds.delete(code);
     shifts.clear();
     return codes;
   };
@@ -50,12 +60,15 @@ export function createKeyInput() {
   };
 
   return {
-    offset: () => offset,
+    /** 今弾く高さ。 */
+    offset: actual,
+    base: () => offset,
+    /** もとの高さを変える。 */
     setOffset(next: number): void {
       offset = clampOffset(next);
       for (const code of shifts.keys()) shifts.set(code, 0);
     },
-    keydown(event: KeyStroke, keymap: Keymap): KeyResult {
+    keydown(event: KeyStroke, keymap: Keymap, press: PressMode = "step"): KeyResult {
       const { code } = event;
       const result: KeyResult = { used: false, base: null, pitch: null, reset: false, released: [] };
       if (!event.shiftKey) result.released = releaseShifts();
@@ -71,9 +84,10 @@ export function createKeyInput() {
       const action = actionOf(code, keymap);
       if (action === null) {
         result.base = KEY_PITCHES[slot]!;
-        result.pitch = shiftPitch(result.base, offset);
+        result.pitch = shiftPitch(result.base, actual());
       } else if (!event.repeat) {
         if (action.type === "reset") result.reset = true;
+        else if (press === "hold") holds.set(code, action.semitones);
         else {
           const before = offset;
           offset = clampOffset(offset + action.semitones);
@@ -85,9 +99,11 @@ export function createKeyInput() {
     /** 離すキーを返す。 */
     keyup(event: Pick<KeyStroke, "code" | "shiftKey">): string[] {
       shifts.delete(event.code);
+      holds.delete(event.code);
       return [event.code, ...(event.shiftKey ? [] : releaseShifts())];
     },
     releaseShifts,
+    releaseHolds,
     /** 元の高さに戻す。code が押しているShiftなら、戻した分を覚える。 */
     resetOffset(code?: string): void {
       const before = offset;
