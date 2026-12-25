@@ -6,11 +6,12 @@ import { RetryError, type GuestLink, type HostLink } from "./link";
 import { isBlackNote, keyRange, whiteCount } from "./notes";
 import { DRUM_COUNT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
 import { createReceiver, TAP_MS } from "./receiver";
+import { toHex } from "./remember";
 import { createSender } from "./sender";
 import {
   addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, parseAddresses, readSdp, type Offer,
 } from "./sdp";
-import { canHost, createGuestLink, parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
+import { canHost, createGuestLink, helloUfrag, parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
 
 const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0").toUpperCase()).join(":");
 
@@ -152,6 +153,12 @@ describe("指紋を ufrag で渡す", () => {
 
   it("32バイトそろったら返す", async () => {
     expect(await readFingerprint(prober(ufrags))).toEqual(bytes);
+  });
+
+  it("覚えているスマホなら、32バイトを待たない。知らないスマホなら、最初から読む", async () => {
+    const known = [toHex(Uint8Array.from(bytes).reverse()), toHex(bytes)];
+    expect(await readFingerprint({ ...prober([helloUfrag(toHex(bytes))]), known })).toEqual(bytes);
+    expect(await readFingerprint({ ...prober([helloUfrag("ab".repeat(32)), ...ufrags]), known })).toEqual(bytes);
   });
 
   it("欠けていれば時間切れ", async () => {

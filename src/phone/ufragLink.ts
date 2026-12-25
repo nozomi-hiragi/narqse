@@ -7,11 +7,15 @@
  * PCは probe に pranswer を位置×256通り当て、getStats の remote-candidate に
  * usernameFragment が出たものから指紋を読み、その指紋で main の answer を組み立てる。
  *
+ * 前につないだスマホは同じ証明書を使い、指紋の頭を ufrag（k・頭4バイト）にした接続も出す。PCが覚えている
+ * 指紋と合えば、32バイトを待たずにつなぐ。
+ *
  * ICEの合言葉はQRコードを見た端末しか知らず、指紋が正しいかは main のDTLSが確かめる。
  * 規格の本来の使い方ではない（usernameFragment が統計に出るのはChromium系で確認）。
  */
 import { connectionState, describeAccess, localNetworkAccess, report } from "./diagnostics";
 import { RetryError, type Channel, type GuestLink, type HostLink } from "./link";
+import { fromHex, phoneCertificate, rememberPhone, rememberedPhones, toHex } from "./remember";
 import {
   addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, readSdp, type Description, type Ice,
 } from "./sdp";
@@ -41,6 +45,9 @@ const BLOCKED =
 const byteHex = (value: number) => value.toString(16).padStart(2, "0");
 export const probeUfrag = (position: number, value: number) => `n${byteHex(position)}${byteHex(value)}`;
 
+/** 前にもつないだスマホだと知らせる名前。 */
+export const helloUfrag = (fingerprint: string) => `k${fingerprint.slice(0, 8)}`;
+
 export function parseProbeUfrag(ufrag: string): { position: number; value: number } | null {
   const match = /^n([0-9a-f]{2})([0-9a-f]{2})$/.exec(ufrag);
   if (!match) return null;
@@ -58,12 +65,14 @@ export interface Prober {
   read(): Promise<string[]>;
   alive(): boolean;
   onProgress(done: number): void;
+  /** 覚えているスマホの指紋（16進）。 */
+  known?: readonly string[];
   now?(): number;
   wait?(ms: number): Promise<void>;
 }
 
 /** 届いている相手の名前を総当たりで当て、指紋の32バイトを読む。 */
-export async function readFingerprint({ apply, read, alive, onProgress, now = Date.now, wait = sleep }: Prober): Promise<Uint8Array> {
+export async function readFingerprint({ apply, read, alive, onProgress, known = [], now = Date.now, wait = sleep }: Prober): Promise<Uint8Array> {
   const found = new Map<number, number>();
   const deadline = now() + READ_TIMEOUT_MS;
   let emptySweeps = 0;
@@ -75,8 +84,12 @@ export async function readFingerprint({ apply, read, alive, onProgress, now = Da
         // 画面が固まらないように、区切って進める
         if (value % 64 === 63) await wait(0);
       }
+      for (const fingerprint of known) await apply(helloUfrag(fingerprint));
       if (!alive()) throw new Error("中止しました");
-      for (const ufrag of await read()) {
+      const names = await read();
+      const old = known.find((fingerprint) => names.includes(helloUfrag(fingerprint)));
+      if (old !== undefined) return fromHex(old);
+      for (const ufrag of names) {
         const byte = parseProbeUfrag(ufrag);
         if (!byte) continue;
         if (found.has(byte.position) && found.get(byte.position) !== byte.value) {
@@ -86,7 +99,7 @@ export async function readFingerprint({ apply, read, alive, onProgress, now = Da
       }
       onProgress(found.size / BYTES);
     }
-    if (found.size === 0 && ++emptySweeps >= 2) throw new Error(UNSUPPORTED_PC);
+    if (found.size === 0 && ++emptySweeps >= 4) throw new Error(UNSUPPORTED_PC);
     if (found.size < BYTES) {
       if (now() > deadline) throw new Error(UNREACHABLE);
       await wait(200);
@@ -103,8 +116,8 @@ function createRtc(certificate?: RTCCertificate) {
 }
 type Rtc = ReturnType<typeof createRtc>;
 
-const createCertificate = () =>
-  RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+const createCertificate = (expires?: number) =>
+  RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256", ...(expires && { expires }) } as EcKeyGenParams);
 
 /** 演奏の道1本を、後から作る接続に結び付ける。 */
 function createChannel(closeAll: () => void) {
@@ -227,6 +240,7 @@ export function createHostLink(addresses: readonly string[] = []): HostLink {
         },
         read: async () => (await remotes()).flatMap((item) => item.usernameFragment ?? []),
         alive: () => !isClosed(),
+        known: rememberedPhones(),
         onProgress(done) {
           read = Math.round(done * BYTES);
           onProgress(done);
@@ -234,6 +248,8 @@ export function createHostLink(addresses: readonly string[] = []): HostLink {
       });
       rtc.pc.close();
       stage = "演奏の道をつなぐ";
+      // 指紋が正しいと確かめられた（つながった）ら覚える
+      main!.data.addEventListener("open", () => rememberPhone(toHex(fingerprint)));
       const sdp = buildSdp({ ...mainIce(seed), fingerprint, candidates: [] }, "active");
       await main!.pc.setRemoteDescription({ type: "answer", sdp });
     },
@@ -265,6 +281,7 @@ export function createGuestLink(): GuestLink {
   let stage = "始める前";
   let made = 0;
   let reopened = 0;
+  let again = false;
   let sent = 0;
   let found = "なし";
   let failure = "";
@@ -284,19 +301,22 @@ export function createGuestLink(): GuestLink {
   });
 
   /** 指紋を1バイトずつ届ける。少しずつ開き、届いたものを閉じて次を出す。 */
-  async function deliver(offer: Description, pwd: string, bytes: Uint8Array, onProgress: (done: number) => void): Promise<void> {
+  async function deliver(offer: Description, pwd: string, bytes: Uint8Array, known: boolean, onProgress: (done: number) => void): Promise<void> {
     const done = new Set<number>();
-    const waiting = Array.from({ length: BYTES }, (_, position) => position);
-    const tries = new Array<number>(BYTES).fill(1);
+    const ufrags = Array.from(bytes, (value, position) => probeUfrag(position, value));
+    const waiting = [...ufrags.keys()];
+    // 前にもつないだスマホなら、それを最初に知らせる
+    if (known) waiting.unshift(ufrags.push(helloUfrag(toHex(bytes))) - 1);
+    const tries = new Array<number>(ufrags.length).fill(1);
     const deadline = Date.now() + DELIVER_TIMEOUT_MS;
-    while (done.size < BYTES && !isClosed() && main?.data.readyState !== "open") {
+    while (done.size < ufrags.length && !isClosed() && main?.data.readyState !== "open") {
       // ブラウザの上限がもっと小さければ、作れた分だけで進める
       while (waiting.length > 0 && probes.size < MAX_OPEN_PROBES) {
         const position = waiting[0]!;
         let rtc: Rtc | undefined;
         try {
           rtc = createRtc();
-          await answer(rtc, offer, { ufrag: probeUfrag(position, bytes[position]!), pwd });
+          await answer(rtc, offer, { ufrag: ufrags[position]!, pwd });
         } catch (cause) {
           rtc?.pc.close();
           if (made === 0) throw cause;
@@ -318,7 +338,7 @@ export function createGuestLink(): GuestLink {
         probes.delete(position);
       }
       sent = done.size;
-      onProgress(done.size / BYTES);
+      onProgress(done.size / ufrags.length);
       if (Date.now() > deadline) {
         access = await localNetworkAccess();
         throw new Error(access === "denied" && done.size === 0 ? BLOCKED : UNREACHABLE);
@@ -335,8 +355,9 @@ export function createGuestLink(): GuestLink {
       access = await localNetworkAccess();
       try {
         stage = "証明書を作る";
-        const certificate = await createCertificate();
+        const { certificate, known } = await phoneCertificate(createCertificate);
         if (isClosed()) return;
+        again = known;
         stage = "演奏の道を作る";
         const { fingerprint } = offer;
         // 指紋を届け終わるまでPCは返事をしないので、先に時間切れになったら作り直す
@@ -356,7 +377,7 @@ export function createGuestLink(): GuestLink {
         };
         const own = await openMain();
         stage = "PCへ知らせる";
-        await deliver({ ...offer.probe, fingerprint }, offer.seed, own, onProgress);
+        await deliver({ ...offer.probe, fingerprint }, offer.seed, own, known, onProgress);
         stage = main?.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
       } catch (cause) {
         if (cause instanceof Error && (cause.message === UNREACHABLE || cause.message === BLOCKED)) throw cause;
@@ -371,7 +392,7 @@ export function createGuestLink(): GuestLink {
         `QRの住所: ${found}`,
         `ローカルネットワークの許可: ${describeAccess(access)}`,
         ...(failure ? [`断られた: ${failure}`] : []),
-        `作れた接続: ${made}、届いた: ${sent}/${BYTES}、開き直し: ${reopened}`,
+        `作れた接続: ${made}、届いた: ${sent}/${BYTES + Number(again)}、開き直し: ${reopened}`,
         `知らせる道: ICE ${probeStates()}`,
         `演奏の道: ${connectionState(main?.pc)}`,
       ]),

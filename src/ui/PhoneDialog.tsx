@@ -4,6 +4,7 @@ import { getLiveInput } from "../live/liveInput";
 import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
 import { canHost, createHostLink } from "../phone/ufragLink";
+import { forgetPhones, rememberedPhones } from "../phone/remember";
 import { useUiAction } from "./uiActions";
 import "./phone-dialog.css";
 
@@ -227,6 +228,20 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
               void host.start();
             }}
           />
+          {rememberedPhones().length > 0 && (
+            <p className="connect-row">
+              <span className="hint">前につないだスマホは、QRコードを読むとすぐつながります。</span>
+              <button
+                type="button"
+                onClick={() => {
+                  forgetPhones();
+                  void host.start();
+                }}
+              >
+                覚えたスマホを忘れる
+              </button>
+            </p>
+          )}
           {state.diagnostics !== "" && <Diagnostics text={state.diagnostics} />}
         </>
       )}
