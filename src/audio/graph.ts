@@ -1,5 +1,8 @@
+import type { Space } from "../core/effects";
 import { isAudible, MIX_TRACKS, type MixTrack } from "../core/mixer";
 import type { Song } from "../core/song";
+import { driveCurve, LIMIT_RANGE, limitCurve } from "./curves";
+import { impulseResponse, reverbSec } from "./reverb";
 import { stepSeconds } from "./timing";
 
 export interface Mixer {
@@ -15,30 +18,24 @@ export interface Mixer {
 const DELAY_STEPS = 3;
 /** やまびこがくり返すたびに小さくなる割合。 */
 const DELAY_FEEDBACK = 0.35;
-/** 響きの長さ。この間に60dB小さくなる。 */
-const REVERB_SEC = 2;
 /** つまみが100のときに、エフェクトへ送る量。 */
 const SEND_MAX = 0.8;
 const SMOOTH_SEC = 0.02;
 
-/** 響きのもとになるインパルス応答。同じ種から作るので、再生と書き出しで同じ響きになる。 */
-function impulseResponse(ctx: BaseAudioContext): AudioBuffer {
-  const length = Math.ceil(ctx.sampleRate * REVERB_SEC);
-  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-  let seed = 1;
-  // mulberry32
-  const random = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  for (let channel = 0; channel < 2; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < data.length; i++) data[i] = (random() * 2 - 1) * 10 ** ((-3 * i) / length);
-  }
-  return buffer;
-}
+/** 迫力の曲線。列ごとに、入ってくる音の大きさに合わせる。 */
+const DRIVE: Record<MixTrack, { amount: number; level: number }> = {
+  drums: { amount: 4, level: 0.6 },
+  melody: { amount: 5, level: 0.33 },
+  recording: { amount: 5, level: 0.33 },
+};
+/** 広がりに使う、左右へ逆向きに足す音の遅れと大きさ。モノラルで聞くと打ち消し合って、元の音に戻る。 */
+const WIDTH_DELAY_SEC = 0.013;
+const WIDTH_MAX = 0.45;
+/** これより低い音は真ん中に残す。低音が左右に散ると、ぼやけるため。 */
+const WIDTH_LOW_HZ = 250;
+
+/** つまみ（-100〜100）を音量の差（dB）にする。 */
+const shelfDb = (value: number, down: number, up: number) => (value / 100) * (value < 0 ? down : up);
 
 /** 曲の終わりのあと、響きとやまびこが消えるまでに足す長さ（秒）。どちらも使わなければ0。 */
 export function effectTailSec(song: Song): number {
@@ -47,53 +44,120 @@ export function effectTailSec(song: Song): number {
   // 最初のやまびこから、さらに60dB小さくなるまでの回数
   const echoes = 1 + Math.ceil(Math.log(0.001) / Math.log(DELAY_FEEDBACK));
   return Math.max(
-    used("reverb") ? REVERB_SEC : 0,
+    used("reverb") ? reverbSec(song.effects.space) : 0,
     used("delay") ? echoes * DELAY_STEPS * stepSeconds(song.tempo) : 0,
   );
 }
 
 /**
- * 各トラックのGain（音量）→ ミュートとソロ → 左右 → masterのGain → DynamicsCompressor → 出力。
+ * 各トラックの音の加工（迫力 → 低音と明るさ）→ 音量 → ミュートとソロ → 左右と広がり → 全体の音量
+ * → まとめ役のコンプレッサー → 音割れ防止 → 出力。
  * 左右のあとから、みんなで使う響きとやまびこにも送る。
  * 再生と書き出しで音が変わらないように、両方がこれを使う。
  */
 export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
-  const compressor = ctx.createDynamicsCompressor();
-  compressor.connect(ctx.destination);
   const gain = (value: number, out: AudioNode) => {
     const node = ctx.createGain();
     node.gain.value = value;
     node.connect(out);
     return node;
   };
+  const filter = (type: BiquadFilterType, frequency: number, out: AudioNode) => {
+    const node = ctx.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = frequency;
+    node.connect(out);
+    return node;
+  };
+  const shaper = (curve: Float32Array<ArrayBuffer>, out: AudioNode) => {
+    const node = ctx.createWaveShaper();
+    node.curve = curve;
+    node.connect(out);
+    return node;
+  };
+
+  // コンプレッサーは立ち上がりの鋭い音を通してしまうので、最後の曲線で必ず上限に収める
+  const limiter = gain(1 / LIMIT_RANGE, shaper(limitCurve(), ctx.destination));
+  const compressor = ctx.createDynamicsCompressor();
+  // 強くつぶすと、キックのたびにほかの音が引っこむので、軽くまとめるだけにする
+  compressor.threshold.value = -18;
+  compressor.knee.value = 18;
+  compressor.ratio.value = 4;
+  compressor.release.value = 0.2;
+  compressor.connect(limiter);
   const master = gain(0, compressor);
 
-  const reverb = ctx.createConvolver();
-  reverb.buffer = impulseResponse(ctx);
-  reverb.connect(master);
+  // 場所を変えたときに雑音が出ないように、場所ごとに響きを作り、送る先を切り替える
+  const reverb = ctx.createGain();
+  const spaces = new Map<Space, GainNode>();
+  const spaceInput = (space: Space) => {
+    let input = spaces.get(space);
+    if (!input) {
+      const convolver = ctx.createConvolver();
+      const [left, right] = impulseResponse(space, ctx.sampleRate);
+      const buffer = ctx.createBuffer(2, left!.length, ctx.sampleRate);
+      buffer.copyToChannel(left!, 0);
+      buffer.copyToChannel(right!, 1);
+      convolver.buffer = buffer;
+      convolver.connect(master);
+      input = gain(0, convolver);
+      reverb.connect(input);
+      spaces.set(space, input);
+    }
+    return input;
+  };
+
   // 一番遅いテンポでも間隔が収まる長さにする
   const delay = ctx.createDelay(2);
   delay.connect(master);
   delay.connect(gain(DELAY_FEEDBACK, delay));
 
-  const track = () => {
+  const track = (name: MixTrack) => {
     // 左右の中央で -3dB になる分を、後ろの √2 倍で戻す。中央なら、左右を通さないのと同じ音になる。
     const output = gain(Math.SQRT2, master);
     const panner = ctx.createStereoPanner();
     panner.connect(output);
     const gate = gain(0, panner);
-    gate.channelCount = 1;
-    gate.channelCountMode = "explicit";
+
+    // 広がり: 少し遅らせた音を、左には足し、右からは引く
+    const sides = ctx.createChannelMerger(2);
+    sides.connect(output);
+    const width = ctx.createGain();
+    width.gain.value = 0;
+    width.connect(sides, 0, 0);
+    const inverted = ctx.createGain();
+    inverted.gain.value = -1;
+    width.connect(inverted);
+    inverted.connect(sides, 0, 1);
+    const late = ctx.createDelay(0.1);
+    late.delayTime.value = WIDTH_DELAY_SEC;
+    late.connect(width);
+    gate.connect(filter("highpass", WIDTH_LOW_HZ, late));
+
+    const volume = gain(0, gate);
+    // 高い方は2段にして、こもる側でもはっきり変わるようにする。0ならどれも素通しになる。
+    const high = filter("highshelf", 5000, volume);
+    const middle = filter("highshelf", 2000, high);
+    const low = filter("lowshelf", 200, middle);
+    const dry = gain(1, low);
+    const wet = gain(0, low);
+    const drive = shaper(driveCurve(DRIVE[name].amount, DRIVE[name].level), wet);
+    const input = ctx.createGain();
+    input.channelCount = 1;
+    input.channelCountMode = "explicit";
+    input.connect(dry);
+    input.connect(drive);
+
     const reverbSend = gain(0, reverb);
     const delaySend = gain(0, delay);
     output.connect(reverbSend);
     output.connect(delaySend);
-    return { input: gain(0, gate), gate, panner, reverbSend, delaySend };
+    return { input, dry, wet, low, middle, high, volume, gate, panner, width, reverbSend, delaySend };
   };
   const tracks: Record<MixTrack, ReturnType<typeof track>> = {
-    drums: track(),
-    melody: track(),
-    recording: track(),
+    drums: track("drums"),
+    melody: track("melody"),
+    recording: track("recording"),
   };
 
   function update(next: Song, time?: number): void {
@@ -103,14 +167,23 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
     };
     set(master.gain, next.volumes.master / 100);
     set(delay.delayTime, DELAY_STEPS * stepSeconds(next.tempo));
+    spaceInput(next.effects.space);
+    for (const [space, input] of spaces) set(input.gain, space === next.effects.space ? 1 : 0);
     for (const name of MIX_TRACKS) {
-      const { input, gate, panner, reverbSend, delaySend } = tracks[name];
+      const nodes = tracks[name];
       const mix = next.mixer[name];
-      set(input.gain, next.volumes[name] / 100);
-      set(gate.gain, isAudible(next.mixer, name) ? 1 : 0);
-      set(panner.pan, mix.pan / 100);
-      set(reverbSend.gain, (mix.reverb / 100) * SEND_MAX);
-      set(delaySend.gain, (mix.delay / 100) * SEND_MAX);
+      const { tone, low, drive, width } = next.effects[name];
+      set(nodes.dry.gain, 1 - drive / 100);
+      set(nodes.wet.gain, drive / 100);
+      set(nodes.low.gain, shelfDb(low, 14, 7));
+      set(nodes.middle.gain, shelfDb(tone, 14, 5));
+      set(nodes.high.gain, shelfDb(tone, 14, 5));
+      set(nodes.width.gain, (width / 100) * WIDTH_MAX * Math.SQRT1_2);
+      set(nodes.volume.gain, next.volumes[name] / 100);
+      set(nodes.gate.gain, isAudible(next.mixer, name) ? 1 : 0);
+      set(nodes.panner.pan, mix.pan / 100);
+      set(nodes.reverbSend.gain, (mix.reverb / 100) * SEND_MAX);
+      set(nodes.delaySend.gain, (mix.delay / 100) * SEND_MAX);
     }
   }
   update(song);

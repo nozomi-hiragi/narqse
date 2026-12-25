@@ -18,6 +18,11 @@ describe("effectTailSec", () => {
     expect(effectTailSec(withDrums({ delay: 50 }))).toBeCloseTo((8 * 3 * 60) / 110 / 4);
   });
 
+  it("響きの場所に合わせて長さが変わる", () => {
+    const song = withDrums({ reverb: 50 });
+    expect(effectTailSec({ ...song, effects: { ...song.effects, space: "church" } })).toBe(4);
+  });
+
   it("鳴らない列の分は足さない", () => {
     expect(effectTailSec(withDrums({ reverb: 50, mute: true }))).toBe(0);
   });
