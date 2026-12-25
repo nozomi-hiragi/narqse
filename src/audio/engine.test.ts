@@ -28,10 +28,7 @@ function fakeNode() {
     pan: param,
     delayTime: param,
     detune: param,
-    threshold: param,
-    knee: param,
-    ratio: param,
-    release: param,
+    Q: param,
     connect(to: unknown) {
       this.to = to;
       return to;
@@ -75,7 +72,6 @@ class FakeAudioContext {
       : new Promise<void>(() => {});
   createGain = fakeNode;
   createBiquadFilter = fakeNode;
-  createDynamicsCompressor = fakeNode;
   createStereoPanner = fakeNode;
   createConvolver = fakeNode;
   createDelay = fakeNode;

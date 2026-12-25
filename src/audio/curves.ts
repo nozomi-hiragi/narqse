@@ -3,7 +3,7 @@
 /** 曲線の点の数。真ん中が0になるように奇数にする。 */
 const POINTS = 8193;
 
-function curve(shape: (x: number) => number): Float32Array<ArrayBuffer> {
+export function curve(shape: (x: number) => number): Float32Array<ArrayBuffer> {
   return Float32Array.from({ length: POINTS }, (_, i) => shape((2 * i) / (POINTS - 1) - 1));
 }
 

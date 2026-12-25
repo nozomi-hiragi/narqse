@@ -1,6 +1,7 @@
 import type { Space } from "../core/effects";
 import { isAudible, MIX_TRACKS, type MixTrack } from "../core/mixer";
 import type { Song } from "../core/song";
+import { createCompressor } from "./compressor";
 import { driveCurve, LIMIT_RANGE, limitCurve } from "./curves";
 import { impulseResponse, reverbSec } from "./reverb";
 import { stepSeconds } from "./timing";
@@ -53,7 +54,7 @@ export function effectTailSec(song: Song): number {
 
 /**
  * 各トラックの音の加工（迫力 → 低音と明るさ）→ 音量 → ミュートとソロ → 左右と広がり → 全体の音量
- * → まとめ役のコンプレッサー → 音割れ防止 → 出力。
+ * → まとめ役（大きい所を下げてそろえる）→ 音割れ防止 → 出力。
  * 左右のあとから、みんなで使う響きとやまびこにも送る。
  * 再生と書き出しで音が変わらないように、両方がこれを使う。
  */
@@ -78,16 +79,9 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
     return node;
   };
 
-  // コンプレッサーは立ち上がりの鋭い音を通してしまうので、最後の曲線で必ず上限に収める
+  // まとめ役は立ち上がりの鋭い音を通してしまうので、最後の曲線で必ず上限に収める
   const limiter = gain(1 / LIMIT_RANGE, shaper(limitCurve(), ctx.destination));
-  const compressor = ctx.createDynamicsCompressor();
-  // 強くつぶすと、キックのたびにほかの音が引っこむので、軽くまとめるだけにする
-  compressor.threshold.value = -18;
-  compressor.knee.value = 18;
-  compressor.ratio.value = 4;
-  compressor.release.value = 0.2;
-  compressor.connect(limiter);
-  const master = gain(0, compressor);
+  const master = gain(0, createCompressor(ctx, limiter));
 
   // 場所を変えたときに雑音が出ないように、場所ごとに響きを作り、送る先を切り替える
   const reverb = ctx.createGain();

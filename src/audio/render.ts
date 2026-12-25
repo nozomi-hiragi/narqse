@@ -8,14 +8,8 @@ import { encodeWav } from "./wav";
 
 const SAMPLE_RATE = 44100;
 const CHANNELS = 2;
-/** 曲の終わりに足す余韻。一番長いドラムと、コンプレッサーの遅れが収まる長さ。 */
+/** 曲の終わりに足す余韻。一番長いドラムと、まとめ役の遅れが収まる長さ。 */
 export const TAIL_SEC = DRUM_MAX_SEC + 0.05;
-
-/**
- * 曲の前に入れておき、WAVからは切り落とす無音。コンプレッサーは動き始めだけ音を小さくするので、
- * 落ち着かせてから鳴らす。再生では、鳴らす前から動いているので起きない。
- */
-export const PRE_ROLL_SEC = 0.5;
 
 /** 書き出せる長さの上限。これより長いと、ブラウザのメモリが足りなくなることがある。 */
 export const MAX_EXPORT_SEC = 10 * 60;
@@ -54,11 +48,11 @@ export async function renderSong(
     throw new Error("録音の音が見つかりません。録音を消すか、録り直してください");
   }
   const seconds = total + TAIL_SEC + effectTailSec(song);
-  const ctx = new OfflineAudioContext(CHANNELS, Math.ceil((PRE_ROLL_SEC + seconds) * SAMPLE_RATE), SAMPLE_RATE);
+  const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
   const { drums, bass, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
 
-  const at = (steps: number) => PRE_ROLL_SEC + steps * step;
+  const at = (steps: number) => steps * step;
   let first = 0;
   for (const section of sections) {
     const end = first + section.bars * STEPS_PER_BAR;
@@ -78,8 +72,6 @@ export async function renderSong(
   }
 
   const rendered = await ctx.startRendering();
-  const channels = Array.from({ length: rendered.numberOfChannels }, (_, i) =>
-    rendered.getChannelData(i).subarray(Math.round(PRE_ROLL_SEC * SAMPLE_RATE)),
-  );
+  const channels = Array.from({ length: rendered.numberOfChannels }, (_, i) => rendered.getChannelData(i));
   return new Blob([encodeWav({ sampleRate: rendered.sampleRate, channels })], { type: "audio/wav" });
 }
