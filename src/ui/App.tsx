@@ -1,6 +1,7 @@
 import { useCallback, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
+import type { HumSession } from "../hum/session";
 import type { Pwa } from "../pwa/start";
 import type { SongLibrary } from "../storage/library";
 import { ArrangePanel } from "./ArrangePanel";
@@ -24,14 +25,14 @@ import "./ease.css";
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
 // src/core は qizu を参照しないので、接続の部品はここで足す
-type Props = AppProps & { client: Client; songs: SongLibrary; pwa: Pwa };
+type Props = AppProps & { client: Client; songs: SongLibrary; pwa: Pwa; hum: HumSession };
 
 /** マウスや指で動かしたつまみにフォーカスが残ると、次のSpaceが再生にならない。 */
 const blurRange = (event: PointerEvent<HTMLElement>) => {
   if (event.target instanceof HTMLInputElement && event.target.type === "range") event.target.blur();
 };
 
-export function App({ history, engine, autosave, recorder, run, client, songs, pwa }: Props) {
+export function App({ history, engine, autosave, recorder, run, client, songs, pwa, hum }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -114,6 +115,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
           client={client}
           songs={songs}
           pwa={pwa}
+          hum={hum}
           onError={setError}
         />
         {error !== null && (

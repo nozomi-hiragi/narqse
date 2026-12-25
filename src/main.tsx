@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "../qizu/app/client";
 import { openWebSocket } from "../qizu/app/websocket";
+import { audition } from "./hum/audition";
+import { createHumSession } from "./hum/session";
 import { openSongLibrary } from "./storage/library";
 import { cleanupRecordings, recordingLibrary } from "./storage/recordings";
 import { createRecorder } from "./recording/recorder";
@@ -13,8 +15,12 @@ import { startPwa } from "./pwa/start";
 
 const library = openSongLibrary();
 const history = createHistory(library.song);
-const engine = createEngine(() => history.getSong());
-history.subscribe(() => engine.songChanged(history.getSong()));
+// 鼻歌の候補を聴いている間は、曲を変えずに仮の曲を流す
+const playing = () => audition.get() ?? history.getSong();
+const engine = createEngine(playing);
+history.subscribe(() => engine.songChanged(playing()));
+audition.subscribe(() => engine.songChanged(playing()));
+const hum = createHumSession({ engine });
 
 const commands = createCommands({ history, transport: engine });
 // AIからの変更は、1つずつ元に戻せるようにまとめない
@@ -26,6 +32,7 @@ const songs = library.connect({
   beforeSwitch: () => {
     if (recorder.getState().phase === "saving") throw new Error("録音を保存しています。終わってからもう一度選んでください");
     recorder.cancel();
+    hum.cancel();
     engine.stop();
   },
 });
@@ -45,6 +52,7 @@ createRoot(root).render(
       autosave={songs}
       songs={songs}
       recorder={recorder}
+      hum={hum}
       client={client}
       pwa={pwa}
       run={(name, input) => callCommand(commands, name, input)}
