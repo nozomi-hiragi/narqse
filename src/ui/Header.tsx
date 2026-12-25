@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
+import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { SaveStatus } from "../core/types";
 import type { SongLibrary } from "../storage/library";
@@ -56,7 +57,9 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
         <button type="button" disabled={!canUndo} onClick={() => void act("undo")}>↶ 元に戻す</button>
         <button type="button" disabled={!canRedo} onClick={() => void act("redo")}>↷ やり直す</button>
         <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
-        <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
+        <button type="button" onClick={() => void act("clear_song")}>
+          {isArranged(song) ? `パターン${song.patternId}を空にする` : "全部消す"}
+        </button>
         <ExportButton song={song} onError={onError} />
         <ConnectDialog client={client} />
         <HelpDialog />

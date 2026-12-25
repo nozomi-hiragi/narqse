@@ -2,9 +2,12 @@ import { z } from "zod";
 import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
 import { drumPatternHits, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
 import {
+  ARRANGEMENT_MAX,
   MAX_STEPS,
   MELODY_SOUNDS,
   MELODY_SOUND_NAMES,
+  PATTERN_IDS,
+  PATTERN_NAME_MAX,
   STEPS_PER_BAR,
   TEMPO_MAX,
   TEMPO_MIN,
@@ -13,6 +16,7 @@ import {
   lengthSchema,
   melodySoundSchema,
   notesOverlap,
+  patternIdSchema,
   pitchSchema,
   songSteps,
   sortDrums,
@@ -21,8 +25,12 @@ import {
   tempoSchema,
   volumeSchema,
   volumeTargetSchema,
+  type PatternId,
   type Song,
 } from "./song";
+import {
+  addPattern, allPatterns, hasPattern, isArranged, keepView, removePattern, renamePattern, selectPattern,
+} from "./patterns";
 import { effectSchema, mixTrackSchema, panSchema } from "./mixer";
 import { CommandError, type Command, type History, type Transport } from "./types";
 
@@ -57,6 +65,8 @@ const pitch = pitchSchema.describe("音の高さ。C3（低いド）から C6（
 const step = stepSchema.describe(
   `位置。16分音符を1ステップとして0始まり。4ステップで1拍、16ステップで1小節。使えるのは 0〜（get_song の totalSteps - 1）で、最大は${MAX_STEPS - 1}`,
 );
+const patternId = patternIdSchema.describe("パターンの記号（A〜H）。一覧は get_song の patterns");
+const patternName = z.string().trim().max(PATTERN_NAME_MAX).describe("パターンの呼び名（イントロ、サビなど）。空にすると記号だけになる");
 const none = z.strictObject({});
 
 export function createCommands({
@@ -76,6 +86,13 @@ export function createCommands({
     return history.getSong() !== before;
   }
 
+  function checkPattern(id: PatternId): void {
+    const song = history.getSong();
+    if (hasPattern(song, id)) return;
+    const ids = allPatterns(song).map((p) => p.id).join(", ");
+    throw new CommandError(`パターン ${id} はありません。今あるパターン: ${ids}`, "invalid_input");
+  }
+
   /** 位置が今の曲の中にあるかを調べる。end は使う範囲の終わり（そのステップは含まない） */
   function checkRange(name: string, end: number): void {
     const song = history.getSong();
@@ -90,13 +107,23 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、ドラム、メロディ、声の録音の有無と長さ（秒）、曲の長さ（bars、小節数）、メロディの音色（melodySound）と、総ステップ数（totalSteps、16分音符の数）が分かる。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）が分かる。song の drums、melody、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();
         // 録音は有無と長さだけを伝える。保存先のIDは外に出さない。
-        const recording = song.recording && { durationSec: song.recording.durationSec };
-        return { song: { ...song, recording }, totalSteps: songSteps(song) };
+        const recording = song.recording && {
+          durationSec: song.recording.durationSec,
+          ...(isArranged(song) && { pattern: song.recording.pattern ?? "A" }),
+        };
+        const { patternId: selectedPattern, patternName: _, otherPatterns: __, arrangement, ...rest } = song;
+        return {
+          song: { ...rest, recording },
+          totalSteps: songSteps(song),
+          patterns: allPatterns(song),
+          selectedPattern,
+          arrangement,
+        };
       },
     ),
     define(
@@ -156,8 +183,13 @@ export function createCommands({
         };
       },
     ),
-    define("clear_song", "音符とドラムをすべて消し、録音も外す。テンポと音量は残る。undo で戻せる。", none, () => ({
-      changed: apply((song) => ({ ...song, drums: [], melody: [], recording: null })),
+    define("clear_song", "選んでいるパターンの音符とドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ほかのパターンは残る。undo で戻せる。", none, () => ({
+      changed: apply((song) => ({
+        ...song,
+        drums: [],
+        melody: [],
+        recording: (song.recording?.pattern ?? "A") === song.patternId ? null : song.recording,
+      })),
     })),
     define(
       "remove_recording",
@@ -215,7 +247,7 @@ export function createCommands({
     ),
     define(
       "set_bars",
-      "曲の長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符は消え、またぐ音符は曲の終わりで切れる。録音は残る。undo で戻せる。",
+      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符は消え、またぐ音符は曲の終わりで切れる。録音は残る。undo で戻せる。",
       z.strictObject({
         bars: barsSchema.describe("曲の長さ（小節数）。1小節は16ステップ"),
         fill: z
@@ -275,14 +307,72 @@ export function createCommands({
         }),
       }),
     ),
-    define("undo", "直前の曲の変更を元に戻す。再生と停止は対象外。", none, () => ({ changed: history.undo() })),
-    define("redo", "元に戻した変更をやり直す。", none, () => ({ changed: history.redo() })),
+    define(
+      "add_pattern",
+      `パターンを足して、選ぶ。記号は空いている中で最初のもの（最大${PATTERN_IDS.length}つ）。並びには入らないので、通し再生で鳴らすには set_arrangement を使う。undo で戻せる。`,
+      z.strictObject({
+        copy: z.boolean().optional().describe("true で選んでいるパターンを複製する。省略時は同じ長さの空のパターン"),
+        name: patternName.optional(),
+      }),
+      ({ copy = false, name }) => {
+        if (allPatterns(history.getSong()).length >= PATTERN_IDS.length) {
+          throw new CommandError(`パターンは${PATTERN_IDS.length}つまでです。使わないパターンを消してください`);
+        }
+        const changed = apply((song) => addPattern(song, copy, name));
+        return { changed, id: history.getSong().patternId };
+      },
+    ),
+    define(
+      "select_pattern",
+      "編集するパターンを選ぶ。ほかの命令は、選んでいるパターンに働く。くり返し再生中は、鳴るパターンも変わる。undo の対象にはならない。",
+      z.strictObject({ id: patternId }),
+      ({ id }) => {
+        checkPattern(id);
+        const changed = history.getSong().patternId !== id;
+        history.amend((song) => selectPattern(song, id));
+        return { changed };
+      },
+    ),
+    define(
+      "rename_pattern",
+      "パターンの呼び名を変える。undo で戻せる。",
+      z.strictObject({ name: patternName, id: patternId.optional().describe("省略時は選んでいるパターン") }),
+      ({ name, id }) => {
+        if (id) checkPattern(id);
+        return { changed: apply((song) => renamePattern(song, id ?? song.patternId, name)) };
+      },
+    ),
+    define(
+      "remove_pattern",
+      "パターンを消す。並びからも外れ、そのパターンで録った録音も外れる。最後の1つは消せない。undo で戻せる。",
+      z.strictObject({ id: patternId.optional().describe("省略時は選んでいるパターン") }),
+      ({ id }) => {
+        if (id) checkPattern(id);
+        if (history.getSong().otherPatterns.length === 0) throw new CommandError("最後のパターンは消せません");
+        return { changed: apply((song) => removePattern(song, id ?? song.patternId)) };
+      },
+    ),
+    define(
+      "set_arrangement",
+      `通し再生の並びを、まるごと入れ替える。同じパターンは何度でも置ける（例: ["A","A","B","A"]）。1〜${ARRANGEMENT_MAX}個。undo で戻せる。`,
+      z.strictObject({
+        arrangement: z.array(patternIdSchema).min(1).max(ARRANGEMENT_MAX).describe("鳴らす順に並べたパターンの記号"),
+      }),
+      ({ arrangement }) => {
+        arrangement.forEach(checkPattern);
+        return { changed: apply((song) => ({ ...song, arrangement })) };
+      },
+    ),
+    define("undo", "直前の曲の変更を元に戻す。再生と停止、パターンの選択は対象外。", none, () => ({
+      changed: history.undo(keepView),
+    })),
+    define("redo", "元に戻した変更をやり直す。", none, () => ({ changed: history.redo(keepView) })),
     define(
       "play",
-      "曲を先頭からループ再生する。再生中なら何もしない。ブラウザの制限で、画面が一度も操作されていないと失敗する。",
-      none,
-      async () => {
-        await transport.play();
+      "曲を先頭からループ再生する。mode=pattern は選んでいるパターンのくり返し、song は並びの通し再生（終わったら頭に戻る）。mode を省くと画面で選んでいる方（最初は pattern）。再生中は、mode が違えば頭から鳴らし直し、同じなら何もしない。ブラウザの制限で、画面が一度も操作されていないと失敗する。",
+      z.strictObject({ mode: z.enum(["pattern", "song"]).optional().describe("再生のしかた") }),
+      async ({ mode }) => {
+        await transport.play(mode);
         return { playing: true };
       },
     ),

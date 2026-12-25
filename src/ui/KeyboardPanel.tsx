@@ -16,6 +16,7 @@ import type { Act } from "./App";
 import { KeymapDialog } from "./KeymapDialog";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
+import { useThrough } from "./useThrough";
 import "./keyboard.css";
 
 /** 黒鍵の位置と幅。左にある白鍵との境目に置く。 */
@@ -32,6 +33,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [recording, setRecording] = useState(false);
   const [typing, setTyping] = useState(false);
   const narrow = useNarrow();
+  const through = useThrough(engine, song);
   const [start, setStart] = useState(DEFAULT_START);
   const shown = narrow ? windowPitches(start) : PITCHES;
   const keymap = useKeymap();
@@ -60,6 +62,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     changeRecording(on);
     if (on && !engine.isPlaying() && !(await act("play"))) changeRecording(false);
   };
+
+  // 通し再生に切り替わったら、記録をやめる
+  useEffect(() => {
+    if (through) changeRecording(false);
+  }, [through]);
 
   const changeTyping = (on: boolean) => {
     latest.current.typing = on;
@@ -136,7 +143,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     <section className="panel keyboard" aria-labelledby="keyboard-title">
       <div className="panel-head">
         <h2 id="keyboard-title">鍵盤</h2>
-        <button type="button" className="record" aria-pressed={recording} onClick={() => void toggleRecording()}>
+        <button type="button" className="record" aria-pressed={recording} disabled={through} onClick={() => void toggleRecording()}>
           <span aria-hidden="true">●</span> {recording ? "記録中（押すと終わる）" : "弾いた音を記録"}
         </button>
         <button
@@ -151,6 +158,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
+        {through && <span className="hint">記録は「このパターンをくり返す」のときだけできます。</span>}
         <KeymapDialog />
         <Midi player={player} />
         <span className="hint">

@@ -39,20 +39,27 @@ export function createHistory(initial: Song, now: () => number = Date.now): Hist
       }
       emit();
     },
-    undo() {
+    amend(change) {
+      const next = change(present);
+      if (same(present, next)) return;
+      present = next;
+      last = null;
+      emit();
+    },
+    undo(view) {
       const previous = past.pop();
       if (!previous) return false;
       future.push(present);
-      present = previous;
+      present = view ? view(previous, present) : previous;
       last = null;
       emit();
       return true;
     },
-    redo() {
+    redo(view) {
       const next = future.pop();
       if (!next) return false;
       past.push(present);
-      present = next;
+      present = view ? view(next, present) : next;
       last = null;
       emit();
       return true;

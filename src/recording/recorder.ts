@@ -159,7 +159,13 @@ export function createRecorder({ engine, history, library }: {
       await library.save(id, { sampleRate, samples }).catch(() => {
         message = "録音を保存できませんでした。このまま聞けますが、再読み込みすると消えます";
       });
-      attachRecording(history, { id, durationSec: samples.length / sampleRate, tempo: take.tempo });
+      const attached = attachRecording(history, {
+        id,
+        durationSec: samples.length / sampleRate,
+        tempo: take.tempo,
+        pattern: take.pattern,
+      });
+      if (!attached) message = "録っている間にパターンが消えたため、録音は付けませんでした";
       if (current === abort) set({ message });
     } catch (cause) {
       // やめたときは、cancel() が画面を戻し終えている。

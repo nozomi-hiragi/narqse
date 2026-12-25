@@ -1,12 +1,20 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { Song } from "../core/song";
-import type { Recorder } from "../core/types";
+import type { Engine, Recorder } from "../core/types";
+import { isArranged } from "../core/patterns";
 import type { Act } from "./App";
 import { VolumeSlider } from "./grid";
+import { useThrough } from "./useThrough";
 import "./recording.css";
 
 /** 声の録音。録る、聞く、録り直す、消す。 */
-export function RecordingPanel({ song, recorder, act }: { song: Song; recorder: Recorder; act: Act }) {
+export function RecordingPanel({ song, engine, recorder, act }: {
+  song: Song;
+  engine: Engine;
+  recorder: Recorder;
+  act: Act;
+}) {
+  const through = useThrough(engine, song);
   const { phase, beat, message, missing } = useSyncExternalStore(
     useCallback((listener: () => void) => recorder.subscribe(listener), [recorder]),
     () => recorder.getState(),
@@ -30,13 +38,17 @@ export function RecordingPanel({ song, recorder, act }: { song: Song; recorder: 
             {recording ? (
               <>
                 <button type="button" disabled={missing} onClick={() => void listen()}>▶ 聞く</button>
-                <button type="button" onClick={() => void recorder.start()}>● 録り直す</button>
+                <button type="button" disabled={through} onClick={() => void recorder.start()}>● 録り直す</button>
                 <button type="button" onClick={() => void act("remove_recording")}>消す</button>
               </>
             ) : (
-              <button type="button" onClick={() => void recorder.start()}>● 録音する</button>
+              <button type="button" disabled={through} onClick={() => void recorder.start()}>● 録音する</button>
             )}
           </div>
+          {through && <p>録音は「このパターンをくり返す」のときだけできます。</p>}
+          {recording && isArranged(song) && (
+            <p>パターン{recording.pattern ?? "A"}で録った録音です。通しで再生すると、{recording.pattern ?? "A"}の所で鳴ります。</p>
+          )}
           <p>
             {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : `声などを曲の1周分（${song.bars}小節）録れます。`}
             録るときはイヤホンがおすすめです。
