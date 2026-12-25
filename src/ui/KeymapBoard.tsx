@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { isBlackKey, KEY_PITCHES, pitchName, solfege } from "../core/song";
 import {
   capRejectReason, keyPositions, offBoardCodes, shortKeys, slotKeys, type KeyboardKind, type Stagger,
@@ -24,6 +24,21 @@ export interface KeymapViewProps {
   pickExtra(code: string): void;
 }
 
+/** 幅が足りないときに横にスクロールする枠。はみ出している間は、指でスクロールできるようにする。 */
+function ScrollFrame({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const element = frame.current!;
+    const measure = () => setOverflow(element.scrollWidth > element.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(element.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={frame} className="keymap-scroll" data-overflow={overflow}>{children}</div>;
+}
+
 /** 音の鍵盤と、機能の札。 */
 export function KeymapNotes({
   keymap, kind, name, selectedSlot, start, pickSlot, children,
@@ -31,7 +46,7 @@ export function KeymapNotes({
   const keysOf = (slot: number) => slotKeys(keymap, slot, kind).map(name);
   return (
     <>
-      <div className="keymap-scroll">
+      <ScrollFrame>
         <div className="keymap-piano" role="group" aria-label="音">
           {KEY_PITCHES.map((pitch, slot) => {
             const keys = keysOf(slot);
@@ -56,7 +71,7 @@ export function KeymapNotes({
             );
           })}
         </div>
-      </div>
+      </ScrollFrame>
       <div className="keymap-action-row">
         <div className="keymap-actions" role="group" aria-label="高さを変える機能">
           {ACTIONS.map((action, index) => {
@@ -114,9 +129,9 @@ export function KeymapKeys(props: KeymapViewProps) {
   const extras = offBoardCodes(keymap, kind);
   const over = drag?.target.type === "key" ? drag.target.code : null;
   return (
-    <div className="keymap-scroll">
+    <ScrollFrame>
       <div className="keymap-board" data-board="" data-dragging={drag !== null}>
-        <div className="keymap-keys" style={{ height: units(height) }}>
+        <div className="keymap-keys" data-stagger={stagger} style={{ height: units(height) }}>
           {caps.map((cap) => {
             const blocked = capRejectReason(cap.code, kind) !== null;
             const slot = blocked ? null : slotOf(cap.code, keymap);
@@ -173,6 +188,6 @@ export function KeymapKeys(props: KeymapViewProps) {
           </div>
         )}
       </div>
-    </div>
+    </ScrollFrame>
   );
 }

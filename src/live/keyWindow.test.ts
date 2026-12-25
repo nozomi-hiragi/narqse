@@ -1,42 +1,44 @@
 import { describe, expect, it } from "vitest";
 import { PITCHES } from "../core/song";
-import { DEFAULT_START, canShift, offsetPitches, revealStart, shiftStart, windowPitches } from "./keyWindow";
+import { clampLeft, homeLeft, isShown, revealLeft, shownRange, visibleWhites, WHITES } from "./keyWindow";
 
-describe("せまい画面の鍵盤", () => {
-  it("最初はC4からF5まで", () => {
-    const shown = windowPitches(DEFAULT_START);
-    expect([shown[0], shown.at(-1)]).toEqual(["C4", "F5"]);
+const names = (left: number, visible: number) => {
+  const { first, last } = shownRange(left, visible);
+  return [WHITES[first], WHITES[last]];
+};
+
+describe("横にスクロールする鍵盤", () => {
+  it("最初は、広い画面がC3〜C6、せまい画面がC4から", () => {
+    expect(names(homeLeft(0, false), visibleWhites(false))).toEqual(["C3", "C6"]);
+    expect(names(homeLeft(0, true), visibleWhites(true))).toEqual(["C4", "F5"]);
   });
 
   it("端より先には動かない", () => {
-    let start = DEFAULT_START;
-    for (let i = 0; i < 8; i++) start = shiftStart(start, 1);
-    expect(windowPitches(start).at(-1)).toBe("C8");
-    expect(canShift(start, 1)).toBe(false);
-    for (let i = 0; i < 8; i++) start = shiftStart(start, -1);
-    expect(windowPitches(start)[0]).toBe("C1");
-    expect(canShift(start, -1)).toBe(false);
+    expect(names(clampLeft(-7, 22), 22)).toEqual(["C1", "C4"]);
+    expect(names(clampLeft(99, 22), 22)).toEqual(["C5", "C8"]);
   });
 
-  it("どこからでも、弾いた音が出る位置へ動く", () => {
-    for (let start = 0; start <= 39; start++) {
-      for (const pitch of PITCHES) expect(windowPitches(revealStart(start, pitch))).toContain(pitch);
+  it("範囲は、半分以上見えている白鍵で決める", () => {
+    expect(names(14.4, 22)).toEqual(["C3", "C6"]);
+    expect(names(14.6, 22)).toEqual(["D3", "D6"]);
+  });
+
+  it("弾く高さを四捨五入したオクターブだけ動かす", () => {
+    const first = (offset: number) => WHITES[homeLeft(offset, false)];
+    expect([0, 5, 12, -18, -24, 24].map(first)).toEqual(["C3", "C3", "C4", "C1", "C1", "C5"]);
+  });
+
+  it("どこからでも、弾いた音が見える位置へ動く", () => {
+    for (const visible of [11, 22]) {
+      for (let left = 0; left <= WHITES.length - visible; left += 0.5) {
+        for (const pitch of PITCHES) {
+          expect(isShown(pitch, shownRange(revealLeft(left, visible, pitch), visible)), `${left} ${pitch}`).toBe(true);
+        }
+      }
     }
   });
 
   it("見えている音では動かない", () => {
-    expect(revealStart(DEFAULT_START, "C#4")).toBe(DEFAULT_START);
-  });
-});
-
-describe("広い画面の鍵盤", () => {
-  it("弾く高さを四捨五入したオクターブだけ動かす", () => {
-    const ends = (offset: number) => [offsetPitches(offset)[0], offsetPitches(offset).at(-1)];
-    expect(ends(0)).toEqual(["C3", "C6"]);
-    expect(ends(5)).toEqual(["C3", "C6"]);
-    expect(ends(12)).toEqual(["C4", "C7"]);
-    expect(ends(-24)).toEqual(["C1", "C4"]);
-    expect(ends(24)).toEqual(["C5", "C8"]);
-    expect(ends(-18)).toEqual(["C1", "C4"]);
+    expect(revealLeft(21, 11, "C#4")).toBe(21);
   });
 });

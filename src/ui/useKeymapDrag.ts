@@ -13,8 +13,31 @@ export interface Drag {
 
 /** これだけ動いたら、ドラッグとみなす。 */
 const START_DISTANCE = 5;
-/** この幅より狭いと、横にスクロールする枠の中はドラッグしない（keymap.cssと合わせる）。 */
-const SCROLLING = "(max-width: 639px)";
+/** 枠の左右の端からこの幅に寄せたら、枠をスクロールする。 */
+const EDGE = 40;
+/** スクロールの速さ（px/秒）。 */
+const SPEED = 600;
+
+/** 枠のどちらの端に寄せているか。左なら-1、右なら1。 */
+export function edgeDirection(x: number, y: number, frame: { left: number; right: number; top: number; bottom: number }) {
+  if (y < frame.top || y > frame.bottom) return 0;
+  // 少し外へ出ても続ける
+  if (Math.abs(x - frame.left) <= EDGE) return -1;
+  return Math.abs(x - frame.right) <= EDGE ? 1 : 0;
+}
+
+/** その位置にある端へ向かって、枠をスクロールする。動いたらtrue。 */
+function scrollAt(x: number, y: number, distance: number): boolean {
+  let moved = false;
+  for (const frame of document.querySelectorAll(".keymap-scroll")) {
+    const direction = edgeDirection(x, y, frame.getBoundingClientRect());
+    if (direction === 0) continue;
+    const before = frame.scrollLeft;
+    frame.scrollLeft += direction * distance;
+    moved ||= frame.scrollLeft !== before;
+  }
+  return moved;
+}
 
 function targetAt(x: number, y: number): DropTarget {
   const element = document.elementFromPoint(x, y);
@@ -28,7 +51,7 @@ export function useKeymapDrag(onDrop: (source: DragSource, target: DropTarget) =
   const [drag, setDrag] = useState<Drag | null>(null);
   const latest = useRef(onDrop);
   latest.current = onDrop;
-  const session = useRef<{ active: boolean; cancelled: boolean; dispose(): void } | null>(null);
+  const session = useRef<{ active: boolean; cancelled: boolean; stopScroll(): void; dispose(): void } | null>(null);
   // ドラッグの直後に届くclickで、選択が動かないようにする
   const dragged = useRef(false);
 
@@ -41,15 +64,30 @@ export function useKeymapDrag(onDrop: (source: DragSource, target: DropTarget) =
 
   const start = (source: DragSource) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || session.current) return;
-    if (window.matchMedia(SCROLLING).matches && event.currentTarget.closest(".keymap-scroll")) return;
+    // はみ出している枠の中では、指やペンはスクロールに使う（押して選んで置く）。マウスはドラッグできる
+    const frame = event.currentTarget.closest(".keymap-scroll");
+    if (event.pointerType !== "mouse" && frame && frame.scrollWidth > frame.clientWidth) return;
     const { pointerId, clientX, clientY } = event;
+    let point = { x: clientX, y: clientY };
+    let animation = 0;
+    const follow = () => setDrag({ source, ...point, target: targetAt(point.x, point.y) });
+    // 端に寄せて止めていても、スクロールを続ける
+    const autoScroll = (last: number) => (time: number) => {
+      // 描画が止まっていたあとは、一度に大きく動かさない
+      const elapsed = Math.min(50, Math.max(0, time - last));
+      if (scrollAt(point.x, point.y, (SPEED * elapsed) / 1000)) follow();
+      animation = requestAnimationFrame(autoScroll(time));
+    };
+    const stopScroll = () => cancelAnimationFrame(animation);
 
     const move = (moved: PointerEvent) => {
       const current = session.current;
       if (!current || moved.pointerId !== pointerId || current.cancelled) return;
       if (!current.active && Math.hypot(moved.clientX - clientX, moved.clientY - clientY) < START_DISTANCE) return;
+      if (!current.active) animation = requestAnimationFrame(autoScroll(performance.now()));
       current.active = true;
-      setDrag({ source, x: moved.clientX, y: moved.clientY, target: targetAt(moved.clientX, moved.clientY) });
+      point = { x: moved.clientX, y: moved.clientY };
+      follow();
     };
     const end = (ended: PointerEvent) => {
       const current = session.current;
@@ -66,7 +104,9 @@ export function useKeymapDrag(onDrop: (source: DragSource, target: DropTarget) =
     session.current = {
       active: false,
       cancelled: false,
+      stopScroll,
       dispose() {
+        stopScroll();
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
@@ -79,6 +119,7 @@ export function useKeymapDrag(onDrop: (source: DragSource, target: DropTarget) =
     const current = session.current;
     if (!current?.active || current.cancelled) return false;
     current.cancelled = true;
+    current.stopScroll();
     setDrag(null);
     return true;
   };

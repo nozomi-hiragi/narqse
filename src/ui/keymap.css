@@ -34,6 +34,8 @@
 /* キーボードの絵。キーは位置と大きさを指定して置く */
 .keymap-board { padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .keymap-keys { --unit: 41px; position: relative; }
+/* 縦ずれは段数が少し多いので、低くして高さをそろえる */
+.keymap-keys[data-stagger="column"] { --unit: 39.5px; }
 .keymap .keymap-board button { min-width: 0; padding: 0; overflow: hidden; }
 .keymap .keymap-keys button { position: absolute; margin: 2px; }
 .keymap-board button i { position: absolute; top: 1px; left: 4px; font-size: 10px; font-style: normal; line-height: 1.3; white-space: nowrap; }
@@ -63,12 +65,19 @@
 /* 高さを固定して、知らせで画面がずれないようにする */
 .pages-body .keymap .keymap-result p { flex: 1; min-width: 0; height: 2.8em; margin: 0; overflow: hidden; line-height: 1.4; }
 .keymap-result button { flex: none; }
+/* せまい画面では知らせが長くなるので、切らずに伸ばす */
+@media (max-width: 639px) {
+  .pages-body .keymap .keymap-result p { height: auto; min-height: 2.8em; }
+}
 .pages-body .keymap .keymap-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .keymap-ghost { position: fixed; z-index: 10; transform: translate(-50%, -130%); padding: 3px 10px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: bold; white-space: nowrap; pointer-events: none; }
 
-/* せまい画面では横にスクロールする。中はドラッグせず、押して選んで置く（useKeymapDrag.tsと合わせる） */
-@media (max-width: 639px) {
-  .keymap-scroll { overflow-x: auto; }
-  .keymap-board, .keymap-piano { min-width: 600px; }
-  .keymap .keymap-scroll, .keymap .keymap-scroll button { touch-action: pan-x pan-y; }
-}
+/*
+ * 幅が足りないときは横にスクロールする。最小の幅は、キーの文字が読める大きさ。
+ * 余白は、枠線や影が切れない分で、同じだけ外へ広げて見た目の位置は変えない
+ */
+.keymap-scroll { overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; margin: -4px; padding: 4px; }
+.keymap-piano { min-width: 704px; }
+.keymap-board { min-width: 780px; }
+/* はみ出している間、指ではスクロールする（useKeymapDrag.tsと合わせる） */
+.keymap .keymap-scroll[data-overflow="true"] button { touch-action: pan-x pan-y; }
