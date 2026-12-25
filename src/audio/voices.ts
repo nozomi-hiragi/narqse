@@ -208,7 +208,7 @@ function synthTone(ctx: BaseAudioContext, out: AudioNode, frequency: number, ton
     });
   }
 
-  const sources: OscillatorNode[] = [...oscillators];
+  const sources: AudioScheduledSourceNode[] = [...oscillators];
   if (tone.vibrato) {
     const { rate, depth, delay } = tone.vibrato;
     const lfo = ctx.createOscillator();
@@ -225,17 +225,25 @@ function synthTone(ctx: BaseAudioContext, out: AudioNode, frequency: number, ton
     });
     sources.push(lfo);
   }
-  return { sources, pitched: oscillators, gain: envelope.gain };
+  /** 高さを bend に合わせる。一緒に鳴らす音源が増えたら返す。 */
+  const attach = (bend: Bend): AudioScheduledSourceNode[] => {
+    // 一番低く鳴る層を、音の高さとみなす
+    bend.attachSynth(oscillators, filter, frequency * Math.min(...tone.layers.map((layer) => layer.ratio ?? 1)));
+    return [];
+  };
+  return { sources, attach, gain: envelope.gain };
 }
 
-/** メロディの音源。鳴らし方（音量の包絡）は呼び出し側で決める。pitched は、高さを持つ音源（ビブラートの揺れを除く）。 */
+/** メロディの音源。鳴らし方（音量の包絡）は呼び出し側で決める。 */
 function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound, start: number) {
   const tone = TONES[sound];
   const frequency = PITCH_FREQUENCIES[pitch];
   if (!("plucked" in tone)) return { tone, ...synthTone(ctx, out, frequency, tone, start) };
   const source = ctx.createBufferSource();
   source.buffer = pluckedBuffer(ctx, tone.plucked, pitch);
-  return { tone, sources: [source] as AudioScheduledSourceNode[], pitched: [source], gain: connect(ctx, source, out).gain };
+  const envelope = connect(ctx, source, out);
+  const attach = (bend: Bend): AudioScheduledSourceNode[] => bend.attachBuffer(source, envelope, frequency);
+  return { tone, sources: [source] as AudioScheduledSourceNode[], attach, gain: envelope.gain };
 }
 
 /**
@@ -263,8 +271,8 @@ export function prepareDrum(ctx: BaseAudioContext, kit: DrumKit, sound: DrumSoun
 /** 離すまで鳴り続ける音（ピアノ風やベルは自然に小さくなる）。bend を渡すと、高さがそれに合わせてずれる。戻り値を呼ぶと止まる。 */
 export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: MelodySound, bend?: Bend): () => void {
   const start = ctx.currentTime;
-  const { tone, sources, pitched, gain } = melodyTone(ctx, out, pitch, sound, start);
-  for (const source of pitched) bend?.attach(source);
+  const { tone, sources, attach, gain } = melodyTone(ctx, out, pitch, sound, start);
+  if (bend) sources.push(...attach(bend));
   gain.setTargetAtTime(tone.peak, start, tone.attack / 3);
   if (tone.decay) gain.setTargetAtTime(tone.peak * tone.sustain, start + tone.attack * 2, tone.decay);
   for (const source of sources) source.start();

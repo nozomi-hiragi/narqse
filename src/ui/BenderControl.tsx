@@ -1,20 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Engine } from "../core/types";
-import { BEND_RANGES, bendLabel, DEFAULT_BEND_RANGE, moveBend, type BendRange } from "../live/bend";
+import { benderState, CENTER, createBenderMotion } from "../live/bender";
 import { ACTIONS, NOTE_SLOTS } from "../live/keymap";
-import { createStore, useStore } from "./store";
+import { BenderDialog } from "./BenderDialog";
+import { BenderMeter } from "./BenderMeter";
 import { useUiAction } from "./uiActions";
+import { benderStore, useBenderSettings } from "./useBender";
 import { useKeymap, useKeyName } from "./useKeymap";
-import "./bend.css";
+import "./bender.css";
 
 /** キー配置の中の「元の高さに戻す」の番号。 */
 const RESET_SLOT = NOTE_SLOTS + ACTIONS.findIndex(({ effect }) => effect.type === "reset");
-
-const rangeStore = createStore<BendRange>(DEFAULT_BEND_RANGE, "narqse:bend-range", (text) => {
-  const found = BEND_RANGES.find((range) => String(range) === text);
-  return found ? `${found}` : null;
-});
 
 /** カーソルを止められて、マウスやトラックパッドがある環境だけで使える。 */
 const supported =
@@ -31,33 +28,43 @@ interface Props {
   typing: boolean;
 }
 
-/** 弾いている音の高さを、トラックパッドやマウスの上下でずらす（ピッチベンド）。 */
-export function BendControl(props: Props) {
-  return supported ? <Bend {...props} /> : null;
+/** ベンダー。弾いている音を、トラックパッドやマウスの縦と横の動きで変える。 */
+export function BenderControl(props: Props) {
+  return supported ? <Bender {...props} /> : null;
 }
 
-function Bend({ engine, typing }: Props) {
+function Bender({ engine, typing }: Props) {
   const [active, setActive] = useState(false);
-  const [position, setPosition] = useState(0);
+  const [position, setPosition] = useState(CENTER);
   const [failed, setFailed] = useState(false);
-  const range = useStore(rangeStore);
+  const settings = useBenderSettings();
   // カーソルを止めている間のイベントは、全部ここに届く
   const area = useRef<HTMLSpanElement>(null);
-  // イベントは描画を待たずに届くので、refを正とする
-  const current = useRef(0);
+  // イベントは描画を待たずに届くので、こちらを正とする
+  const [motion] = useState(createBenderMotion);
   const latestTyping = useRef(typing);
   latestTyping.current = typing;
   const keymap = useKeymap();
   const keyName = useKeyName();
   const resetCode = typing ? keymap[RESET_SLOT] : "Backspace";
 
-  const change = (next: number) => {
-    if (next === current.current) return;
-    current.current = next;
-    setPosition(next);
-    engine.setBend(next * Number(rangeStore.get()));
+  const apply = () => {
+    setPosition(motion.position());
+    engine.setBender(benderState(benderStore.get(), motion.position()));
   };
-  useUiAction("bend-reset", () => change(0));
+  const reset = () => {
+    motion.reset();
+    apply();
+  };
+  /** 終えたあとは戻す手段が見えないので、元の音にしておく。 */
+  const off = () => {
+    motion.reset();
+    setPosition(CENTER);
+    engine.setBender(null);
+  };
+  useUiAction("bender-reset", () => {
+    if (document.pointerLockElement === area.current) reset();
+  });
 
   const start = async () => {
     setFailed(false);
@@ -80,20 +87,23 @@ function Bend({ engine, typing }: Props) {
     };
     const onLockChange = () => {
       setActive(locked());
-      if (locked()) setFailed(false);
-      // 終えたあとは戻す手段が見えないので、元の高さにしておく
-      else change(0);
+      if (locked()) {
+        setFailed(false);
+        apply();
+      } else off();
     };
     const onLockError = () => setFailed(true);
     const onMove = (event: MouseEvent) => {
-      if (locked()) change(moveBend(current.current, event.movementY));
+      if (!locked()) return;
+      motion.move(benderStore.get(), event.movementX, event.movementY, event.timeStamp);
+      apply();
     };
     const onMouseDown = (event: MouseEvent) => {
       if (!locked()) return;
       event.preventDefault();
       // Macでは、controlキーを押しながらのクリックも右クリック
       if (event.button === 2 || (event.button === 0 && event.ctrlKey)) finish();
-      else if (event.button === 0) change(0);
+      else if (event.button === 0) reset();
     };
     const onContextMenu = (event: MouseEvent) => {
       if (locked()) finish();
@@ -111,7 +121,7 @@ function Bend({ engine, typing }: Props) {
         const field = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
         if (field) return;
         event.preventDefault();
-        change(0);
+        reset();
       }
     };
     document.addEventListener("pointerlockchange", onLockChange);
@@ -128,16 +138,16 @@ function Bend({ engine, typing }: Props) {
       window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("keydown", onKeyDown, true);
       if (locked()) document.exitPointerLock();
-      change(0);
+      off();
     };
-  }, [engine]);
+  }, [engine, motion]);
 
   return (
-    <span ref={area} className="bend">
+    <span ref={area} className="bender">
       <button
         type="button"
         aria-pressed={active}
-        data-hint="弾いた音の高さを、トラックパッドやマウスの上下でなめらかにずらします。右クリックで終わります。"
+        data-hint="弾いた音の高さや響き方を、トラックパッドやマウスの動きで変えます。右クリックで終わります。"
         onClick={(event) => {
           // フォーカスが残ると、次のSpaceが再生にならない
           event.currentTarget.blur();
@@ -145,56 +155,17 @@ function Bend({ engine, typing }: Props) {
           else void start();
         }}
       >
-        音をずらす
+        ベンダー
       </button>
-      <select
-        aria-label="音をずらす幅"
-        data-hint="いちばん上や下まで動かしたときに、音がどれだけずれるかを選びます。"
-        value={range}
-        onChange={(event) => {
-          rangeStore.set(event.currentTarget.value as BendRange);
-          event.currentTarget.blur();
-        }}
-      >
-        {BEND_RANGES.map((value) => (
-          <option key={value} value={value}>
-            {value === 12 ? "±1オクターブ" : `±${value}半音`}
-          </option>
-        ))}
-      </select>
-      <span className="bend-error" role="status">
+      <BenderDialog />
+      <span className="bender-error" role="status">
         {failed && "カーソルを止められませんでした。少し待って、もう一度押してください"}
       </span>
-      {active && createPortal(<Meter position={position} range={Number(range)} resetKey={resetCode ? keyName(resetCode) : null} />, document.body)}
+      {active &&
+        createPortal(
+          <BenderMeter settings={settings} position={position} resetKey={resetCode ? keyName(resetCode) : null} />,
+          document.body,
+        )}
     </span>
-  );
-}
-
-function Meter({ position, range, resetKey }: { position: number; range: number; resetKey: string | null }) {
-  return (
-    <div className="bend-meter" role="group" aria-label="音をずらすモード">
-      <div className="bend-scale" aria-hidden="true">
-        <span>高い</span>
-        <div className="bend-track">
-          <div
-            className="bend-fill"
-            style={{ top: `${50 - Math.max(0, position) * 50}%`, bottom: `${50 + Math.min(0, position) * 50}%` }}
-          />
-          <div className="bend-knob" style={{ top: `${50 - position * 50}%` }} />
-        </div>
-        <span>低い</span>
-      </div>
-      <div>
-        <p className="bend-value">
-          {bendLabel(position * range)}<small>半音</small>
-        </p>
-        <ul>
-          <li><b>上下に動かす</b>高さをずらす</li>
-          <li><b>左クリック{resetKey && ` / ${resetKey}`}</b>元の高さに戻す</li>
-          <li><b>右クリック / Esc</b>終わる</li>
-        </ul>
-        <p className="bend-note">ずれは「弾いた音を記録」には残りません</p>
-      </div>
-    </div>
   );
 }

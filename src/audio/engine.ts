@@ -4,7 +4,7 @@ import {
 } from "../core/song";
 import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
 import { CommandError, type Engine, type PlayMode } from "../core/types";
-import { createBend, type Bend } from "./bend";
+import { createBender, type Bender } from "./bender";
 import { createMixer, type Mixer } from "./graph";
 import { audiblePosition, audibleStep, dropPassed, planSongSteps, stepSeconds, TICK_MS, type SongPosition } from "./timing";
 import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, prepareSounds, toAudioBuffer, type Voice } from "./voices";
@@ -38,8 +38,8 @@ type Scheduled = {
 
 interface Graph extends Mixer {
   ctx: AudioContext;
-  /** 手で弾いた音だけに効く、高さのずれ。 */
-  bend: Bend;
+  /** 手で弾いた音だけを通す加工。 */
+  bender: Bender;
 }
 
 /**
@@ -125,7 +125,12 @@ export function createEngine(
   function getGraph(): Graph {
     if (graph) return graph;
     const ctx = new AudioContext();
-    graph = { ctx, bend: createBend(ctx), ...createMixer(ctx, getSong()) };
+    const mixer = createMixer(ctx, getSong());
+    const bender = createBender(ctx, {
+      melody: { out: mixer.melody, reverb: mixer.reverbFor.melody },
+      bass: { out: mixer.bass, reverb: mixer.reverbFor.bass },
+    });
+    graph = { ctx, bender, ...mixer };
     return graph;
   }
 
@@ -507,7 +512,7 @@ export function createEngine(
       let release: (() => void) | undefined;
       let released = false;
       const begin = () => {
-        if (!released) release = holdNote(ctx, target[part], pitch, soundOf(getSong(), part), target.bend);
+        if (!released) release = holdNote(ctx, target.bender.input[part], pitch, soundOf(getSong(), part), target.bender.bend);
       };
       // 鍵盤の遅れを増やさないよう、動いているときは待たずに鳴らす。
       if (ctx.state === "running") begin();
@@ -517,8 +522,9 @@ export function createEngine(
         release?.();
       };
     },
-    setBend(semitones) {
-      getGraph().bend.set(semitones);
+    setBender(state) {
+      // まだ何も鳴らしていなければ、戻すものもない
+      if (state || graph) getGraph().bender.set(state);
     },
     position() {
       if (!session || !graph) return null;
