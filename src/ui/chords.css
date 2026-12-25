@@ -9,6 +9,30 @@
 .chord-side select, .keyboard .chord-side button { min-height: 0; padding: 1px 6px; font-size: 13px; }
 .chord-side select { min-width: 0; max-width: 8rem; }
 
+/* おすすめと全部のコードの切り替え */
+.chord-view { display: inline-flex; flex: none; gap: 2px; }
+.chord-view button { white-space: nowrap; }
+/* 2段に収まる高さにする */
+.keyboard .chord-side .chord-view button, .keyboard .chord-side .chord-add { padding-block: 0; line-height: 16px; }
+.chord-view button[aria-pressed="true"], .chord-actions button[aria-pressed="true"], .chord-head button[aria-pressed="true"] { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
+.chord-picked { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--muted); }
+.chord-picked b { font-size: 14px; color: var(--text); }
+
+/* 全部のコード。左に操作、右の上にルート、下に種類 */
+.chord-pads[data-view="all"] { flex-direction: row; gap: 8px; }
+.chord-pads[data-view="all"] .chord-side { width: 14rem; gap: 1px; }
+.keyboard .chord-pads[data-view="all"] .chord-side button { font-size: 12px; line-height: 16px; padding-block: 0; }
+.chord-actions { display: flex; flex-wrap: wrap; gap: 1px 2px; max-width: 100%; }
+.chord-all { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.chord-all > .pads { flex: 1; min-height: 0; }
+.chord-pads[data-more="true"] .chord-all > .chord-types { flex: 2; }
+.chord-pads .pads.chord-types { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.chord-pads[data-more="true"] .pads.chord-types { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+.chord-pads[data-view="all"] .pad { min-height: 0; padding-top: 2px; }
+.chord-pads[data-view="all"] .pad b { font-size: clamp(10px, 22cqi, 16px); line-height: 1.1; }
+.chord-pads .pad[data-selected="true"] { border: 2px solid var(--melody); color: var(--melody); }
+.chord-pads .pad[data-bass="true"] { border: 2px dashed var(--play); color: var(--play); }
+
 /* 長い名前は、パッドの幅に合わせて小さくする */
 .chord-pads .pad { container-type: inline-size; }
 .chord-pads .pad b { font-size: clamp(11px, 24cqi, 16px); }
@@ -27,15 +51,22 @@
   .pads-area:has(.chord-pads) { height: auto; }
   .chord-pads { height: auto; }
   .chord-row { flex: none; flex-direction: column; gap: 2px; }
-  .chord-side { width: auto; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; }
+  .chord-side { width: auto; flex-flow: row wrap; justify-content: flex-start; align-items: center; gap: 8px; }
   .chord-row > .pads { flex: none; }
   .chord-pads .pad { min-height: 52px; padding-top: 10px; }
   /* 幅がないので、鳴る音の名前は折り返す */
   .chord-pads .pad small { white-space: normal; text-align: center; font-size: 10px; line-height: 1.1; }
   .chord-pads .pads.chord-mine { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .chord-pads[data-view="all"] { flex-direction: column; gap: 4px; }
+  .chord-pads[data-view="all"] .chord-side { width: auto; gap: 2px 8px; }
+  .chord-all, .chord-all > .pads, .chord-pads[data-more="true"] .chord-all > .chord-types { flex: none; }
+  .chord-pads .pads.chord-roots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .chord-pads .pads.chord-types { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: auto; }
+  .chord-pads[data-more="true"] .pads.chord-types { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .chord-pads[data-view="all"] .pad { min-height: 44px; }
 }
 
-/* 「コードを登録」の画面。見た目は presets.css に足す */
+/* 「自分のコードを作る」の画面と、置く場所を選ぶ画面。見た目は presets.css に足す */
 .presets.chord-dialog { width: min(44rem, calc(100vw - 24px)); }
 .chord-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .chord-slots button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px; font-weight: bold; }
@@ -44,9 +75,6 @@
 .chord-slots button[aria-pressed="true"] { border: 2px solid var(--melody); background: var(--melody); color: var(--on-accent); }
 .chord-slots button[aria-pressed="true"] small { color: inherit; }
 .presets p.chord-note { margin: 4px 0 12px; font-size: 12px; color: var(--muted); }
-.chord-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 8px; }
-.chord-fields label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
-.chord-fields select { width: 100%; min-width: 0; }
 .chord-keys-scroll { position: relative; overflow: auto hidden; overscroll-behavior-x: contain; padding-block: 3px; }
 .chord-keys { position: relative; display: flex; }
 .chord-keys .chord-key { flex: 1; min-width: 0; height: 96px; padding: 0 0 2px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 6px 6px; font-size: 11px; }
@@ -57,13 +85,11 @@
 .chord-keys .chord-key.black[aria-pressed="true"] { border: 2px solid #fff; }
 .presets p.chord-result { margin: 8px 0 0; min-height: 1.5em; }
 .chord-result b { margin-right: 8px; font-size: 20px; }
-.chord-copy { display: flex; flex-wrap: wrap; gap: 4px; }
-.chord-copy button { padding: 3px 10px; }
 .chord-name { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; }
 .chord-name input { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 5px 8px; }
 .chord-register:not(:disabled) { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
 @media (pointer: coarse) {
-  .chord-dialog button, .chord-dialog select { min-height: 32px; }
+  .chord-dialog button { min-height: 32px; }
   .chord-dialog .chord-keys .chord-key.black { min-height: 0; }
   /* 指で選べるように、白鍵1つを約42pxにする（横にスクロールできる） */
   .chord-dialog .chord-keys { min-width: 1218px; }

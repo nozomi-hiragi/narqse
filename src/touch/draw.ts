@@ -66,18 +66,37 @@ export function drawChords(box: HTMLElement, groups: readonly ChordGroup[]): voi
       group.ariaLabel = title;
       group.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
       group.style.flexGrow = String(Math.ceil(chords.length / cols));
-      group.append(
-        ...chords.map(({ value, name, sub }) => {
-          const element = button("chord-pad", "chord", value, "");
-          const strong = document.createElement("b");
-          strong.textContent = name;
-          const small = document.createElement("small");
-          small.textContent = sub;
-          element.append(strong, small);
-          return element;
-        }),
-      );
+      group.append(...chords.map(chordButton));
       return [heading, group];
+    }),
+  );
+}
+
+function chordButton({ value, name, sub }: ChordGroup["chords"][number]): HTMLButtonElement {
+  const element = button("chord-pad", "chord", value, "");
+  const strong = document.createElement("b");
+  strong.textContent = name;
+  element.append(strong);
+  if (sub) {
+    const small = document.createElement("small");
+    small.textContent = sub;
+    element.append(small);
+  }
+  return element;
+}
+
+/** 全部のコード。左にルート、右に種類を、横に並べる。 */
+export function drawPicker(box: HTMLElement, sides: readonly ChordGroup[]): void {
+  box.replaceChildren(
+    ...sides.map(({ label, cols, chords }) => {
+      const group = document.createElement("div");
+      group.className = "chords-group";
+      group.role = "group";
+      group.ariaLabel = label;
+      group.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      group.style.flexGrow = String(cols);
+      group.append(...chords.map(chordButton));
+      return group;
     }),
   );
 }
