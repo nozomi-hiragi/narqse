@@ -1,0 +1,20 @@
+.mixer summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; }
+.mixer summary::before { content: "▶"; font-size: 11px; color: var(--muted); }
+.mixer[open] summary::before { content: "▼"; }
+.mixer summary h2 { display: inline; margin: 0; font-size: 16px; }
+.mixer-badge { margin-right: 4px; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; color: var(--on-accent); }
+.mixer-badge.mute { background: var(--danger); }
+.mixer-badge.solo { background: var(--play); }
+
+.mixer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 0; border-top: 1px solid var(--line); }
+.mixer summary + .mixer-row { margin-top: 8px; }
+.mixer-row.drums strong { color: var(--drum); }
+.mixer-row.melody strong { color: var(--melody); }
+.mixer-row.recording strong { color: var(--recording); }
+.mixer-name { display: flex; flex-direction: column; min-width: 7em; }
+.mixer-name small { font-size: 11px; color: var(--muted); }
+.mixer-buttons { display: flex; gap: 8px; }
+.mixer-buttons button[aria-pressed="true"] { font-weight: bold; color: var(--on-accent); }
+.mixer-buttons button.mute[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); }
+.mixer-buttons button.solo[aria-pressed="true"] { background: var(--play); border-color: var(--play); }
+.mixer-row .control .value { min-width: 3em; }

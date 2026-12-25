@@ -30,6 +30,11 @@ describe("planSteps", () => {
     expect(steps).toHaveLength(1);
   });
 
+  it("曲を長くすると次の小節へ進み、短くすると曲の中へ戻る", () => {
+    expect(planSteps({ step: 31, time: 1 }, 1, 120, 64).steps.map((s) => s.step)).toEqual([31, 32]);
+    expect(planSteps({ step: 40, time: 1 }, 1, 120, 32).steps.map((s) => s.step)).toEqual([8, 9]);
+  });
+
   it("わずかな遅れは飛ばさない", () => {
     const { steps } = planSteps({ step: 3, time: 1 }, 1.01, 120, 32);
     expect(steps[0]).toEqual({ step: 3, time: 1 });

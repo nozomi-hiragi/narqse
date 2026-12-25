@@ -1,25 +1,41 @@
 import { z } from "zod";
+import { DEFAULT_MIX, mixSchema } from "./mixer";
 
 export const STEPS_PER_BEAT = 4;
 export const BEATS_PER_BAR = 4;
 export const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR;
-export const BARS = 2;
-export const MAX_STEPS = BARS * STEPS_PER_BAR;
+/** 曲の長さ（小節数）として選べる値。 */
+export const BARS_OPTIONS = [2, 4, 8] as const;
+export const DEFAULT_BARS = 2;
+/** 一番長い曲のステップ数。今の曲のステップ数は songSteps で調べる。 */
+export const MAX_STEPS = 8 * STEPS_PER_BAR;
 
 export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
 
 export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
 
-/** 低い音から順。外れた音が出にくいように、ハ長調の音だけにしている。 */
+/** 低い音から順の、C3〜C6の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
 export const PITCHES = [
-  "C4", "D4", "E4", "F4", "G4", "A4", "B4",
-  "C5", "D5", "E5", "F5", "G5", "A5", "B5",
+  "C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3",
+  "C4", "C#4", "D4", "D#4", "E4", "F4", "F#4", "G4", "G#4", "A4", "A#4", "B4",
+  "C5", "C#5", "D5", "D#5", "E5", "F5", "F#5", "G5", "G#5", "A5", "A#5", "B5",
   "C6",
 ] as const;
 
 export const VOLUME_TARGETS = ["master", "drums", "melody", "recording"] as const;
 
+export const MELODY_SOUNDS = ["soft", "piano", "organ", "bass", "bell"] as const;
+export const MELODY_SOUND_NAMES: Record<(typeof MELODY_SOUNDS)[number], string> = {
+  soft: "やわらかい",
+  piano: "ピアノ風",
+  organ: "オルガン風",
+  bass: "ベース",
+  bell: "ベル",
+};
+
+export const barsSchema = z.literal(BARS_OPTIONS);
+export const melodySoundSchema = z.enum(MELODY_SOUNDS);
 export const drumSoundSchema = z.enum(DRUM_SOUNDS);
 export const pitchSchema = z.enum(PITCHES);
 export const volumeTargetSchema = z.enum(VOLUME_TARGETS);
@@ -43,6 +59,8 @@ export const recordingSchema = z.strictObject({
 export const DEFAULT_RECORDING_VOLUME = 80;
 
 export type Recording = Readonly<z.infer<typeof recordingSchema>>;
+export type Bars = z.infer<typeof barsSchema>;
+export type MelodySound = z.infer<typeof melodySoundSchema>;
 export type DrumSound = z.infer<typeof drumSoundSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
@@ -52,7 +70,7 @@ export type Note = Readonly<z.infer<typeof noteSchema>>;
 export const songSchema = z
   .strictObject({
     version: z.literal(1),
-    bars: z.literal(BARS),
+    bars: barsSchema,
     tempo: tempoSchema,
     volumes: z.strictObject({
       master: volumeSchema,
@@ -61,9 +79,17 @@ export const songSchema = z
       recording: volumeSchema,
     }),
     recording: recordingSchema.nullable(),
+    mixer: mixSchema,
+    melodySound: melodySoundSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
   })
+  .refine(
+    (song) =>
+      song.drums.every((hit) => hit.step < song.bars * STEPS_PER_BAR) &&
+      song.melody.every((n) => n.start + n.length <= song.bars * STEPS_PER_BAR),
+    "曲の長さをはみ出しています",
+  )
   .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
   .refine((song) => !hasOverlap(song.melody), "同じ高さの音符が重なっています");
 
@@ -73,16 +99,40 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音がなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサーがなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
   if (!isObject(data) || !isObject(data.volumes)) return data;
   return {
     recording: null,
+    melodySound: "soft",
+    mixer: DEFAULT_MIX,
     ...data,
     volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
   };
+}
+
+const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SOLFEGE: Record<string, string> = { C: "ド", D: "レ", E: "ミ", F: "ファ", G: "ソ", A: "ラ", B: "シ" };
+
+export function isBlackKey(pitch: Pitch): boolean {
+  return pitch.includes("#");
+}
+
+/** MIDIのノート番号。C4 = 60。 */
+export function pitchMidi(pitch: Pitch): number {
+  return (Number(pitch.at(-1)) + 1) * 12 + SEMITONES[pitch.charAt(0)]! + (isBlackKey(pitch) ? 1 : 0);
+}
+
+/** 画面に出す音名（ド、ド#、レ…）。 */
+export function solfege(pitch: Pitch): string {
+  return `${SOLFEGE[pitch.charAt(0)]}${isBlackKey(pitch) ? "#" : ""}`;
+}
+
+/** 読み上げや一覧で使う名前。例: ド#（C#4） */
+export function pitchName(pitch: Pitch): string {
+  return `${solfege(pitch)}（${pitch}）`;
 }
 
 export function songSteps(song: Song): number {
@@ -119,10 +169,12 @@ const note = (pitch: Pitch, start: number, length: number): Note => ({ pitch, st
 /** 初めて開いたときの見本。再生を押すだけで音が鳴るようにする。 */
 export const EXAMPLE_SONG: Song = {
   version: 1,
-  bars: BARS,
+  bars: DEFAULT_BARS,
   tempo: 110,
   volumes: { master: 80, drums: 80, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
   recording: null,
+  melodySound: "soft",
+  mixer: DEFAULT_MIX,
   drums: sortDrums([
     ...hits("kick", [0, 8, 10, 16, 24, 26]),
     ...hits("snare", [4, 12, 20, 28]),

@@ -1,0 +1,16 @@
+/* 見た目は「ヘルプ」の画面にそろえる */
+.presets { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow: hidden; }
+.presets[open] { display: flex; flex-direction: column; gap: 8px; }
+.presets::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.presets-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.presets h2 { margin: 0; font-size: 18px; }
+.presets h3 { margin: 16px 0 4px; font-size: 15px; }
+.presets p { margin: 0 0 6px; font-size: 14px; }
+.presets-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; }
+.presets-mode { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; border: 0; font-size: 14px; }
+.presets-mode legend { float: left; margin-right: 12px; padding: 0; }
+.presets-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 8px; }
+.presets-list button { text-align: left; font-weight: bold; }
+.presets-list small { display: block; color: var(--muted); font-size: 12px; font-weight: normal; }
+.presets-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.presets-foot span { font-size: 13px; color: var(--muted); }

@@ -1,22 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeProof, createClient, MAX_MESSAGE_BYTES, type Tool } from "./client";
 import { TransportError, type TransportEvents, type TransportFactory } from "./transport";
-import { checkUrl, DEFAULT_URL, openWebSocket } from "./websocket";
+import { checkUrl, DEFAULT_URL, endpointOf, openWebSocket } from "./websocket";
 
 // 仕様の計算例
+const ENDPOINT = "127.0.0.1:47800";
 const PASS = "AAECAwQFBgcICQoLDA0ODw";
 const APP_NONCE = "EBESExQVFhcYGRobHB0eHw";
 const CONTROLLER_NONCE = "ICEiIyQlJicoKSorLC0uLw";
-const CONTROLLER_PROOF = "Ba5YHzn1yUklNd4oMPISXd6mx7VVP6qsrGRozO8WO0I";
-const APP_PROOF = "PqoghstF-n1LSInBWRJs99yINSM-IRRS2uHxZ4NHAUw";
+const CONTROLLER_PROOF = "zOPeAtJf5Lnb22SttbqTpHwqeRh0HfP6KTb-uRfC3S8";
+const APP_PROOF = "72JbghU1pIbOBnzeOFbffYVh-p4NeoBMk3bq0taVjT4";
 
 function fake() {
   const sent: Record<string, unknown>[] = [];
   const links: TransportEvents[] = [];
   const closed = vi.fn();
-  const factory: TransportFactory = (_url, events) => {
+  const factory: TransportFactory = (url, events) => {
     links.push(events);
-    return { send: (text) => void sent.push(JSON.parse(text)), close: closed };
+    return { endpoint: endpointOf(url), send: (text) => void sent.push(JSON.parse(text)), close: closed };
   };
   const link = () => links[links.length - 1]!;
   const receive = (message: object | string) =>
@@ -40,11 +41,11 @@ function fixNonce() {
   });
 }
 
-function setup(tools: Tool[] = [echo], timeoutMs?: number) {
+function setup(tools: Tool[] = [echo], url = DEFAULT_URL) {
   fixNonce();
   const controller = fake();
-  const client = createClient({ app: "narqse", tools, transport: controller.factory, timeoutMs });
-  client.connect(DEFAULT_URL, PASS);
+  const client = createClient({ app: "narqse", tools, transport: controller.factory });
+  client.connect(url, PASS);
   return { client, ...controller };
 }
 
@@ -69,8 +70,8 @@ afterEach(() => {
 
 describe("証明", () => {
   it("仕様の計算例と一致する", async () => {
-    expect(await computeProof(PASS, "controller", APP_NONCE, CONTROLLER_NONCE)).toBe(CONTROLLER_PROOF);
-    expect(await computeProof(PASS, "app", APP_NONCE, CONTROLLER_NONCE)).toBe(APP_PROOF);
+    expect(await computeProof(PASS, "controller", ENDPOINT, APP_NONCE, CONTROLLER_NONCE)).toBe(CONTROLLER_PROOF);
+    expect(await computeProof(PASS, "app", ENDPOINT, APP_NONCE, CONTROLLER_NONCE)).toBe(APP_PROOF);
   });
 });
 
@@ -78,7 +79,7 @@ describe("接続", () => {
   it("正常な流れ", async () => {
     const s = await connected();
     expect(s.sent).toEqual([
-      { type: "hello", version: 1, app: "narqse", nonce: APP_NONCE },
+      { type: "hello", version: 2, app: "narqse", nonce: APP_NONCE },
       { type: "auth", proof: APP_PROOF },
       { type: "tools", tools: [{ name: "echo", description: "そのまま返す", inputSchema: { type: "object" } }] },
     ]);
@@ -121,14 +122,37 @@ describe("接続", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("10秒で時間切れ（開いたあと: %s）", (opened) => {
+  it("開いたあとは10秒で時間切れ", () => {
     vi.useFakeTimers();
     const s = setup();
-    if (opened) s.link().onOpen();
+    s.link().onOpen();
     vi.advanceTimersByTime(9_999);
     expect(s.client.getState().status).toBe("connecting");
     vi.advanceTimersByTime(1);
-    expect(s.client.getState()).toMatchObject(disconnected(opened ? "challenge" : "open", "timeout"));
+    expect(s.client.getState()).toMatchObject(disconnected("challenge", "timeout"));
+  });
+
+  it("開くまでは60秒待ち、開いてから10秒を数え直す", () => {
+    vi.useFakeTimers();
+    const slow = setup();
+    vi.advanceTimersByTime(59_999);
+    expect(slow.client.getState().status).toBe("connecting");
+    slow.link().onOpen();
+    vi.advanceTimersByTime(9_999);
+    expect(slow.client.getState().status).toBe("connecting");
+
+    const never = setup();
+    vi.advanceTimersByTime(60_000);
+    expect(never.client.getState()).toMatchObject(disconnected("open", "timeout"));
+  });
+
+  it("別のポートの本物へ中継されても、証明が合わない", async () => {
+    // 仕様の例の証明は47800番のもの。アプリは47801番につないでいる。
+    const s = setup([echo], "ws://127.0.0.1:47801/qizu");
+    s.link().onOpen();
+    s.receive(challenge);
+    await vi.waitFor(() => expect(s.client.getState()).toMatchObject(disconnected("challenge", "proof_mismatch")));
+    expect(s.sent).toHaveLength(1);
   });
 
   it("大きすぎるメッセージは切る（バイト数で数える）", async () => {
@@ -153,7 +177,7 @@ describe("接続", () => {
   });
 
   it("自動で再接続しない", async () => {
-    const factory = vi.fn<TransportFactory>(() => ({ send: () => {}, close: () => {} }));
+    const factory = vi.fn<TransportFactory>(() => ({ endpoint: ENDPOINT, send: () => {}, close: () => {} }));
     const client = createClient({ app: "narqse", tools: [], transport: factory });
     client.connect(DEFAULT_URL, PASS);
     factory.mock.calls[0]![1].onClose();
@@ -213,11 +237,18 @@ describe("命令の失敗", () => {
 });
 
 describe("WebSocketの接続先", () => {
-  it.each([DEFAULT_URL, "ws://localhost:47800/qizu", "ws://[::1]:47800/qizu"])("%s は許す", (url) => {
+  it.each([DEFAULT_URL, "ws://127.0.0.1:50000/qizu"])("%s は許す", (url) => {
     expect(checkUrl(url)).toBe(url);
   });
 
+  it("証明に入れる接続先は、省略されたポートも書く", () => {
+    expect(endpointOf(DEFAULT_URL)).toBe(ENDPOINT);
+    expect(endpointOf("ws://127.0.0.1/qizu")).toBe("127.0.0.1:80");
+  });
+
   it.each([
+    "ws://localhost:47800/qizu",
+    "ws://[::1]:47800/qizu",
     "wss://127.0.0.1/qizu",
     "http://127.0.0.1/qizu",
     "ws://example.com/qizu",

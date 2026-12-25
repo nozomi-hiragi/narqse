@@ -8,8 +8,11 @@ interface Held {
   sources: Set<string>;
   off(): void;
   /** 記録する場合の、押したときの情報。 */
-  take: { position: number; time: number; tempo: number; totalSteps: number } | null;
+  take: { position: number; time: number; tempo: number } | null;
 }
+
+/** 鳴り始めより早く弾いた音を、先頭として記録する幅（ステップ数）。 */
+const EARLY_STEPS = 0.5;
 
 export interface PlayerDeps {
   engine: Pick<Engine, "noteOn" | "position" | "isPlaying">;
@@ -34,8 +37,11 @@ export function createPlayer({ engine, getSong, isRecording, place, onChange, no
     note.off();
     const { take } = note;
     if (!record || !take) return;
+    // 押している間に曲が短くなることがあるので、離した時点の長さに収める
+    const totalSteps = songSteps(getSong());
+    if (take.position >= totalSteps) return;
     const length = (now() - take.time) / 1000 / stepSeconds(take.tempo);
-    place({ pitch, ...quantizeNote(take.position, length, take.totalSteps) });
+    place({ pitch, ...quantizeNote(take.position, length, totalSteps) });
   }
 
   function releaseWhere(match: (source: string) => boolean, record = true): void {
@@ -62,8 +68,11 @@ export function createPlayer({ engine, getSong, isRecording, place, onChange, no
       let take: Held["take"] = null;
       if (isRecording() && engine.isPlaying()) {
         const song = getSong();
-        // 再生を始めた直後で、まだ1音目が聞こえていなければ、先頭とみなす。
-        take = { position: engine.position() ?? 0, time: now(), tempo: song.tempo, totalSteps: songSteps(song) };
+        const position = engine.position();
+        // 録音のカウント中（負の数）は記録しない。鳴り始めの直前だけは先頭とみなす。
+        if (position !== null && position >= -EARLY_STEPS) {
+          take = { position: Math.max(0, position), time: now(), tempo: song.tempo };
+        }
       }
       held.set(pitch, { sources: new Set([source]), off: engine.noteOn(pitch), take });
       changed();

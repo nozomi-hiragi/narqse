@@ -41,6 +41,14 @@ function statusText(state: ClientState): string {
   }
 }
 
+/**
+ * 入力欄の合言葉でつなぐ。合言葉はReactの状態にも保存先にも持たない。
+ * 失敗しても打ち直さずに済むように入力欄は消さない（つながると入力欄ごとなくなる）。
+ */
+export function connectWith(client: Client, url: string, input: { readonly value: string }): void {
+  client.connect(url, input.value);
+}
+
 /** 「AIとつなぐ」のボタンと画面。画面を閉じても接続は続く。 */
 export function ConnectDialog({ client }: { client: Client }) {
   const state = useSyncExternalStore(
@@ -77,13 +85,11 @@ export function ConnectDialog({ client }: { client: Client }) {
     }
   };
 
-  // 合言葉はReactの状態にも保存先にも持たず、入力欄から一度だけ読む
   const connect = (event: FormEvent) => {
     event.preventDefault();
     const input = passphraseRef.current;
     if (!input) return;
-    client.connect(url, input.value);
-    if (client.getState().status !== "disconnected") input.value = "";
+    connectWith(client, url, input);
   };
 
   return (

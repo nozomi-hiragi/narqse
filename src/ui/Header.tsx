@@ -1,12 +1,15 @@
 import { useState } from "react";
 import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
-import { TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
+import { BARS_OPTIONS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { SaveStatus } from "../core/types";
+import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
+import { PresetDialog } from "./PresetDialog";
+import { SongsDialog } from "./SongsDialog";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
   saved: "自動保存ずみ",
@@ -22,10 +25,11 @@ interface Props {
   saveStatus: SaveStatus;
   act: Act;
   client: Client;
+  songs: SongLibrary;
   onError(message: string | null): void;
 }
 
-export function Header({ song, playing, canUndo, canRedo, saveStatus, act, client, onError }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, act, client, songs, onError }: Props) {
   return (
     <header className="header">
       <div className="header-main">
@@ -36,12 +40,22 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
           <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
         </button>
         <Tempo tempo={song.tempo} act={act} />
+        <label className="control" title="長くすると、今の中身をくり返して埋めます。短くすると、はみ出す分は消えます（元に戻せます）。">
+          <span>長さ</span>
+          <select value={song.bars} onChange={(event) => void act("set_bars", { bars: Number(event.target.value) })}>
+            {BARS_OPTIONS.map((bars) => (
+              <option key={bars} value={bars}>{bars}小節</option>
+            ))}
+          </select>
+        </label>
         <VolumeSlider label="全体の音量" target="master" value={song.volumes.master} act={act} />
         <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
       </div>
       <div className="actions">
+        <SongsDialog songs={songs} />
         <button type="button" disabled={!canUndo} onClick={() => void act("undo")}>↶ 元に戻す</button>
         <button type="button" disabled={!canRedo} onClick={() => void act("redo")}>↷ やり直す</button>
+        <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
         <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
         <ExportButton song={song} onError={onError} />
         <ConnectDialog client={client} />

@@ -1,0 +1,102 @@
+import { useRef, useState } from "react";
+import type { Song } from "../core/song";
+import { PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
+import { DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
+import type { Act } from "./App";
+import "./presets.css";
+
+interface Props {
+  song: Song;
+  playing: boolean;
+  canUndo: boolean;
+  act: Act;
+}
+
+/** 「お手本から選ぶ」のボタンと画面。入れた結果は、画面を開いたまま聴いたり戻したりできる。 */
+export function PresetDialog({ song, playing, canUndo, act }: Props) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<"add" | "replace">("add");
+  const [message, setMessage] = useState("");
+
+  const apply = async (name: string, input: unknown, done: string) => {
+    if (await act(name, input)) setMessage(done);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setMessage("");
+          dialogRef.current?.showModal();
+        }}
+      >
+        お手本から選ぶ
+      </button>
+      <dialog ref={dialogRef} className="presets" aria-labelledby="presets-title">
+        <div className="presets-head">
+          <h2 id="presets-title">お手本から選ぶ</h2>
+          <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
+        </div>
+        <div className="presets-body">
+          <p>押すと、今の曲の長さ（{song.bars}小節）ぶん入ります。</p>
+
+          <h3>ドラムのリズム</h3>
+          <p>今のドラムは置き換わります。</p>
+          <div className="presets-list">
+            {DRUM_PATTERN_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() =>
+                  void apply("apply_drum_pattern", { pattern: id }, `ドラムに「${DRUM_PATTERNS[id].name}」を入れました。`)
+                }
+              >
+                {DRUM_PATTERNS[id].name}
+                <small>{DRUM_PATTERNS[id].detail}</small>
+              </button>
+            ))}
+          </div>
+
+          <h3>伴奏のコード進行</h3>
+          <p>和音がメロディのマス目に入ります。</p>
+          <fieldset className="presets-mode">
+            <legend>今のメロディは</legend>
+            <label>
+              <input type="radio" name="presets-mode" checked={mode === "add"} onChange={() => setMode("add")} />
+              残して足す
+            </label>
+            <label>
+              <input type="radio" name="presets-mode" checked={mode === "replace"} onChange={() => setMode("replace")} />
+              消して置き換える
+            </label>
+          </fieldset>
+          <div className="presets-list">
+            {PROGRESSION_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() =>
+                  void apply("apply_chords", { progression: id, mode }, `「${PROGRESSIONS[id].name}」のコードを入れました。`)
+                }
+              >
+                {PROGRESSIONS[id].name}
+                <small>{PROGRESSIONS[id].chords.join(" → ")}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="presets-foot">
+          <button type="button" onClick={() => void act(playing ? "stop" : "play")}>
+            {playing ? "■ 停止" : "▶ 再生して聴く"}
+          </button>
+          <button type="button" disabled={!canUndo} onClick={() => void apply("undo", {}, "元に戻しました。")}>
+            ↶ 元に戻す
+          </button>
+          <span role="status">{message}</span>
+        </div>
+      </dialog>
+    </>
+  );
+}

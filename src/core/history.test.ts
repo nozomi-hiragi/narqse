@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { callCommand, createCommands } from "./commands";
 import { createHistory } from "./history";
 import { EXAMPLE_SONG as base, type Song } from "./song";
 import type { History } from "./types";
@@ -85,5 +86,34 @@ describe("履歴", () => {
     while (history.undo()) count++;
     expect(count).toBe(100);
     expect(history.getSong().tempo).toBe(100);
+  });
+});
+
+describe("AIからの変更", () => {
+  it("続けて呼んでも1つずつ戻せる。画面の操作の直後でもまとめない", async () => {
+    const history = createHistory(base, () => 0);
+    const transport = { play: async () => {}, stop: () => {} };
+    const screen = createCommands({ history, transport });
+    const ai = createCommands({ history, transport, merge: false });
+    await callCommand(screen, "set_tempo", { tempo: 100 });
+    await callCommand(ai, "set_tempo", { tempo: 101 });
+    await callCommand(ai, "set_tempo", { tempo: 102 });
+    await callCommand(screen, "set_tempo", { tempo: 103 });
+    for (const tempo of [102, 101, 100, base.tempo]) {
+      history.undo();
+      expect(history.getSong().tempo).toBe(tempo);
+    }
+  });
+
+  it("set_volume と set_mixer もまとめない", async () => {
+    const history = createHistory(base, () => 0);
+    const ai = createCommands({ history, transport: { play: async () => {}, stop: () => {} }, merge: false });
+    await callCommand(ai, "set_volume", { target: "master", volume: 10 });
+    await callCommand(ai, "set_volume", { target: "master", volume: 20 });
+    await callCommand(ai, "set_mixer", { track: "drums", pan: 10 });
+    await callCommand(ai, "set_mixer", { track: "drums", pan: 20 });
+    let count = 0;
+    while (history.undo()) count++;
+    expect(count).toBe(4);
   });
 });

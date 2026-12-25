@@ -38,7 +38,7 @@ export function RecordingPanel({ song, recorder, act }: { song: Song; recorder: 
             )}
           </div>
           <p>
-            {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : "声などを曲の1周分（2小節）録れます。"}
+            {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : `声などを曲の1周分（${song.bars}小節）録れます。`}
             録るときはイヤホンがおすすめです。
           </p>
           {recording && missing && <p role="alert">録音の音が見つかりません。録り直すか、消してください。</p>}

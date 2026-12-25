@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
+import type { SongLibrary } from "../storage/library";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
+import { MixerPanel } from "./MixerPanel";
 import { RecordingPanel } from "./RecordingPanel";
+import { Tour } from "./Tour";
 import "./app.css";
+import "./ease.css";
 
 /** 画面の操作用。成功したらtrue。失敗は画面に出すので、呼ぶ側で例外を扱わなくてよい。 */
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
 // src/core は qizu を参照しないので、接続の部品はここで足す
-type Props = AppProps & { client: Client };
+type Props = AppProps & { client: Client; songs: SongLibrary };
 
-export function App({ history, engine, autosave, recorder, run, client }: Props) {
+export function App({ history, engine, autosave, recorder, run, client, songs }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -77,6 +81,7 @@ export function App({ history, engine, autosave, recorder, run, client }: Props)
         saveStatus={saveStatus}
         act={act}
         client={client}
+        songs={songs}
         onError={setError}
       />
       {error !== null && (
@@ -85,11 +90,13 @@ export function App({ history, engine, autosave, recorder, run, client }: Props)
           <button type="button" onClick={() => setError(null)}>閉じる</button>
         </div>
       )}
+      <Tour />
       <main>
         <DrumGrid song={song} engine={engine} playing={playing} act={act} />
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
         <KeyboardPanel song={song} engine={engine} act={act} />
         <RecordingPanel song={song} recorder={recorder} act={act} />
+        <MixerPanel song={song} act={act} />
       </main>
       <p className="hint">
         困ったら「ヘルプ」へ（?キーでも開きます）。

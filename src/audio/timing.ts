@@ -1,4 +1,4 @@
-import { PITCHES, STEPS_PER_BEAT, type Pitch } from "../core/song";
+import { PITCHES, pitchMidi, STEPS_PER_BEAT, type Pitch } from "../core/song";
 
 export const TICK_MS = 25;
 export const LOOKAHEAD_SEC = 0.15;
@@ -65,12 +65,9 @@ export function audiblePosition(queue: ScheduledStep[], now: number, tempo: numb
   return first.step + Math.min(0.999, (now - first.time) / stepSeconds(tempo));
 }
 
-const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-
 export function pitchFrequency(pitch: Pitch): number {
-  // PITCHESはすべて「音名1文字＋オクターブ1桁」。A4 = 440Hz。
-  const midi = (Number(pitch[1]) + 1) * 12 + SEMITONES[pitch[0]!]!;
-  return 440 * 2 ** ((midi - 69) / 12);
+  // A4（MIDIの69） = 440Hz
+  return 440 * 2 ** ((pitchMidi(pitch) - 69) / 12);
 }
 
 export const PITCH_FREQUENCIES = Object.fromEntries(

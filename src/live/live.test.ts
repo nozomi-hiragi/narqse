@@ -1,36 +1,39 @@
 import { describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SONG, PITCHES, type Note } from "../core/song";
 import { listenMidi, parseMidi } from "./midi";
-import { DEFAULT_KEYMAP, LOWER_KEYMAP } from "./keymap";
+import { DEFAULT_KEYMAP, PIANO_KEYMAP } from "./keymap";
 import { keyCodeFor, keyToPitch, midiToPitch } from "./pitch";
 import { createPlayer } from "./player";
 import { quantizeNote } from "./quantize";
 
 describe("音の高さの変換", () => {
-  it("白鍵はそのまま、黒鍵は1つ下の白鍵", () => {
-    expect(midiToPitch(60)).toBe("C4");
-    expect(midiToPitch(61)).toBe("C4");
-    expect(midiToPitch(70)).toBe("A4");
+  it("範囲の中は黒鍵もそのまま", () => {
+    expect(midiToPitch(48)).toBe("C3");
+    expect(midiToPitch(61)).toBe("C#4");
     expect(midiToPitch(84)).toBe("C6");
-    expect(midiToPitch(85)).toBe("C6");
   });
   it("範囲外はオクターブ単位で中に入れる", () => {
-    expect(midiToPitch(59)).toBe("B4");
-    expect(midiToPitch(36)).toBe("C4");
-    expect(midiToPitch(86)).toBe("D5");
-    expect(midiToPitch(96)).toBe("C6");
+    expect(midiToPitch(47)).toBe("B3");
+    expect(midiToPitch(37)).toBe("C#3");
+    expect(midiToPitch(85)).toBe("C#5");
     for (let midi = 0; midi < 128; midi++) expect(PITCHES).toContain(midiToPitch(midi));
   });
-  it("パソコンのキーとオクターブ", () => {
-    expect(keyToPitch("KeyA", 0, DEFAULT_KEYMAP)).toBe("C4");
-    expect(keyToPitch("KeyK", 0, DEFAULT_KEYMAP)).toBe("C5");
-    expect(keyToPitch("KeyK", 1, DEFAULT_KEYMAP)).toBe("C6");
-    expect(keyToPitch("KeyL", 0, DEFAULT_KEYMAP)).toBeNull();
-    expect(keyToPitch("KeyZ", 0, DEFAULT_KEYMAP)).toBeNull();
-    expect(keyToPitch("KeyZ", 0, LOWER_KEYMAP)).toBe("C4");
-    expect(keyCodeFor("C5", 0, DEFAULT_KEYMAP)).toBe("KeyK");
-    expect(keyCodeFor("C5", 1, DEFAULT_KEYMAP)).toBe("KeyA");
-    expect(keyCodeFor("C4", 1, DEFAULT_KEYMAP)).toBeNull();
+  it("A〜Zと数字の全部のキーに、低い音から半音ずつ割り当てる", () => {
+    const codes = [
+      ...[..."ZXCVBNMASDFGHJKLQWERTYUIOP"].map((letter) => `Key${letter}`),
+      ...[..."1234567890"].map((digit) => `Digit${digit}`),
+    ];
+    expect(new Set(codes).size).toBe(36);
+    expect(codes.map((code) => keyToPitch(code, DEFAULT_KEYMAP))).toEqual(PITCHES.slice(0, 36));
+    expect(keyCodeFor("C6", DEFAULT_KEYMAP)).toBeNull();
+    expect(keyToPitch("Comma", DEFAULT_KEYMAP)).toBeNull();
+  });
+  it("ピアノの並び", () => {
+    const pitches = ["KeyZ", "KeyS", "KeyM", "KeyQ", "Digit2", "Digit0", "KeyP"].map((code) =>
+      keyToPitch(code, PIANO_KEYMAP),
+    );
+    expect(pitches).toEqual(["C3", "C#3", "B3", "C4", "C#4", "D#5", "E5"]);
+    expect(keyCodeFor("F5", PIANO_KEYMAP)).toBeNull();
   });
 });
 
@@ -98,6 +101,56 @@ describe("createPlayer", () => {
     player.silence();
     expect(off).toHaveBeenCalled();
     expect(placed).toEqual([]);
+  });
+});
+
+describe("押している間に曲が短くなる", () => {
+  function shorten(position: number) {
+    let bars: 2 | 4 = 4;
+    const placed: Note[] = [];
+    let time = 0;
+    const player = createPlayer({
+      engine: { noteOn: () => () => {}, position: () => position, isPlaying: () => true },
+      getSong: () => ({ ...EXAMPLE_SONG, bars, tempo: 150 }),
+      isRecording: () => true,
+      place: (note) => void placed.push(note),
+      onChange: () => {},
+      now: () => time,
+    });
+    player.press("a", "C#4");
+    time = 800;
+    bars = 2;
+    player.release("a");
+    return placed;
+  }
+  it("離した時点の長さに収め、入らなければ置かない", () => {
+    expect(shorten(30)).toEqual([{ pitch: "C#4", start: 30, length: 2 }]);
+    expect(shorten(40)).toEqual([]);
+  });
+});
+
+describe("録音のカウント中", () => {
+  function record(position: number | null) {
+    const placed: Note[] = [];
+    let time = 0;
+    const player = createPlayer({
+      engine: { noteOn: () => () => {}, position: () => position, isPlaying: () => true },
+      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150 }),
+      isRecording: () => true,
+      place: (note) => void placed.push(note),
+      onChange: () => {},
+      now: () => time,
+    });
+    player.press("a", "C4");
+    time = 100;
+    player.release("a");
+    return placed;
+  }
+  it("記録しないが、鳴り始めの直前は先頭にする", () => {
+    expect(record(-8)).toEqual([]);
+    expect(record(-0.6)).toEqual([]);
+    expect(record(null)).toEqual([]);
+    expect(record(-0.4)).toEqual([{ pitch: "C4", start: 0, length: 1 }]);
   });
 });
 

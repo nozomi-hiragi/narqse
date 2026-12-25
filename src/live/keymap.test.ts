@@ -4,23 +4,30 @@ import {
   DEFAULT_KEYMAP,
   keymapSchema,
   keyName,
-  LOWER_KEYMAP,
+  PIANO_KEYMAP,
   PRESETS,
   rejectReason,
 } from "./keymap";
 
 describe("割り当て", () => {
   it("使っていないキーは、そのまま割り当てる", () => {
-    const { keymap, swapped } = assignKey(DEFAULT_KEYMAP, 0, "KeyQ");
-    expect(keymap[0]).toBe("KeyQ");
+    const { keymap, swapped } = assignKey(DEFAULT_KEYMAP, 0, "Comma");
+    expect(keymap[0]).toBe("Comma");
     expect(swapped).toBeNull();
-    expect(DEFAULT_KEYMAP[0]).toBe("KeyA");
+    expect(DEFAULT_KEYMAP[0]).toBe("KeyZ");
   });
   it("使っているキーは入れ替える", () => {
     const { keymap, swapped } = assignKey(DEFAULT_KEYMAP, 0, "KeyX");
-    expect(swapped).toBe(9);
-    expect([keymap[0], keymap[9]]).toEqual(["KeyX", "KeyA"]);
-    expect(assignKey(DEFAULT_KEYMAP, 0, "KeyA")).toEqual({ keymap: DEFAULT_KEYMAP, swapped: null });
+    expect(swapped).toBe(1);
+    expect([keymap[0], keymap[1]]).toEqual(["KeyX", "KeyZ"]);
+    expect(assignKey(DEFAULT_KEYMAP, 0, "KeyZ")).toEqual({ keymap: DEFAULT_KEYMAP, swapped: null });
+  });
+  it("キーなしにできる。キーなしの音に使用中のキーを移すと、元の音がキーなしになる", () => {
+    const cleared = assignKey(DEFAULT_KEYMAP, 0, null).keymap;
+    expect(cleared[0]).toBeNull();
+    expect(keymapSchema.safeParse(assignKey(cleared, 1, null).keymap).success).toBe(true);
+    const moved = assignKey(DEFAULT_KEYMAP, 36, "KeyZ");
+    expect([moved.keymap[36], moved.keymap[0], moved.swapped]).toEqual(["KeyZ", null, 0]);
   });
   it("使えないキーは割り当てない", () => {
     const blocked = [
@@ -39,12 +46,12 @@ describe("割り当て", () => {
 
 describe("検証と表示名", () => {
   it("用意した配置は通り、壊れた配置は通らない", () => {
-    for (const preset of PRESETS) expect(keymapSchema.safeParse(preset).success).toBe(true);
+    for (const preset of PRESETS) expect(keymapSchema.safeParse(preset.keymap).success).toBe(true);
     const bad = [
-      LOWER_KEYMAP.slice(1),
-      [...LOWER_KEYMAP.slice(0, 9), "KeyZ"],
-      [...LOWER_KEYMAP.slice(0, 9), "Space"],
-      [...LOWER_KEYMAP.slice(0, 9), 1],
+      PIANO_KEYMAP.slice(1),
+      [...PIANO_KEYMAP.slice(0, -1), "KeyZ"],
+      [...PIANO_KEYMAP.slice(0, -1), "Space"],
+      [...PIANO_KEYMAP.slice(0, -1), 1],
       { notes: [] },
     ];
     for (const value of bad) expect(keymapSchema.safeParse(value).success).toBe(false);

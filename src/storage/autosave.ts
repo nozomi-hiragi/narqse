@@ -23,7 +23,7 @@ export function defaultStorage(): SongStorage | null {
   }
 }
 
-function parseSong(raw: string): Song | null {
+export function parseSong(raw: string): Song | null {
   try {
     const result = songSchema.safeParse(fillMissingSongFields(JSON.parse(raw)));
     return result.success ? result.data : null;
@@ -56,11 +56,15 @@ export function loadSong(storage: SongStorage | null = defaultStorage()): Song {
   return EXAMPLE_SONG;
 }
 
-/** 曲の変更を、まとめて localStorage へ保存する。 */
+/**
+ * 曲の変更を、まとめて localStorage へ保存する。
+ * write で書き込み先を差し替えられる（失敗したら例外を投げる）。
+ */
 export function createAutosave(
   history: History,
   storage: SongStorage | null = defaultStorage(),
-): Autosave {
+  save: (song: Song) => void = (song) => storage!.setItem(SAVE_KEY, JSON.stringify(song)),
+): Autosave & { discard(): void } {
   let status: SaveStatus = "saved";
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +90,7 @@ export function createAutosave(
     }
     setStatus("saving");
     try {
-      storage.setItem(SAVE_KEY, JSON.stringify(history.getSong()));
+      save(history.getSong());
       dirty = false;
       setStatus("saved");
     } catch {
@@ -117,5 +121,11 @@ export function createAutosave(
       };
     },
     flush: write,
+    /** 待っている書き込みを取りやめる。曲を差し替えた直後に使う。 */
+    discard() {
+      cancelTimer();
+      dirty = false;
+      setStatus("saved");
+    },
   };
 }

@@ -40,7 +40,11 @@ export interface Engine extends Transport {
   previewNote(pitch: Pitch): void;
   /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
   noteOn(pitch: Pitch): () => void;
-  /** 今聞こえている位置を小数のステップで返す（3.5なら4つ目のマスの真ん中）。停止中と鳴り始める前はnull。 */
+  /**
+   * 今聞こえている位置を小数のステップで返す（3.5なら4つ目のマスの真ん中）。停止中はnull。
+   * 録音のカウント中は、曲の先頭までの残りを負の数で返す。
+   * 普段の再生で、音が出るまでの短い間は0。
+   */
   position(): number | null;
   /** 音量の変化を、鳴っている音にすぐ反映する。 */
   songChanged(song: Song): void;
@@ -57,6 +61,8 @@ export interface History {
   canUndo(): boolean;
   canRedo(): boolean;
   subscribe(listener: () => void): () => void;
+  /** 別の曲に差し替える。元に戻す履歴も空にする。 */
+  reset(song: Song): void;
 }
 
 export type SaveStatus = "saved" | "saving" | "failed";

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { assignKey, DEFAULT_KEYMAP, keyName, NOTE_SLOTS, PRESETS, rejectReason, sameKeymap, SLOT_NAMES } from "../live/keymap";
+import { assignKey, keyName, PRESETS, rejectReason, sameKeymap, SLOT_NAMES } from "../live/keymap";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import "./keymap.css";
 
@@ -13,7 +13,7 @@ export function KeymapDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const [message, setMessage] = useState("");
-  const name = (code: string) => keyName(code, layout);
+  const name = (code: string | null) => (code === null ? "なし" : keyName(code, layout));
 
   useEffect(() => {
     if (waiting === null) return;
@@ -41,10 +41,15 @@ export function KeymapDialog() {
       setWaiting(null);
       const { swapped } = result;
       const assigned = `「${SLOT_NAMES[waiting]}」を ${keyName(event.code, layout)} にしました。`;
+      if (swapped === null) {
+        setMessage(assigned);
+        return;
+      }
+      const moved = result.keymap[swapped]!;
       setMessage(
-        swapped === null
-          ? assigned
-          : `${assigned}このキーは「${SLOT_NAMES[swapped]}」で使っていたので入れ替えて、「${SLOT_NAMES[swapped]}」は ${keyName(result.keymap[swapped]!, layout)} になりました。`,
+        `${assigned}このキーは「${SLOT_NAMES[swapped]}」で使っていたので入れ替えて、「${SLOT_NAMES[swapped]}」は ${
+          moved === null ? "キーなし" : keyName(moved, layout)
+        } になりました。`,
       );
     };
     // Spaceはkeyupでボタンが押されるブラウザがあるので、こちらも止める
@@ -97,30 +102,29 @@ export function KeymapDialog() {
         <div className="keymap-presets">
           {PRESETS.map((preset) => (
             <button
-              key={preset.join()}
+              key={preset.name}
               type="button"
-              aria-pressed={sameKeymap(keymap, preset)}
+              aria-pressed={sameKeymap(keymap, preset.keymap)}
               onClick={() => {
-                keymapStore.set(preset);
+                keymapStore.set(preset.keymap);
                 setWaiting(null);
                 setMessage("配置を切り替えました。");
               }}
             >
-              {preset.slice(0, NOTE_SLOTS).map(name).join(" ")}
-              <small>
-                オクターブは {preset.slice(NOTE_SLOTS).map(name).join(" / ")}
-                {preset === DEFAULT_KEYMAP && "（初期値）"}
-              </small>
+              {preset.name}
+              <small>{preset.detail}</small>
             </button>
           ))}
         </div>
 
         <h3>1つずつ変える</h3>
+        <p>「×」を押すと、その音はキーなしになります。</p>
         <ul className="keymap-slots">
           {SLOT_NAMES.map((slotName, slot) => (
             <li key={slotName}>
               <button
                 type="button"
+                className="keymap-slot"
                 data-waiting={waiting === slot}
                 onClick={() => {
                   setWaiting(slot);
@@ -128,7 +132,19 @@ export function KeymapDialog() {
                 }}
               >
                 <span>{slotName}</span>
-                {waiting === slot ? <strong>キーを押してください</strong> : <kbd>{name(keymap[slot]!)}</kbd>}
+                {waiting === slot ? <strong>キーを押して</strong> : <kbd>{name(keymap[slot]!)}</kbd>}
+              </button>
+              <button
+                type="button"
+                aria-label={`「${slotName}」をキーなしにする`}
+                disabled={keymap[slot] === null}
+                onClick={() => {
+                  keymapStore.set(assignKey(keymapStore.get(), slot, null).keymap);
+                  setWaiting(null);
+                  setMessage(`「${slotName}」をキーなしにしました。`);
+                }}
+              >
+                ×
               </button>
             </li>
           ))}

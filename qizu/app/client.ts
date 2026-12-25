@@ -1,4 +1,4 @@
-// qizu v1の中身（アプリ側）。運び方は外から渡す。仕様は ../SPEC.md。
+// qizu v2の中身（アプリ側）。運び方は外から渡す。仕様は ../SPEC.md。
 import { TransportError, type Transport, type TransportFactory } from "./transport";
 
 /** アプリが公開する命令。 */
@@ -45,8 +45,10 @@ export interface ClientOptions {
   app: string;
   tools: readonly Tool[];
   transport: TransportFactory;
-  /** 接続を開く待ち時間と、helloからreadyまでの待ち時間。 */
+  /** helloからreadyまでの待ち時間。 */
   timeoutMs?: number;
+  /** 接続を開く待ち時間。ブラウザが利用者に許可を聞いている時間も含むので、長くする。 */
+  openTimeoutMs?: number;
 }
 
 export interface Client {
@@ -60,6 +62,7 @@ export interface Client {
 
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 10_000;
+export const DEFAULT_OPEN_TIMEOUT_MS = 60_000;
 
 // 16バイト以上のbase64url（=なし）は22文字以上になる。
 const RANDOM_TEXT = /^[A-Za-z0-9_-]{22,}$/;
@@ -76,6 +79,7 @@ function toBase64Url(bytes: Uint8Array): string {
 export async function computeProof(
   passphrase: string,
   role: "controller" | "app",
+  endpoint: string,
   appNonce: string,
   controllerNonce: string,
 ): Promise<string> {
@@ -86,7 +90,7 @@ export async function computeProof(
     false,
     ["sign"],
   );
-  const data = encoder.encode(`qizu1:${role}:${appNonce}:${controllerNonce}`);
+  const data = encoder.encode(`qizu2:${role}:${endpoint}:${appNonce}:${controllerNonce}`);
   return toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, data)));
 }
 
@@ -128,6 +132,7 @@ interface Session {
 
 export function createClient(options: ClientOptions): Client {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const openTimeoutMs = options.openTimeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS;
   const listeners = new Set<() => void>();
   let tools = options.tools;
   let state: ClientState = { status: "idle" };
@@ -168,9 +173,9 @@ export function createClient(options: ClientOptions): Client {
   const violate = (session: Session, what: string) =>
     end(session, "protocol_violation", `決まりに合わないメッセージが届いたので切りました（${what}）`);
 
-  function startTimer(session: Session, reason: string): void {
+  function startTimer(session: Session, ms: number, reason: string): void {
     clearTimeout(session.timer);
-    session.timer = setTimeout(() => end(session, "timeout", reason), timeoutMs);
+    session.timer = setTimeout(() => end(session, "timeout", reason), ms);
   }
 
   function sendText(session: Session, text: string): boolean {
@@ -208,9 +213,9 @@ export function createClient(options: ClientOptions): Client {
     if (current !== session || session.phase !== "open") return;
     session.appNonce = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
     session.phase = "await_challenge";
-    startTimer(session, "時間内に接続の手順が終わりませんでした");
+    startTimer(session, timeoutMs, "時間内に接続の手順が終わりませんでした");
     setState({ status: "connecting", stage: "challenge" });
-    send(session, { type: "hello", version: 1, app: options.app, nonce: session.appNonce });
+    send(session, { type: "hello", version: 2, app: options.app, nonce: session.appNonce });
   }
 
   async function onChallenge(session: Session, nonce: string, proof: string): Promise<void> {
@@ -219,8 +224,9 @@ export function createClient(options: ClientOptions): Client {
     let expected: string;
     let own: string;
     try {
-      expected = await computeProof(passphrase, "controller", appNonce, nonce);
-      own = await computeProof(passphrase, "app", appNonce, nonce);
+      const endpoint = session.transport!.endpoint;
+      expected = await computeProof(passphrase, "controller", endpoint, appNonce, nonce);
+      own = await computeProof(passphrase, "app", endpoint, appNonce, nonce);
     } catch {
       end(session, "unavailable", "このブラウザでは証明の計算ができません");
       return;
@@ -230,7 +236,7 @@ export function createClient(options: ClientOptions): Client {
       end(
         session,
         "proof_mismatch",
-        "コントローラーの証明が合いません。合言葉が違うか、別のプログラムにつながっています",
+        "コントローラーの証明が合いません。合言葉か接続先の住所が違うか、別のプログラムにつながっています",
       );
       return;
     }
@@ -348,7 +354,11 @@ export function createClient(options: ClientOptions): Client {
     current = session;
     setState({ status: "connecting", stage: "open" });
     if (current !== session) return;
-    startTimer(session, "時間内にコントローラーにつながりませんでした");
+    startTimer(
+      session,
+      openTimeoutMs,
+      "時間内にコントローラーにつながりませんでした。ブラウザが接続の許可を聞いていたら、許可してから、もう一度「つなぐ」を押してください",
+    );
     try {
       session.transport = options.transport(url, {
         onOpen: () => onOpen(session),
@@ -357,7 +367,8 @@ export function createClient(options: ClientOptions): Client {
         onClose: () => {
           const reasons = {
             open: "コントローラーにつながりません。起動しているか、住所と、許可した接続元を確かめてください",
-            await_challenge: "helloを送ったあとで切られました",
+            await_challenge:
+              "helloを送ったあとで切られました。コントローラーが古い版の可能性があります。接続の手順書を読み直して、作り直してください",
             verifying: "証明を確かめている間に切られました",
             await_ready: "authを送ったあとで切られました。合言葉が合っていない可能性があります",
             connected: "コントローラーとの接続が切れました",

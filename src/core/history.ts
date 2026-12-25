@@ -57,6 +57,13 @@ export function createHistory(initial: Song, now: () => number = Date.now): Hist
       emit();
       return true;
     },
+    reset(song) {
+      past.length = 0;
+      future = [];
+      present = song;
+      last = null;
+      emit();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

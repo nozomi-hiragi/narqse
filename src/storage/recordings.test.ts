@@ -16,11 +16,36 @@ function memoryStore(ids: string[] = []) {
 }
 
 describe("録音の保存", () => {
-  it("掃除は今の曲と退避した曲の音だけを残す", async () => {
-    const { store, data } = memoryStore(["now", "old", "broken"]);
-    const song = { ...EXAMPLE_SONG, recording: { id: "now", durationSec: 4, tempo: 120 } };
-    await cleanupRecordings(createRecordingLibrary(store), song, '{"recording":{"id":"broken"');
-    expect([...data.keys()]).toEqual(["now", "broken"]);
+  const withRecording = (id: string) => ({ ...EXAMPLE_SONG, recording: { id, durationSec: 4, tempo: 120 } });
+  const keys = (data: Record<string, string>) => ({
+    length: Object.keys(data).length,
+    key: (i: number) => Object.keys(data)[i] ?? null,
+    getItem: (key: string) => data[key] ?? null,
+  });
+
+  it("掃除は、別の曲や退避した曲の音を消さない", async () => {
+    const { store, data } = memoryStore(["now", "old", "first", "other", "broken"]);
+    const storage = keys({
+      "narqse:song": JSON.stringify(withRecording("first")),
+      "narqse:songs:abc": JSON.stringify(withRecording("other")),
+      "narqse:song:broken": '{"recording":{"id":"broken"',
+    });
+    await cleanupRecordings(createRecordingLibrary(store), withRecording("now"), storage);
+    expect([...data.keys()]).toEqual(["now", "first", "other", "broken"]);
+  });
+
+  it("保存してある曲が読めないときは、何も消さない", async () => {
+    const { store, data } = memoryStore(["a", "b"]);
+    const library = createRecordingLibrary(store);
+    await cleanupRecordings(library, EXAMPLE_SONG, null);
+    await cleanupRecordings(library, EXAMPLE_SONG, {
+      length: 1,
+      key: () => {
+        throw new Error("SecurityError");
+      },
+      getItem: () => null,
+    });
+    expect([...data.keys()]).toEqual(["a", "b"]);
   });
 
   it("見つからない音は missing になる", async () => {
