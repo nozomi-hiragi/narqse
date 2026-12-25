@@ -5,7 +5,7 @@ import { chordStore, useChords } from "./useChords";
 const MODES = [["major", "明るい（長調）"], ["minor", "暗い（短調）"]] as const;
 const FOURTHS = [["off", "3つ"], ["on", "4つ（おしゃれな響き）"]] as const;
 
-/** 曲のキーを選び、自分のコードの登録へ進むパネル。選んだものは、パソコンの鍵盤の「コード」と共通。 */
+/** 曲のキーを選び、自分のコードを作る画面へ進むパネル。選んだものは、パソコンの鍵盤の「コード」と共通。 */
 export function TouchChords({ onRegister }: { onRegister(): void }) {
   const { key } = useChords();
   const change = (next: Partial<typeof key>) => {
@@ -33,9 +33,9 @@ export function TouchChords({ onRegister }: { onRegister(): void }) {
         onSelect={(sevenths) => change({ sevenths: sevenths === "on" })}
       />
       <div className="touch-choices">
-        <span>自分のコード（10個まで）</span>
+        <span>自分のコード（10個まで）。名前の付いたコードは「全部のコード」から置けます</span>
         <div>
-          <button type="button" onClick={onRegister}>コードを登録・編集</button>
+          <button type="button" onClick={onRegister}>コードを作る・編集</button>
         </div>
       </div>
     </>

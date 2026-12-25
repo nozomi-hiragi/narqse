@@ -23,6 +23,18 @@
   .touch-range { display: none; }
 }
 
+/* コードの見出し。中身が変わっても高さが変わらないように、折り返さない */
+.chord-head { flex: none; container-type: inline-size; }
+.chord-head > div { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-rows: 36px; align-items: center; gap: 4px 8px; }
+.chord-head button { height: 36px; padding: 0 8px; font-size: 13px; line-height: 1.2; overflow: hidden; }
+.chord-head-actions { grid-column: 1 / -1; display: flex; gap: 4px; min-width: 0; }
+.chord-head-actions button { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: 12px; white-space: nowrap; }
+@container (min-width: 700px) {
+  .chord-head > div { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .chord-head-actions { grid-column: auto; }
+  .chord-head-actions button { padding: 0 8px; font-size: 13px; }
+}
+
 .touch-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; touch-action: none; }
 .touch-rows { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 /* 低くした分は上を空けて、手前にそろえる */

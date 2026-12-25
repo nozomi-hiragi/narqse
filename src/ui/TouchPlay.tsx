@@ -7,6 +7,7 @@ import type { Act } from "./App";
 import { editorStore, notePart, recordingStore } from "./layoutState";
 import { useStore } from "./store";
 import { ChordDialog } from "./ChordDialog";
+import { ChordViewSwitch, PickedName, PickerButtons, SavePickDialog } from "./ChordPicker";
 import { TouchChords } from "./TouchChords";
 import { TouchSettings } from "./TouchSettings";
 import { TouchSizer } from "./TouchSizer";
@@ -16,6 +17,7 @@ import {
   hasKeys, layoutStore, shownLayout, slideStore, turnStore, type Box, type Layout,
 } from "./touchState";
 import { runUiAction } from "./uiActions";
+import { useChordView } from "./useChords";
 import { useThrough } from "./useThrough";
 import "../touch/turn.css";
 import "../touch/surface.css";
@@ -41,6 +43,8 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
   const through = useThrough(engine, song);
   const [panel, setPanel] = useState<"sizes" | "chords" | "settings" | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const chordView = useChordView();
   const toggle = (next: "sizes" | "chords" | "settings") => setPanel(panel === next ? null : next);
   const [box, setBox] = useState<Box>({ width: Infinity, height: Infinity });
   const [drawn, setDrawn] = useState<Drawn>({ notes: [], start: 0, atLow: true, atHigh: true });
@@ -143,6 +147,22 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
             <TouchSizer layout={shown} turn={turn} box={box} sizes={sizes} limits={limits} onClose={() => setPanel(null)} />
           </div>
         )}
+        {/* 演奏面の中は指を捕まえるので、外に置く。高さは変えない（演奏面が作り直されて音が切れる） */}
+        {shown === "chords" && (
+          <div className="chord-head" data-view={chordView}>
+            <div>
+              <ChordViewSwitch />
+              {chordView === "all" && (
+                <>
+                  <PickedName />
+                  <span className="chord-head-actions">
+                    <PickerButtons onSave={() => setSaving(true)} />
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         <TouchSurface
           engine={engine}
           layout={layout}
@@ -179,6 +199,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
         )}
       </div>
       {registering && <ChordDialog engine={engine} onClose={() => setRegistering(false)} />}
+      {saving && <SavePickDialog onClose={() => setSaving(false)} />}
     </div>
   );
 }
