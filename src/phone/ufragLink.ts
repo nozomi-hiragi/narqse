@@ -25,6 +25,8 @@ const DELIVER_TIMEOUT_MS = 45_000;
  * 古い方の確認が進まないまま時間切れになることがある。
  */
 export const MAX_OPEN_PROBES = 8;
+/** 届かない probe は、この時間で閉じて開き直す。遅いだけのこともあるので、やり直すたびに長く待つ。 */
+const PROBE_RETRY_MS = 4000;
 
 export const UNSUPPORTED_PC = "このブラウザではつなげません。PCは、ChromeかEdgeで開いてください。";
 /** PC側になれるブラウザか。usernameFragment を統計に出すのは、Chromium系だけ。 */
@@ -126,13 +128,23 @@ function createChannel(closeAll: () => void) {
     onClose: (listener: () => void) => void (listeners.close = listener),
     close,
   } satisfies Omit<Channel, "diagnostics">;
-  function attach(rtc: Rtc): void {
-    data = rtc.data;
-    data.addEventListener("open", () => !closed && listeners.open());
-    data.addEventListener("message", (event) => !closed && listeners.message(event.data));
-    data.addEventListener("close", close);
+  /** retry があれば、開く前に失敗したときは閉じずに呼ぶ。作り直した接続を渡せば、そちらに移る。 */
+  function attach(rtc: Rtc, retry?: () => void): void {
+    const own = (data = rtc.data);
+    let opened = false;
+    const lost = () => {
+      if (data !== own) return;
+      if (retry && !opened && !closed) retry();
+      else close();
+    };
+    own.addEventListener("open", () => {
+      opened = true;
+      if (!closed && data === own) listeners.open();
+    });
+    own.addEventListener("message", (event) => !closed && data === own && listeners.message(event.data));
+    own.addEventListener("close", lost);
     rtc.pc.addEventListener("connectionstatechange", () => {
-      if (rtc.pc.connectionState === "failed" || rtc.pc.connectionState === "closed") close();
+      if (rtc.pc.connectionState === "failed" || rtc.pc.connectionState === "closed") lost();
     });
   }
   return { channel, attach, isClosed: () => closed };
@@ -248,10 +260,11 @@ async function answer(rtc: Rtc, offer: Description, { ufrag, pwd }: Ice): Promis
 const delivered = ({ pc }: Rtc) => pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed";
 
 export function createGuestLink(): GuestLink {
-  const probes = new Map<number, Rtc>();
+  const probes = new Map<number, Rtc & { since: number }>();
   let main: Rtc | undefined;
   let stage = "始める前";
   let made = 0;
+  let reopened = 0;
   let sent = 0;
   let found = "なし";
   let failure = "";
@@ -273,27 +286,34 @@ export function createGuestLink(): GuestLink {
   /** 指紋を1バイトずつ届ける。少しずつ開き、届いたものを閉じて次を出す。 */
   async function deliver(offer: Description, pwd: string, bytes: Uint8Array, onProgress: (done: number) => void): Promise<void> {
     const done = new Set<number>();
-    let next = 0;
+    const waiting = Array.from({ length: BYTES }, (_, position) => position);
+    const tries = new Array<number>(BYTES).fill(1);
     const deadline = Date.now() + DELIVER_TIMEOUT_MS;
     while (done.size < BYTES && !isClosed() && main?.data.readyState !== "open") {
       // ブラウザの上限がもっと小さければ、作れた分だけで進める
-      while (next < BYTES && probes.size < MAX_OPEN_PROBES) {
+      while (waiting.length > 0 && probes.size < MAX_OPEN_PROBES) {
+        const position = waiting[0]!;
         let rtc: Rtc | undefined;
         try {
           rtc = createRtc();
-          await answer(rtc, offer, { ufrag: probeUfrag(next, bytes[next]!), pwd });
+          await answer(rtc, offer, { ufrag: probeUfrag(position, bytes[position]!), pwd });
         } catch (cause) {
           rtc?.pc.close();
           if (made === 0) throw cause;
           break;
         }
-        probes.set(next++, rtc);
+        waiting.shift();
+        probes.set(position, { ...rtc, since: Date.now() });
         made++;
       }
       await sleep(50);
       for (const [position, rtc] of probes) {
-        if (!delivered(rtc)) continue;
-        done.add(position);
+        if (delivered(rtc)) done.add(position);
+        else if (Date.now() - rtc.since > PROBE_RETRY_MS * tries[position]!) {
+          tries[position]!++;
+          waiting.push(position);
+          reopened++;
+        } else continue;
         rtc.pc.close();
         probes.delete(position);
       }
@@ -318,18 +338,26 @@ export function createGuestLink(): GuestLink {
         const certificate = await createCertificate();
         if (isClosed()) return;
         stage = "演奏の道を作る";
-        main = createRtc(certificate);
-        attach(main);
-        main.data.addEventListener("open", () => {
-          stage = "つながった";
-          closeProbes();
-        });
         const { fingerprint } = offer;
-        await answer(main, { ...offer.main, fingerprint }, mainIce(offer.seed));
-        const own = readSdp(main.pc.localDescription?.sdp ?? "").fingerprint;
+        // 指紋を届け終わるまでPCは返事をしないので、先に時間切れになったら作り直す
+        const openMain = async () => {
+          const rtc = (main = createRtc(certificate));
+          attach(rtc, () => {
+            rtc.pc.close();
+            reopened++;
+            openMain().catch(channel.close);
+          });
+          rtc.data.addEventListener("open", () => {
+            stage = "つながった";
+            closeProbes();
+          });
+          await answer(rtc, { ...offer.main, fingerprint }, mainIce(offer.seed));
+          return readSdp(rtc.pc.localDescription?.sdp ?? "").fingerprint;
+        };
+        const own = await openMain();
         stage = "PCへ知らせる";
         await deliver({ ...offer.probe, fingerprint }, offer.seed, own, onProgress);
-        stage = main.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
+        stage = main?.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
       } catch (cause) {
         if (cause instanceof Error && (cause.message === UNREACHABLE || cause.message === BLOCKED)) throw cause;
         // 断られた理由の種類だけを残す（文には住所や鍵が入ることがある）
@@ -343,7 +371,7 @@ export function createGuestLink(): GuestLink {
         `QRの住所: ${found}`,
         `ローカルネットワークの許可: ${describeAccess(access)}`,
         ...(failure ? [`断られた: ${failure}`] : []),
-        `作れた接続: ${made}、届いた: ${sent}/${BYTES}`,
+        `作れた接続: ${made}、届いた: ${sent}/${BYTES}、開き直し: ${reopened}`,
         `知らせる道: ICE ${probeStates()}`,
         `演奏の道: ${connectionState(main?.pc)}`,
       ]),
