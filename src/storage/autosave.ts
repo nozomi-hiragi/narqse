@@ -1,4 +1,4 @@
-import { EXAMPLE_SONG, songSchema, type Song } from "../core/song";
+import { EXAMPLE_SONG, fillMissingSongFields, songSchema, type Song } from "../core/song";
 import type { Autosave, History, SaveStatus } from "../core/types";
 
 export const SAVE_KEY = "narqse:song";
@@ -25,7 +25,7 @@ export function defaultStorage(): SongStorage | null {
 
 function parseSong(raw: string): Song | null {
   try {
-    const result = songSchema.safeParse(JSON.parse(raw));
+    const result = songSchema.safeParse(fillMissingSongFields(JSON.parse(raw)));
     return result.success ? result.data : null;
   } catch {
     return null;

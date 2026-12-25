@@ -2,7 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "../qizu/app/client";
 import { openWebSocket } from "../qizu/app/websocket";
-import { createAutosave, loadSong } from "./storage/autosave";
+import { createAutosave, defaultStorage, loadSong, BROKEN_KEY } from "./storage/autosave";
+import { cleanupRecordings, recordingLibrary } from "./storage/recordings";
+import { createRecorder } from "./recording/recorder";
 import { createEngine } from "./audio/engine";
 import { createHistory } from "./core/history";
 import { callCommand, createCommands } from "./core/commands";
@@ -14,6 +16,8 @@ history.subscribe(() => engine.songChanged(history.getSong()));
 
 const commands = createCommands({ history, transport: engine });
 const autosave = createAutosave(history);
+void cleanupRecordings(recordingLibrary, history.getSong(), defaultStorage()?.getItem(BROKEN_KEY));
+const recorder = createRecorder({ engine, history, library: recordingLibrary });
 const client = createClient({ app: "narqse", tools: commands, transport: openWebSocket });
 
 const root = document.getElementById("root");
@@ -25,6 +29,7 @@ createRoot(root).render(
       history={history}
       engine={engine}
       autosave={autosave}
+      recorder={recorder}
       client={client}
       run={(name, input) => callCommand(commands, name, input)}
     />

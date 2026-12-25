@@ -1,5 +1,6 @@
 import type { DrumSound, Pitch } from "../core/song";
 import { PITCH_FREQUENCIES } from "./timing";
+import type { RecordedAudio } from "../storage/recordings";
 
 /** 鳴らし始めた音源を返す。呼び出し側は停止のためにこれを持っておく。 */
 export type Voice = AudioScheduledSourceNode[];
@@ -147,5 +148,44 @@ export function playNote(
 
   osc.start(time);
   osc.stop(time + seconds + 0.01);
+  return [osc];
+}
+
+/** 録音を time から鳴らす。endAt（次の周の頭）で切れる。 */
+export function playRecording(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, time: number) {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const fade = ctx.createGain();
+  source.connect(fade).connect(out);
+  source.addEventListener("ended", () => {
+    source.disconnect();
+    fade.disconnect();
+  });
+  source.start(time);
+  return {
+    source,
+    endAt(end: number) {
+      // 切れ目で雑音が出ないように、直前で下げる。
+      fade.gain.setValueAtTime(1, Math.max(time, end - 0.005));
+      fade.gain.linearRampToValueAtTime(0, end);
+      source.stop(end);
+    },
+  };
+}
+
+/** 録った音（モノラル）を AudioBuffer にする。 */
+export function toAudioBuffer(ctx: BaseAudioContext, audio: RecordedAudio): AudioBuffer {
+  const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate);
+  buffer.copyToChannel(audio.samples, 0);
+  return buffer;
+}
+
+/** 録音前のカウントのクリック音。 */
+export function playClick(ctx: BaseAudioContext, out: AudioNode, time: number, accent: boolean): Voice {
+  const osc = ctx.createOscillator();
+  osc.frequency.value = accent ? 1600 : 1100;
+  decay(connect(ctx, osc, out).gain, 0.5, time, 0.05);
+  osc.start(time);
+  osc.stop(time + 0.06);
   return [osc];
 }

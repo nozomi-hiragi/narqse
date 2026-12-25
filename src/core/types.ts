@@ -68,11 +68,32 @@ export interface Autosave {
   flush(): void;
 }
 
+export type RecorderPhase = "idle" | "preparing" | "countin" | "recording" | "saving";
+
+export interface RecorderState {
+  readonly phase: RecorderPhase;
+  /** カウント中の拍（1〜4）。それ以外は0。 */
+  readonly beat: number;
+  /** 利用者に伝える、日本語の失敗や注意。 */
+  readonly message: string | null;
+  /** 今の曲の録音の音が見つからない。 */
+  readonly missing: boolean;
+}
+
+/** src/recording/recorder.ts の createRecorder が返す。マイクを使うので命令にはしない。 */
+export interface Recorder {
+  getState(): RecorderState;
+  subscribe(listener: () => void): () => void;
+  start(): Promise<void>;
+  cancel(): void;
+}
+
 /** 画面の <App> が受け取るもの。 */
 export interface AppProps {
   history: History;
   engine: Engine;
   autosave: Autosave;
+  recorder: Recorder;
   /** 命令を呼ぶ。失敗したらCommandErrorでrejectする。 */
   run(name: string, input?: unknown): Promise<unknown>;
 }

@@ -45,6 +45,15 @@ describe("loadSong", () => {
     expect(loadSong(storage)).toEqual(changed);
   });
 
+  it("録音がなかった版で保存した曲は、足りない項目を補って開く", () => {
+    const { recording: _, volumes, ...rest } = changed;
+    const { recording: __, ...oldVolumes } = volumes;
+    const raw = JSON.stringify({ ...rest, volumes: oldVolumes });
+    const { storage, data } = memoryStorage({ [SAVE_KEY]: raw });
+    expect(loadSong(storage)).toEqual({ ...changed, recording: null, volumes: { ...volumes, recording: 80 } });
+    expect(data.has(BROKEN_KEY)).toBe(false);
+  });
+
   it("JSONとして読めないデータは見本で始め、元の文字列を別キーに残す", () => {
     const { storage, data } = memoryStorage({ [SAVE_KEY]: "{壊れ" });
     expect(loadSong(storage)).toEqual(EXAMPLE_SONG);

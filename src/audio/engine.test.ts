@@ -46,7 +46,7 @@ class FakeAudioContext {
   createDynamicsCompressor = fakeNode;
   createOscillator = fakeSource;
   createBufferSource = fakeSource;
-  createBuffer = () => ({ getChannelData: () => new Float32Array(1) });
+  createBuffer = () => ({ getChannelData: () => new Float32Array(1), copyToChannel() {} });
 }
 
 beforeEach(() => {
@@ -110,5 +110,31 @@ describe("createEngine", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await result;
     expect(engine.isPlaying()).toBe(false);
+  });
+});
+
+describe("録音の再生と録音の1周", () => {
+  const song = {
+    ...EXAMPLE_SONG,
+    drums: [],
+    melody: [],
+    recording: { id: "a", durationSec: 1, tempo: 110 },
+  };
+  const audio = { sampleRate: 100, samples: new Float32Array(100) };
+
+  it("周の頭で録音を鳴らす", async () => {
+    const engine = createEngine(() => song, () => audio);
+    await engine.play();
+    expect(sources).toHaveLength(1);
+    engine.stop();
+  });
+
+  it("録音の1周では、カウントだけを予約して前の録音は鳴らさない", async () => {
+    const engine = createEngine(() => song, () => audio);
+    const take = await engine.startTake();
+    expect(take.songStart - take.countStart).toBeCloseTo((60 / 110) * 4);
+    expect(take.loopSeconds).toBeCloseTo((60 / 110) * 8);
+    expect(sources).toHaveLength(4);
+    engine.stop();
   });
 });

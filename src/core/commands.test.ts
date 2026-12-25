@@ -16,7 +16,7 @@ describe("共通の命令", () => {
   it("一覧のすべてに説明と inputSchema が付いている", () => {
     const { commands } = setup();
     expect(commands.map((c) => c.name)).toEqual([
-      "get_song", "add_note", "remove_note", "set_drum", "clear_song",
+      "get_song", "add_note", "remove_note", "set_drum", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
@@ -107,6 +107,23 @@ describe("共通の命令", () => {
     await call("clear_song");
     const { song } = (await call("get_song")) as { song: Song };
     expect(song).toEqual({ ...EXAMPLE_SONG, tempo: 90, drums: [], melody: [] });
+  });
+
+  it("録音は get_song で長さだけが分かり、外しても undo で戻せる", async () => {
+    const recording = { id: "abc", durationSec: 4, tempo: 120 };
+    const { history, call } = setup({ ...EXAMPLE_SONG, recording });
+    const { song } = (await call("get_song")) as { song: { recording: unknown } };
+    expect(song.recording).toEqual({ durationSec: 4 });
+    await call("set_volume", { target: "recording", volume: 30 });
+    expect(history.getSong().volumes.recording).toBe(30);
+    await call("remove_recording");
+    expect(history.getSong().recording).toBeNull();
+    await call("undo");
+    expect(history.getSong().recording).toEqual(recording);
+    await call("clear_song");
+    expect(history.getSong().recording).toBeNull();
+    await call("undo");
+    expect(history.getSong().recording).toEqual(recording);
   });
 
   it("play と stop は再生側を呼び、履歴に積まない", async () => {

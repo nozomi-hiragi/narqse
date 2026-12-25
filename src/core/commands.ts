@@ -62,9 +62,14 @@ export function createCommands({ history, transport }: { history: History; trans
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、ドラム、メロディと、総ステップ数（16分音符の数）が分かる。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、ドラム、メロディ、声の録音の有無と長さ（秒）と、総ステップ数（16分音符の数）が分かる。",
       none,
-      () => ({ song: history.getSong(), totalSteps: songSteps(history.getSong()) }),
+      () => {
+        const song = history.getSong();
+        // 録音は有無と長さだけを伝える。保存先のIDは外に出さない。
+        const recording = song.recording && { durationSec: song.recording.durationSec };
+        return { song: { ...song, recording }, totalSteps: songSteps(song) };
+      },
     ),
     define(
       "add_note",
@@ -116,9 +121,15 @@ export function createCommands({ history, transport }: { history: History; trans
         }),
       }),
     ),
-    define("clear_song", "音符とドラムをすべて消す。テンポと音量は残る。undo で戻せる。", none, () => ({
-      changed: apply((song) => ({ ...song, drums: [], melody: [] })),
+    define("clear_song", "音符とドラムをすべて消し、録音も外す。テンポと音量は残る。undo で戻せる。", none, () => ({
+      changed: apply((song) => ({ ...song, drums: [], melody: [], recording: null })),
     })),
+    define(
+      "remove_recording",
+      "声の録音を曲から外す。録音がなければ何もしない。undo で戻せる。録音の開始はマイクを使うため、利用者が画面で行う。",
+      none,
+      () => ({ changed: apply((song) => ({ ...song, recording: null })) }),
+    ),
     define(
       "set_tempo",
       `テンポを変える。単位はBPM（1分あたりの拍数）、${TEMPO_MIN}〜${TEMPO_MAX}の整数。`,
@@ -127,7 +138,7 @@ export function createCommands({ history, transport }: { history: History; trans
     ),
     define(
       "set_volume",
-      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）。volume は0（無音）〜100の整数。",
+      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）、recording（声の録音）。volume は0（無音）〜100の整数。",
       z.strictObject({
         target: volumeTargetSchema.describe("音量を変える対象"),
         volume: volumeSchema.describe("音量（0〜100）"),
