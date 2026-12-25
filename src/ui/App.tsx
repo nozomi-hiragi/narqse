@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
+import { useCallback, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import type { SongLibrary } from "../storage/library";
@@ -10,6 +10,8 @@ import { MelodyGrid } from "./MelodyGrid";
 import { editorStore, notePart, panelStore, useCompact, useShort, type Editor } from "./layoutState";
 import { useStore } from "./store";
 import { Tour } from "./Tour";
+import { runUiAction } from "./uiActions";
+import { useShortcutKeys } from "./useShortcuts";
 import "./app.css";
 import "./ease.css";
 
@@ -63,29 +65,13 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
     [run],
   );
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      const key = event.key.toLowerCase();
-      if (event.metaKey || event.ctrlKey) {
-        // 数値の入力中は、入力欄の「元に戻す」を奪わない
-        if (target?.matches('input:not([type="range"]), textarea')) return;
-        if (key === "z") {
-          event.preventDefault();
-          void act(event.shiftKey ? "redo" : "undo");
-        } else if (key === "y" && event.ctrlKey) {
-          event.preventDefault();
-          void act("redo");
-        }
-      } else if (event.code === "Space" && !event.altKey) {
-        if (target?.closest("button, input, select, textarea, a, summary, dialog")) return;
-        event.preventDefault();
-        if (!event.repeat) void act(engine.isPlaying() ? "stop" : "play");
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [act, engine]);
+  useShortcutKeys({
+    play: () => void act(engine.isPlaying() ? "stop" : "play"),
+    undo: () => void act("undo"),
+    redo: () => void act("redo"),
+    help: () => runUiAction("help"),
+    settings: () => runUiAction("settings"),
+  });
 
   const melody = (
     <MelodyGrid

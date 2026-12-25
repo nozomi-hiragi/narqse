@@ -4,6 +4,7 @@ import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { SaveStatus } from "../core/types";
+import { strokeLabel, type CommandId } from "../live/shortcuts";
 import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
 import { AboutDialog } from "./AboutDialog";
@@ -14,10 +15,12 @@ import { PANEL_NAMES, PANELS, panelStore, useCompact } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
+import { SettingsDialog } from "./SettingsDialog";
 import { SongsDialog } from "./SongsDialog";
 import { useStore } from "./store";
 import { runUiAction, useUiAction, type UiAction } from "./uiActions";
 import { useMajorOnly } from "./useMajorOnly";
+import { isMac, useShortcuts } from "./useShortcuts";
 import "./header.css";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
@@ -60,7 +63,13 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
   const exporting = useExportWav(song, onError);
   const settingsRef = useRef<HTMLDialogElement>(null);
 
-  const mac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  const shortcuts = useShortcuts();
+  /** 1つめのキーの表示。なければundefined。 */
+  const keyOf = (command: CommandId) => {
+    const stroke = shortcuts[command][0];
+    return stroke === undefined ? undefined : strokeLabel(stroke, isMac);
+  };
+  const playKey = keyOf("play");
   const call = (label: string, action: UiAction, extra: Partial<Extract<MenuEntry, { label: string; run(): void }>> = {}) => ({
     label,
     run: () => runUiAction(action),
@@ -77,8 +86,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
     call(exporting ? "WAVを書き出し中…" : "WAVで書き出す", "export-wav", { disabled: exporting }),
   ];
   const edit: MenuEntry[] = [
-    { label: "元に戻す", shortcut: mac ? "⌘Z" : "Ctrl+Z", disabled: !canUndo, run: () => void act("undo") },
-    { label: "やり直す", shortcut: mac ? "⇧⌘Z" : "Ctrl+Shift+Z", disabled: !canRedo, run: () => void act("redo") },
+    { label: "元に戻す", shortcut: keyOf("undo"), disabled: !canUndo, run: () => void act("undo") },
+    { label: "やり直す", shortcut: keyOf("redo"), disabled: !canRedo, run: () => void act("redo") },
     separator,
     call("お手本から選ぶ…", "presets"),
     { label: "パターンを増やす", disabled: song.otherPatterns.length + 1 >= PATTERN_IDS.length, run: () => void act("add_pattern") },
@@ -87,6 +96,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
       label: isArranged(song) ? `パターン${song.patternId}を空にする` : "全部消す",
       run: () => void act("clear_song"),
     },
+    separator,
+    call("設定…", "settings", { shortcut: keyOf("settings") }),
   ];
   const view: MenuEntry[] = [
     { label: "ドレミだけ表示", checked: majorOnly, run: () => setMajorOnly(!majorOnly) },
@@ -104,9 +115,9 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
     call("MIDIキーボードを使う", "midi"),
   ];
   const help: MenuEntry[] = [
-    call("使い方とショートカット", "help", { shortcut: "?" }),
+    call("使い方", "help", { shortcut: keyOf("help") }),
     call("はじめての案内", "tour"),
-    call("キー配置を変える…", "keymap"),
+    call("ショートカットキー…", "shortcuts"),
     separator,
     call("Narqseについて…", "about"),
   ];
@@ -144,7 +155,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
     <button
       type="button"
       className="play"
-      data-hint="曲をくり返し流します。Spaceキーでも、再生と停止ができます。"
+      data-hint={`曲をくり返し流します。${playKey ? `${playKey}キーでも、再生と停止ができます。` : ""}`}
       onClick={(event) => {
         blur(event);
         void act(playing ? "stop" : "play");
@@ -269,6 +280,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
       <ConnectDialog client={client} />
       <PhoneDialog onConnected={setPhoneConnected} />
       <HelpDialog />
+      <SettingsDialog />
       <AboutDialog />
     </header>
   );
