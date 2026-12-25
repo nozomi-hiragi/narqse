@@ -1,0 +1,69 @@
+/* 見た目は「お手本から選ぶ」の画面にそろえる。高さを決めて、中の一部だけをスクロールさせる */
+.hum { box-sizing: border-box; width: min(48rem, calc(100vw - 12px)); max-width: none; height: min(40rem, calc(100dvh - 12px)); max-height: none; padding: 10px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow: hidden; }
+.hum[open] { display: flex; flex-direction: column; gap: 6px; }
+.hum::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.hum button, .hum select { min-height: 36px; }
+.hum p { margin: 0; font-size: 14px; }
+.hum-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hum h2 { margin: 0; font-size: 16px; }
+.hum fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 0; padding: 0; border: 0; }
+.hum legend { padding: 0; }
+.hum fieldset label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.hum-message { color: var(--danger-text); font-weight: bold; }
+.hum button.hum-primary { border-color: var(--play); background: var(--play); color: var(--on-accent); font-weight: bold; }
+
+.hum-setup { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; }
+.hum-setup ol { margin: 4px 0; padding-left: 1.4em; line-height: 1.7; }
+.hum-setup fieldset { flex-direction: column; align-items: flex-start; margin: 8px 0; }
+.hum button.hum-start { flex: none; min-height: 52px; font-size: 20px; }
+
+.hum-sing { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; overflow: hidden; }
+.hum .hum-now { min-height: 36px; font-size: 16px; }
+.hum-now strong { font-size: 30px; vertical-align: middle; }
+.hum-note { display: flex; align-items: center; gap: 16px; }
+.hum-note strong { min-width: 3em; font-size: 32px; text-align: center; }
+.hum-level { width: 120px; height: 12px; border: 1px solid var(--beat); border-radius: 6px; overflow: hidden; }
+.hum-level span { display: block; width: 0; height: 100%; background: var(--recording); }
+.hum-count { display: flex; align-items: center; gap: 12px; }
+.hum-beats { display: flex; gap: 6px; }
+.hum-beats i { width: 12px; height: 12px; border: 1px solid var(--beat); border-radius: 50%; }
+.hum-beats i[data-on] { border-color: var(--play); background: var(--play); }
+.hum-sing canvas { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; color: var(--recording); }
+
+.hum-review { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hum-roll { --row: 22px; flex: 1 1 0; min-height: 88px; display: flex; align-items: flex-start; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 6px; }
+.hum-labels { position: sticky; left: 0; z-index: 2; flex: none; width: 3.2em; white-space: nowrap; background: var(--panel); font-size: 11px; }
+.hum-labels span { display: block; height: var(--row); line-height: var(--row); padding-left: 4px; }
+.hum-cells { flex: 1; display: grid; background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--row) - 1px), var(--line) calc(var(--row) - 1px) var(--row)); position: relative; }
+.hum-cells::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, var(--beat) 0 2px, transparent 2px); background-size: inherit; pointer-events: none; }
+.hum-cells i { margin: 3px 0; border-radius: 4px; background: var(--muted); opacity: 0.35; }
+.hum-cells button { position: relative; margin: 1px 0; min-width: 0; padding: 0; border: 1px solid var(--panel); border-radius: 4px; background: var(--recording); }
+.hum .hum-cells button { min-height: 0; }
+/* 見た目より広く押せるようにする（高さ32px） */
+.hum-cells button::after { content: ""; position: absolute; inset: -6px -3px; }
+.hum-cells button[aria-pressed="true"] { z-index: 1; background: var(--play); outline: 2px solid var(--focus); }
+.hum-edit { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.hum-edit button { padding-inline: 2px; }
+.hum-settings { flex: 0 1 auto; max-height: 46%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.hum-settings label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hum-settings fieldset label { justify-content: flex-start; }
+.hum-settings select { min-width: 0; }
+.hum-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.hum-stepper > span { flex: 1 0 100%; }
+.hum-stepper button { min-width: 40px; padding-inline: 6px; }
+
+.hum-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hum-foot button { padding-inline: 4px; }
+@media (min-width: 600px) {
+  .hum-foot { grid-template-columns: repeat(4, 1fr); }
+  .hum-foot-sing { grid-template-columns: 2fr 1fr; }
+  .hum-stepper > span { flex: 1; }
+}
+/* 横向きのスマホ。設定を右に置いて、ピアノロールの高さを残す */
+@media (max-height: 500px) and (min-width: 600px) {
+  .hum-review { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; grid-template-rows: minmax(0, 1fr) auto; }
+  .hum-settings { grid-column: 2; grid-row: 1 / span 2; max-height: none; }
+  .hum-stepper > span { flex: 1 0 100%; }
+  .hum-now strong, .hum-note strong { font-size: 24px; }
+  .hum .hum-now { min-height: 0; }
+}

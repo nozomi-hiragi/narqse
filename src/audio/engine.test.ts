@@ -216,6 +216,27 @@ describe("録音の再生と録音の1周", () => {
     expect(sources).toHaveLength(4);
     engine.stop();
   });
+
+  it("曲もカウントも鳴らさない1周でも、位置は進む", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    const take = await engine.startTake({ song: false, count: false });
+    context.currentTime = take.songStart;
+    await vi.advanceTimersByTimeAsync(25);
+    context.currentTime = take.songStart + 0.05;
+    expect(sources).toHaveLength(0);
+    expect(engine.position()).toBeGreaterThan(0);
+    expect(engine.currentStep()).not.toBeNull();
+    engine.stop();
+  });
+
+  it("曲だけを鳴らさない1周は、カウントの4つだけを予約する", async () => {
+    const engine = createEngine(() => EXAMPLE_SONG);
+    const take = await engine.startTake({ song: false });
+    context.currentTime = take.songStart;
+    await vi.advanceTimersByTimeAsync(25);
+    expect(sources).toHaveLength(4);
+    engine.stop();
+  });
 });
 
 describe("再生中に曲が変わる", () => {

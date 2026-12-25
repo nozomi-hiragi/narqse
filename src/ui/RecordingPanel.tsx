@@ -5,6 +5,7 @@ import { isArranged } from "../core/patterns";
 import type { Act } from "./App";
 import { VolumeSlider } from "./grid";
 import { activityStores } from "./layoutState";
+import { runUiAction } from "./uiActions";
 import { useThrough } from "./useThrough";
 import "./recording.css";
 
@@ -69,6 +70,9 @@ export function RecordingPanel({ song, engine, recorder, act }: {
               <button type="button" onClick={(event) => { blur(event); recorder.cancel(); }}>やめる</button>
             )}
           </>
+        )}
+        {phase === "idle" && (
+          <button type="button" aria-haspopup="dialog" onClick={(event) => { blur(event); runUiAction("hum"); }}>鼻歌を音符にする</button>
         )}
         <VolumeSlider label="録音の音量" target="recording" value={song.volumes.recording} act={act} />
       </div>
