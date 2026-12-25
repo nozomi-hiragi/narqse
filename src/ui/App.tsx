@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import type { SongLibrary } from "../storage/library";
 import { ArrangePanel } from "./ArrangePanel";
+import { BottomPanel } from "./BottomPanel";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
-import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
-import { MixerPanel } from "./MixerPanel";
-import { RecordingPanel } from "./RecordingPanel";
+import { editorStore, panelStore, useCompact, useShort } from "./layoutState";
+import { useStore } from "./store";
 import { Tour } from "./Tour";
 import "./app.css";
 import "./ease.css";
@@ -18,6 +18,11 @@ export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
 // src/core は qizu を参照しないので、接続の部品はここで足す
 type Props = AppProps & { client: Client; songs: SongLibrary };
+
+/** マウスや指で動かしたつまみにフォーカスが残ると、次のSpaceが再生にならない。 */
+const blurRange = (event: PointerEvent<HTMLElement>) => {
+  if (event.target instanceof HTMLInputElement && event.target.type === "range") event.target.blur();
+};
 
 export function App({ history, engine, autosave, recorder, run, client, songs }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
@@ -33,6 +38,16 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
     () => autosave.getStatus(),
   );
   const [error, setError] = useState<string | null>(null);
+  const songId = useSyncExternalStore(
+    useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
+    () => songs.getState().id,
+  );
+  const compact = useCompact();
+  const short = useShort();
+  const panel = useStore(panelStore);
+  const editor = useStore(editorStore);
+  // 高さがない画面では、打ち込みと下のパネルを一度に出せないので、開いた方を大きく出す
+  const panelOnly = short && panel !== "none";
 
   const act = useCallback<Act>(
     async (name, input = {}) => {
@@ -72,8 +87,13 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [act, engine]);
 
+  const melody = (
+    <MelodyGrid song={song} engine={engine} playing={playing} act={act} songKey={`${songId}:${song.patternId}`} />
+  );
+  const drums = <DrumGrid song={song} engine={engine} playing={playing} act={act} />;
+
   return (
-    <div className="app">
+    <div className="app" data-panel-only={panelOnly || undefined} onPointerUp={blurRange}>
       <Header
         song={song}
         playing={playing}
@@ -91,18 +111,67 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
           <button type="button" onClick={() => setError(null)}>閉じる</button>
         </div>
       )}
-      <Tour />
-      <main>
-        <ArrangePanel song={song} engine={engine} act={act} />
-        <DrumGrid song={song} engine={engine} playing={playing} act={act} />
-        <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
-        <KeyboardPanel song={song} engine={engine} act={act} />
-        <RecordingPanel song={song} engine={engine} recorder={recorder} act={act} />
-        <MixerPanel song={song} act={act} />
-      </main>
-      <p className="hint">
-        困ったら「ヘルプ」へ（?キーでも開きます）。
-      </p>
+      {panelOnly && <Tour />}
+      {!panelOnly && (
+        <>
+          <ArrangePanel song={song} engine={engine} act={act} />
+          <main className="editors" data-compact={compact || undefined}>
+            {compact ? (
+              <>
+                <EditorTabs editor={editor} />
+                <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${editor}`}>
+                  {editor === "drums" ? drums : melody}
+                </div>
+              </>
+            ) : (
+              <>
+                {drums}
+                {melody}
+              </>
+            )}
+            <Tour />
+          </main>
+        </>
+      )}
+      <BottomPanel song={song} engine={engine} recorder={recorder} act={act} />
+    </div>
+  );
+}
+
+const EDITORS = [["drums", "ドラム"], ["melody", "メロディ"]] as const;
+
+/** せまい画面で、大きく出す打ち込み画面を選ぶ。 */
+function EditorTabs({ editor }: { editor: "drums" | "melody" }) {
+  return (
+    <div
+      className="editor-tabs"
+      role="tablist"
+      aria-label="打ち込むもの"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const next = editor === "drums" ? "melody" : "drums";
+        editorStore.set(next);
+        document.getElementById(`editor-tab-${next}`)?.focus();
+      }}
+    >
+      {EDITORS.map(([id, name]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`editor-tab-${id}`}
+          aria-selected={editor === id}
+          aria-controls="editor-pane"
+          tabIndex={editor === id ? 0 : -1}
+          onClick={(event) => {
+            if (event.detail !== 0) event.currentTarget.blur();
+            editorStore.set(id);
+          }}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }

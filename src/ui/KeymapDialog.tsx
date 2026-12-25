@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { assignKey, keyName, PRESETS, rejectReason, sameKeymap, SLOT_NAMES } from "../live/keymap";
+import { useUiAction } from "./uiActions";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import "./keymap.css";
 
@@ -69,14 +70,21 @@ export function KeymapDialog() {
     setMessage("");
   };
 
+  const open = () => {
+    reset();
+    dialogRef.current?.showModal();
+  };
+  useUiAction("keymap", open);
+
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
-        onClick={() => {
-          reset();
-          dialogRef.current?.showModal();
+        onClick={(event) => {
+          // 閉じたあとにフォーカスが戻ると、次のSpaceが再生にならない
+          if (event.detail !== 0) event.currentTarget.blur();
+          open();
         }}
       >
         キー配置を変える

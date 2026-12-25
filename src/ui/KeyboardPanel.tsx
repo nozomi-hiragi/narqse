@@ -14,7 +14,8 @@ import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, keyToPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
-import { KeymapDialog } from "./KeymapDialog";
+import { activityStores, panelStore } from "./layoutState";
+import { useUiAction } from "./uiActions";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useThrough } from "./useThrough";
@@ -63,6 +64,12 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     changeRecording(on);
     if (on && !engine.isPlaying() && !(await act("play"))) changeRecording(false);
   };
+
+  // パネルを隠していても分かるように、タブに出す
+  useEffect(() => {
+    activityStores.keyboard.set([recording && "記録中", typing && "キーで演奏中"].filter(Boolean).join("・"));
+    return () => activityStores.keyboard.set("");
+  }, [recording, typing]);
 
   // 通し再生に切り替わったら、記録をやめる
   useEffect(() => {
@@ -154,16 +161,30 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     else if (!event.repeat) player.press(`button:${pitch}`, pitch);
   };
 
+  const hint = through
+    ? "記録は「このパターンをくり返す」のときだけできます。"
+    : typing
+      ? `${
+          keymapGuide(keymap, name)
+            ?.map(({ keys, sound }) => `${keys.join("・")} が ${sound}`)
+            .join("、") ?? "鍵盤に出ている文字のキーで弾けます"
+        }。Escで終わります。`
+      : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。";
+
   return (
     <section className="panel keyboard" aria-labelledby="keyboard-title">
       <div className="panel-head">
-        <h2 id="keyboard-title">鍵盤</h2>
-        <button type="button" className="record" aria-pressed={recording} disabled={through} onClick={() => void toggleRecording()}>
+        <h2 id="keyboard-title" className="sr-only">鍵盤</h2>
+        <button type="button" className="record" data-hint="弾いた音が、そのままメロディのマス目に入ります。" aria-pressed={recording} disabled={through} onClick={(event) => {
+          if (event.detail !== 0) event.currentTarget.blur();
+          void toggleRecording();
+        }}>
           <span aria-hidden="true">●</span> {recording ? "記録中（押すと終わる）" : "弾いた音を記録"}
         </button>
         <button
           type="button"
           className="typing"
+          data-hint="パソコンのキーで音を鳴らせるようにします。Escで終わります。"
           aria-pressed={typing}
           onClick={(event) => {
             changeTyping(!latest.current.typing);
@@ -173,29 +194,19 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
-        {through && <span className="hint">記録は「このパターンをくり返す」のときだけできます。</span>}
-        <KeymapDialog />
         <Midi player={player} />
-        <span className="hint">
-          {typing
-            ? `${
-                keymapGuide(keymap, name)
-                  ?.map(({ keys, sound }) => `${keys.join("・")} が ${sound}`)
-                  .join("、") ?? "鍵盤に出ている文字のキーで弾けます"
-              }。Escで終わります。`
-            : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。"}
-        </span>
+        <span className="hint" title={hint}>{hint}</span>
+        {narrow && (
+          <span className="keys-shift">
+            <button type="button" title="低い音へ" disabled={!canShift(start, -1)} onClick={() => setStart(shiftStart(start, -1))}>
+              <span aria-hidden="true">◀</span><span className="sr-only">低い音へ</span>
+            </button>
+            <button type="button" title="高い音へ" disabled={!canShift(start, 1)} onClick={() => setStart(shiftStart(start, 1))}>
+              <span className="sr-only">高い音へ</span><span aria-hidden="true">▶</span>
+            </button>
+          </span>
+        )}
       </div>
-      {narrow && (
-        <div className="keys-shift">
-          <button type="button" disabled={!canShift(start, -1)} onClick={() => setStart(shiftStart(start, -1))}>
-            <span aria-hidden="true">◀</span> 低い音へ
-          </button>
-          <button type="button" disabled={!canShift(start, 1)} onClick={() => setStart(shiftStart(start, 1))}>
-            高い音へ <span aria-hidden="true">▶</span>
-          </button>
-        </div>
-      )}
       <div
         className="keys"
         role="group"
@@ -303,14 +314,23 @@ function Midi({ player }: { player: ReturnType<typeof createPlayer> }) {
     }
   };
 
+  // メニューから呼んだときも、結果が見えるように鍵盤を開く
+  useUiAction("midi", () => {
+    panelStore.set("keyboard");
+    if (!access && !busy) void connect();
+  });
+
   return (
     <>
       {!access && (
-        <button type="button" disabled={busy} onClick={() => void connect()}>
+        <button type="button" className="midi" disabled={busy} onClick={(event) => {
+          if (event.detail !== 0) event.currentTarget.blur();
+          void connect();
+        }}>
           MIDIキーボードを使う
         </button>
       )}
-      <span className="keyboard-status" role="status">{message}</span>
+      <span className="keyboard-status" role="status" title={message}>{message}</span>
     </>
   );
 }

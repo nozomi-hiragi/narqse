@@ -44,11 +44,23 @@ export function useSyncedScroll() {
     const element = ref.current;
     if (!element) return;
     let onBar = false;
+    let lastLeft = element.scrollLeft;
+    let touch = { x: 0, y: 0 };
+    // あとから出た画面は、今ある画面の横の位置に合わせる
+    const [first] = scrollers;
+    if (first) {
+      element.scrollLeft = first.scrollLeft;
+      lastLeft = element.scrollLeft;
+      echoes.set(element, lastLeft);
+    }
     const moved = () => {
       userMovedAt = performance.now();
       followedAt = -Infinity;
     };
     const onScroll = () => {
+      // 縦に動いただけのときは、横の位置をそろえたり、追いかけを休んだりしない
+      if (element.scrollLeft === lastLeft) return;
+      lastLeft = element.scrollLeft;
       if (onBar) moved();
       const echo = echoes.get(element);
       echoes.delete(element);
@@ -62,11 +74,19 @@ export function useSyncedScroll() {
     const onWheel = (event: WheelEvent) => {
       if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) moved();
     };
+    const onTouchStart = (event: TouchEvent) => {
+      const point = event.touches[0];
+      if (point) touch = { x: point.clientX, y: point.clientY };
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      const point = event.touches[0];
+      if (point && Math.abs(point.clientX - touch.x) > Math.abs(point.clientY - touch.y)) moved();
+    };
     const onPointerDown = (event: PointerEvent) => {
       // 音符をドラッグしている間に画面が動かないようにする
       pointerHeld = true;
-      // スクロールバーを押したときは、要素そのものが対象になる
-      onBar = event.target === element;
+      // スクロールバーを押したときは、要素そのものが対象になる。右側の縦のバーは数えない
+      onBar = event.target === element && event.offsetX <= element.clientWidth;
       if (onBar) moved();
     };
     const onPointerEnd = () => {
@@ -80,7 +100,8 @@ export function useSyncedScroll() {
     scrollers.add(element);
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener("wheel", onWheel, { passive: true });
-    element.addEventListener("touchmove", moved, { passive: true });
+    element.addEventListener("touchstart", onTouchStart, { passive: true });
+    element.addEventListener("touchmove", onTouchMove, { passive: true });
     element.addEventListener("pointerdown", onPointerDown, true);
     element.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerup", onPointerEnd);
@@ -89,7 +110,8 @@ export function useSyncedScroll() {
       scrollers.delete(element);
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("wheel", onWheel);
-      element.removeEventListener("touchmove", moved);
+      element.removeEventListener("touchstart", onTouchStart);
+      element.removeEventListener("touchmove", onTouchMove);
       element.removeEventListener("pointerdown", onPointerDown, true);
       element.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerup", onPointerEnd);
@@ -124,7 +146,7 @@ export function VolumeSlider({ label, target, value, act }: {
   act: Act;
 }) {
   return (
-    <label className="control">
+    <label className="control" data-hint={`${label}を変えます。`}>
       <span>{label}</span>
       <input
         type="range"

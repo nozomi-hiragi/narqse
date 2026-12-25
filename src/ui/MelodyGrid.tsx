@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
   MELODY_SOUNDS, MELODY_SOUND_NAMES, PITCHES, isBlackKey, notesOverlap, pitchName, solfege, songSteps, type Note, type Pitch, type Song,
 } from "../core/song";
@@ -131,11 +131,24 @@ const MelodyRow = memo(function MelodyRow({
   );
 });
 
-export function MelodyGrid({ song, engine, playing, act }: {
+/** 縦にスクロールが要るとき、音符のある高さ（なければC4〜C5）を真ん中に出す。 */
+function reveal(scroller: HTMLElement, rows: readonly Pitch[], notes: readonly Note[]): void {
+  const body = scroller.querySelector<HTMLElement>(".body");
+  if (!body || scroller.scrollHeight <= scroller.clientHeight) return;
+  const found = notes.map((note) => rows.indexOf(note.pitch));
+  const at = found.length > 0 ? found : [rows.indexOf("C5"), rows.indexOf("C4")];
+  const center = ((Math.min(...at) + Math.max(...at) + 1) / 2) * (body.offsetHeight / rows.length);
+  // body.offsetTop は、上に残る目盛りの高さ
+  scroller.scrollTop = center - (scroller.clientHeight - body.offsetTop) / 2;
+}
+
+export function MelodyGrid({ song, engine, playing, act, songKey }: {
   song: Song;
   engine: Engine;
   playing: boolean;
   act: Act;
+  /** 曲やパターンが替わると変わる値。 */
+  songKey: string;
 }) {
   const steps = songSteps(song);
   const scrollRef = useSyncedScroll();
@@ -154,6 +167,11 @@ export function MelodyGrid({ song, engine, playing, act }: {
     dragRef.current = next;
     setDragState(next);
   }, []);
+
+  // 利用者が動かしたあとは戻さないので、曲やパターンが替わったときだけ合わせる
+  useLayoutEffect(() => {
+    if (scrollRef.current) reveal(scrollRef.current, rows, song.melody);
+  }, [songKey]);
 
   // 長押しで音符を伸ばしている間だけ、画面のスクロールを止める（passiveでは止められない）
   useEffect(() => {
@@ -240,10 +258,10 @@ export function MelodyGrid({ song, engine, playing, act }: {
           <input type="checkbox" checked={majorOnly} onChange={(event) => setMajorOnly(event.target.checked)}
             // マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない
             onClick={(event) => { if (event.detail !== 0) event.currentTarget.blur(); }} />
-          <span>ドレミだけ表示</span>
+          <span className="major-only">ドレミ<span className="wide">だけ表示</span></span>
         </label>
         <VolumeSlider label="メロディの音量" target="melody" value={song.volumes.melody} act={act} />
-        <span className="hint">
+        <span className="hint" title="押すと音符を置き、右へ伸ばすと長くなります。音符を押すと消えます。">
           <span className="for-mouse">押すと音符、右へドラッグで長く。</span>
           <span className="for-touch">押すと音符、長押ししてから右へ動かすと長く。</span>
           音符を押すと消えます。
@@ -252,7 +270,13 @@ export function MelodyGrid({ song, engine, playing, act }: {
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
           <Ruler steps={steps} />
-          <div className="body" role="group" aria-label="メロディのマス目" {...gridProps}>
+          <div
+            className="body"
+            role="group"
+            aria-label="メロディのマス目"
+            style={{ "--rows": rows.length } as CSSProperties}
+            {...gridProps}
+          >
             {rows.map((pitch, row) => {
               const preview = drag && !drag.removing && !drag.waiting && drag.pitch === pitch ? drag : null;
               return (

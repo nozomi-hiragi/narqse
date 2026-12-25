@@ -1,0 +1,45 @@
+import { useSyncExternalStore } from "react";
+import { createStore } from "./store";
+
+export const PANELS = ["keyboard", "recording", "mixer"] as const;
+export type Panel = (typeof PANELS)[number];
+export const PANEL_NAMES: Record<Panel, string> = { keyboard: "鍵盤", recording: "録音", mixer: "ミキサー" };
+
+// 高さがない画面では、パネルが打ち込み画面を隠すので、初めての人には打ち込み画面から見せる
+const lowAtStart = typeof window !== "undefined" && window.matchMedia?.("(max-height: 500px)").matches;
+
+/** 下のパネルに出しているもの。none は閉じた状態。 */
+export const panelStore = createStore<Panel | "none">(lowAtStart ? "none" : "keyboard", "narqse:panel", (text) =>
+  text === "none" ? "none" : (PANELS.find((panel) => panel === text) ?? null),
+);
+
+/** せまい画面で、大きく出している打ち込み画面。 */
+export const editorStore = createStore<"drums" | "melody">("melody");
+
+/** パネルを隠していても、動いていることを知らせる短い文。空なら何も動いていない。 */
+export const activityStores = {
+  keyboard: createStore<string>(""),
+  recording: createStore<string>(""),
+  mixer: createStore<string>(""),
+} as const;
+
+/** 縦に長いスマホなど、幅がせまい画面。 */
+export const NARROW_QUERY = "(max-width: 800px)";
+/** 横向きのスマホなど、高さがない画面。 */
+export const SHORT_QUERY = "(max-height: 500px)";
+/** メニューを☰にまとめ、打ち込み画面を切り替え式にする画面。 */
+export const COMPACT_QUERY = `${NARROW_QUERY}, ${SHORT_QUERY}`;
+
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", listener);
+      return () => media.removeEventListener("change", listener);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+export const useShort = () => useMedia(SHORT_QUERY);
+export const useCompact = () => useMedia(COMPACT_QUERY);
