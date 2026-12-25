@@ -69,6 +69,10 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
     play: () => void act(engine.isPlaying() ? "stop" : "play"),
     undo: () => void act("undo"),
     redo: () => void act("redo"),
+    typing: () => {
+      panelStore.set("keyboard");
+      runUiAction("typing-start");
+    },
     help: () => runUiAction("help"),
     settings: () => runUiAction("settings"),
   });
@@ -93,6 +97,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
         canUndo={canUndo}
         canRedo={canRedo}
         saveStatus={saveStatus}
+        engine={engine}
         act={act}
         client={client}
         songs={songs}

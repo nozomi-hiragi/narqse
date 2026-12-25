@@ -3,8 +3,7 @@ import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
-import type { SaveStatus } from "../core/types";
-import { strokeLabel, type CommandId } from "../live/shortcuts";
+import type { Engine, SaveStatus } from "../core/types";
 import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
 import { AboutDialog } from "./AboutDialog";
@@ -20,7 +19,7 @@ import { SongsDialog } from "./SongsDialog";
 import { useStore } from "./store";
 import { runUiAction, useUiAction, type UiAction } from "./uiActions";
 import { useMajorOnly } from "./useMajorOnly";
-import { isMac, useShortcuts } from "./useShortcuts";
+import { useShortcutLabel } from "./useShortcuts";
 import "./header.css";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
@@ -35,6 +34,7 @@ interface Props {
   canUndo: boolean;
   canRedo: boolean;
   saveStatus: SaveStatus;
+  engine: Engine;
   act: Act;
   client: Client;
   songs: SongLibrary;
@@ -47,7 +47,7 @@ const blur = (event: MouseEvent<HTMLElement>) => {
 };
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
-export function Header({ song, playing, canUndo, canRedo, saveStatus, act, client, songs, onError }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, onError }: Props) {
   const compact = useCompact();
   const { name: songName } = useSyncExternalStore(
     useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
@@ -63,12 +63,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
   const exporting = useExportWav(song, onError);
   const settingsRef = useRef<HTMLDialogElement>(null);
 
-  const shortcuts = useShortcuts();
-  /** 1つめのキーの表示。なければundefined。 */
-  const keyOf = (command: CommandId) => {
-    const stroke = shortcuts[command][0];
-    return stroke === undefined ? undefined : strokeLabel(stroke, isMac);
-  };
+  const keyOf = useShortcutLabel();
   const playKey = keyOf("play");
   const call = (label: string, action: UiAction, extra: Partial<Extract<MenuEntry, { label: string; run(): void }>> = {}) => ({
     label,
@@ -280,7 +275,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
       <ConnectDialog client={client} />
       <PhoneDialog onConnected={setPhoneConnected} />
       <HelpDialog />
-      <SettingsDialog />
+      <SettingsDialog engine={engine} />
       <AboutDialog />
     </header>
   );

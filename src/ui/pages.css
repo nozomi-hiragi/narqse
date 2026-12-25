@@ -1,5 +1,6 @@
 /* 左に項目、右に中身の画面。項目を替えても、大きさは変えない */
 .help.pages { width: min(56rem, calc(100vw - 24px)); max-width: none; height: min(40rem, calc(100dvh - 24px)); }
+.help.pages-wide { width: min(76rem, calc(100vw - 24px)); height: min(44rem, calc(100dvh - 24px)); }
 .pages-main { flex: 1; min-height: 0; display: flex; gap: 20px; }
 .pages-nav { flex: none; width: 13rem; display: flex; flex-direction: column; gap: 2px; padding: 4px; overflow-y: auto; }
 .pages-nav button { flex: none; padding: 8px 12px; border-color: transparent; background: none; font-size: 14px; text-align: left; }
@@ -8,14 +9,20 @@
 .pages-body { flex: 1; min-width: 0; padding: 0 12px 16px; font-size: 15px; line-height: 1.8; }
 .pages-body > h3, .pages-body > h3:first-child { margin: 0 0 4px; font-size: 20px; line-height: 1.4; }
 .pages-body > p { margin-bottom: 8px; }
-.pages-select { display: none; }
+.pages-select { display: none; flex: none; width: 100%; margin-bottom: 10px; padding: 8px; font-size: 16px; }
+.pages-wide .pages-nav { width: 11rem; }
 
+/* 幅の要る画面は、早めに一覧を選択欄に替える */
+@media (max-width: 1080px) {
+  .pages-wide .pages-nav { display: none; }
+  .pages-wide .pages-select { display: block; }
+}
 @media (max-width: 800px) {
   .help.pages { height: calc(100dvh - 24px); }
   /* 上の選択欄に同じ名前が出ている */
   .pages-body > h3 { display: none; }
   .pages-nav { display: none; }
-  .pages-select { display: block; flex: none; width: 100%; margin-bottom: 10px; padding: 8px; font-size: 16px; }
+  .pages-select { display: block; }
   .pages-body { padding: 0 4px 12px; }
 }
 @media (pointer: coarse) {

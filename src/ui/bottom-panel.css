@@ -6,13 +6,12 @@
 .bottom-tab[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); font-weight: bold; }
 .bottom-activity { margin-left: 6px; font-size: 11px; color: var(--play); }
 .bottom-tab.recording .bottom-activity { color: var(--danger); }
-.bottom-keymap[data-show="false"] > button { display: none; }
 .bottom-pane { max-height: 40dvh; min-height: 0; overflow: auto; margin-top: 4px; }
 .bottom-pane[hidden] { display: none; }
 
-/* キー配置はメニューからも開けるので、せまい画面ではタブの行を空ける */
+/* キー配置は設定からも開けるので、せまい画面ではタブの行を空ける */
 @media (max-width: 800px) {
-  .bottom-keymap > button { display: none; }
+  .bottom-bar .bottom-keymap { display: none; }
   .bottom-tab { padding-inline: 8px; }
 }
 @media (pointer: coarse), (max-width: 800px), (max-height: 500px) {

@@ -3,12 +3,14 @@
  * 「?」のような記号はキーボードの種類で場所が違うので、event.code ではなく打てる文字で持つ。
  */
 
-export type CommandId = "play" | "undo" | "redo" | "help" | "settings";
+export type CommandId = "play" | "undo" | "redo" | "typing" | "help" | "settings";
 
 export const SHORTCUT_COMMANDS: readonly { id: CommandId; name: string; defaults(mac: boolean): readonly string[] }[] = [
   { id: "play", name: "再生・停止", defaults: () => ["Space"] },
   { id: "undo", name: "元に戻す", defaults: (mac) => [mac ? "Meta+z" : "Ctrl+z"] },
   { id: "redo", name: "やり直す", defaults: (mac) => [mac ? "Shift+Meta+z" : "Ctrl+Shift+z", "Ctrl+y"] },
+  // 終えるのはEsc。演奏中は効かなくてよいので、押しやすい1文字にする
+  { id: "typing", name: "キーボードで弾くのを始める", defaults: () => ["k"] },
   { id: "help", name: "ヘルプを開く", defaults: () => ["?"] },
   { id: "settings", name: "設定を開く", defaults: () => [] },
 ];

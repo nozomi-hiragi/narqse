@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { KEY_PITCHES, pitchName } from "../core/song";
 import type { Engine } from "../core/types";
 import { capRejectReason, type KeyboardKind, type Stagger } from "../live/keyboards";
@@ -8,7 +8,7 @@ import {
 } from "../live/keymap";
 import { KeymapKeys, KeymapNotes, type KeymapViewProps } from "./KeymapBoard";
 import { editorStore, notePart } from "./layoutState";
-import { runUiAction, useUiAction } from "./uiActions";
+import { runUiAction } from "./uiActions";
 import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useKeymapDrag, type DragSource, type DropTarget } from "./useKeymapDrag";
 import "./keymap.css";
@@ -37,13 +37,15 @@ const PRESSES: readonly { press: PressMode; label: string }[] = [
 /** 選んでいるもの。音や機能か、キー（空のキーも選べる）。 */
 type Selection = { slot: number } | { code: string } | null;
 
-/** 「キー配置を変える」のボタンと画面。 */
-export function KeymapDialog({ engine }: { engine: Engine }) {
+/** キー配置を変える部品。画面に出ている間は、押したキーを配置に使う。 */
+export function KeymapEditor({ engine, cancelRef }: {
+  engine: Engine;
+  /** Escで先に取りやめるものがあれば、取りやめてtrueを返す関数を入れておく。 */
+  cancelRef: RefObject<(() => boolean) | null>;
+}) {
   const keymap = useKeymap();
   const { kind, stagger, press } = useKeyboardView();
   const name = useKeyName();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [opened, setOpened] = useState(false);
   const [selection, setSelection] = useState<Selection>(null);
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState<readonly Keymap[]>([]);
@@ -256,7 +258,8 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   listeners.current = { onKeyDown, onKeyUp, stopAll };
 
   useEffect(() => {
-    if (!opened) return;
+    // 押している間だけのキーは、ここを開くと離したことにする
+    runUiAction("keys-release");
     const down = (event: KeyboardEvent) => listeners.current.onKeyDown(event);
     const up = (event: KeyboardEvent) => listeners.current.onKeyUp(event);
     const blur = () => listeners.current.stopAll();
@@ -269,23 +272,19 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
       window.removeEventListener("blur", blur);
       listeners.current.stopAll();
     };
-  }, [opened]);
+  }, []);
 
-  const reset = () => {
-    setSelection(null);
-    setMessage("");
-    setHistory([]);
-    drag.dispose();
-  };
-
-  const open = () => {
-    // 押している間だけのキーは、この画面を開くと離したことにする
-    runUiAction("keys-release");
-    reset();
-    setOpened(true);
-    dialogRef.current?.showModal();
-  };
-  useUiAction("keymap", open);
+  useEffect(() => {
+    cancelRef.current = () => {
+      if (drag.cancel()) return true;
+      if (!selection) return false;
+      cancelSelection();
+      return true;
+    };
+    return () => {
+      cancelRef.current = null;
+    };
+  });
 
   const view: KeymapViewProps = {
     keymap, kind, stagger, name, selectedSlot, selectedCode, lit,
@@ -296,138 +295,105 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   const carriedPitch = carriedSlot === null ? undefined : KEY_PITCHES[carriedSlot];
 
   return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={(event) => {
-          // 閉じたあとにフォーカスが戻ると、次のSpaceが再生にならない
-          if (event.detail !== 0) event.currentTarget.blur();
-          open();
-        }}
-      >
-        キー配置を変える
-      </button>
-      <dialog
-        ref={dialogRef}
-        className="keymap"
-        aria-labelledby="keymap-title"
-        onCancel={(event) => {
-          if (drag.cancel()) event.preventDefault();
-          else if (selection) {
-            event.preventDefault();
-            cancelSelection();
-          }
-        }}
-        onClose={() => {
-          setOpened(false);
-          reset();
-        }}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <div className="keymap-head">
-          <h2 id="keymap-title">キー配置を変える</h2>
-          <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
-        </div>
-        <p>音をキーボードのキーへドラッグします。音を押してから、置きたいキーを押しても置けます。</p>
+    <div className="keymap" onContextMenu={(event) => event.preventDefault()}>
+      <p>音をキーボードのキーへドラッグします。音を押してから、置きたいキーを押しても置けます。</p>
 
-        <div className="keymap-tools">
-          <span role="group" aria-label="キーボードの種類">
-            {KINDS.map((each) => (
-              <button
-                key={each.kind}
-                type="button"
-                aria-pressed={kind === each.kind}
-                onClick={() => keyboardStore.set({ ...keyboardStore.get(), kind: each.kind })}
-              >
-                {each.label}
-              </button>
-            ))}
-          </span>
-          <span role="group" aria-label="キーのずれ方">
-            {STAGGERS.map((each) => (
-              <button
-                key={each.stagger}
-                type="button"
-                aria-pressed={stagger === each.stagger}
-                onClick={() => keyboardStore.set({ ...keyboardStore.get(), stagger: each.stagger })}
-              >
-                {each.label}
-              </button>
-            ))}
-          </span>
-          <span role="group" aria-label="よくある配置">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.name}
-                type="button"
-                title={preset.detail}
-                aria-pressed={sameNotes(keymap, preset.keymap)}
-                onClick={() => {
-                  commit(applyPreset(keymapStore.get(), preset.keymap));
-                  setSelection(null);
-                  setMessage(`配置を切り替えました。${preset.detail}`);
-                }}
-              >
-                {preset.name}
-              </button>
-            ))}
-          </span>
-          <span>
-            <button type="button" disabled={history.length === 0} onClick={undo}>元に戻す</button>
+      <div className="keymap-tools">
+        <span role="group" aria-label="キーボードの種類">
+          {KINDS.map((each) => (
             <button
+              key={each.kind}
               type="button"
+              aria-pressed={kind === each.kind}
+              onClick={() => keyboardStore.set({ ...keyboardStore.get(), kind: each.kind })}
+            >
+              {each.label}
+            </button>
+          ))}
+        </span>
+        <span role="group" aria-label="キーのずれ方">
+          {STAGGERS.map((each) => (
+            <button
+              key={each.stagger}
+              type="button"
+              aria-pressed={stagger === each.stagger}
+              onClick={() => keyboardStore.set({ ...keyboardStore.get(), stagger: each.stagger })}
+            >
+              {each.label}
+            </button>
+          ))}
+        </span>
+        <span role="group" aria-label="よくある配置">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              title={preset.detail}
+              aria-pressed={sameNotes(keymap, preset.keymap)}
               onClick={() => {
-                commit(DEFAULT_KEYMAP);
+                commit(applyPreset(keymapStore.get(), preset.keymap));
                 setSelection(null);
-                setMessage("初期配置に戻しました。");
+                setMessage(`配置を切り替えました。${preset.detail}`);
               }}
             >
-              初期配置に戻す
+              {preset.name}
             </button>
-          </span>
-        </div>
-
-        <KeymapNotes {...view}>
-          <div className="keymap-press" role="group" aria-label="上げ下げのキー">
-            <span aria-hidden="true">上げ下げのキー</span>
-            {PRESSES.map((each) => (
-              <button
-                key={each.press}
-                type="button"
-                aria-pressed={press === each.press}
-                onClick={() => keyboardStore.set({ ...keyboardStore.get(), press: each.press })}
-              >
-                {each.label}
-              </button>
-            ))}
-          </div>
-        </KeymapNotes>
-        <KeymapKeys {...view} />
-
-        <div className="keymap-result">
-          <p role="status">{message}</p>
+          ))}
+        </span>
+        <span>
+          <button type="button" disabled={history.length === 0} onClick={undo}>元に戻す</button>
           <button
             type="button"
-            disabled={selectedSlot === null || keymap[selectedSlot] === null}
-            onClick={() => selectedSlot !== null && remove(selectedSlot)}
+            onClick={() => {
+              commit(DEFAULT_KEYMAP);
+              setSelection(null);
+              setMessage("初期配置に戻しました。");
+            }}
           >
-            キーから外す
+            初期配置に戻す
           </button>
-        </div>
-        {/Win/.test(navigator.platform) && (
-          <p className="keymap-note">
-            WindowsでShiftを5回続けて押すと「固定キー機能」、右Shiftを8秒押し続けると「フィルターキー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。
-          </p>
-        )}
+        </span>
+      </div>
 
-        {/* 指やマウスの下に出す名札。置き先の判定の邪魔をしない */}
-        {drag.drag && carriedSlot !== null && (
-          <div className="keymap-ghost" aria-hidden="true" style={{ left: drag.drag.x, top: drag.drag.y }}>
-            {carriedPitch ? pitchName(carriedPitch) : SLOT_NAMES[carriedSlot]}
-          </div>
-        )}
-      </dialog>
-    </>
+      <KeymapNotes {...view}>
+        <div className="keymap-press" role="group" aria-label="上げ下げのキー">
+          <span aria-hidden="true">上げ下げのキー</span>
+          {PRESSES.map((each) => (
+            <button
+              key={each.press}
+              type="button"
+              aria-pressed={press === each.press}
+              onClick={() => keyboardStore.set({ ...keyboardStore.get(), press: each.press })}
+            >
+              {each.label}
+            </button>
+          ))}
+        </div>
+      </KeymapNotes>
+      <KeymapKeys {...view} />
+
+      <div className="keymap-result">
+        <p role="status">{message}</p>
+        <button
+          type="button"
+          disabled={selectedSlot === null || keymap[selectedSlot] === null}
+          onClick={() => selectedSlot !== null && remove(selectedSlot)}
+        >
+          キーから外す
+        </button>
+      </div>
+      {/Win/.test(navigator.platform) && (
+        <p className="keymap-note">
+          WindowsでShiftを5回続けて押すと「固定キー機能」、右Shiftを8秒押し続けると「フィルターキー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。
+        </p>
+      )}
+
+      {/* 指やマウスの下に出す名札。置き先の判定の邪魔をしない */}
+      {drag.drag && carriedSlot !== null && (
+        <div className="keymap-ghost" aria-hidden="true" style={{ left: drag.drag.x, top: drag.drag.y }}>
+          {carriedPitch ? pitchName(carriedPitch) : SLOT_NAMES[carriedSlot]}
+        </div>
+      )}
+    </div>
   );
 }
