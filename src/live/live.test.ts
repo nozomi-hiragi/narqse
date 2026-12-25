@@ -129,6 +129,31 @@ describe("押している間に曲が短くなる", () => {
   });
 });
 
+describe("録音のカウント中", () => {
+  function record(position: number | null) {
+    const placed: Note[] = [];
+    let time = 0;
+    const player = createPlayer({
+      engine: { noteOn: () => () => {}, position: () => position, isPlaying: () => true },
+      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150 }),
+      isRecording: () => true,
+      place: (note) => void placed.push(note),
+      onChange: () => {},
+      now: () => time,
+    });
+    player.press("a", "C4");
+    time = 100;
+    player.release("a");
+    return placed;
+  }
+  it("記録しないが、鳴り始めの直前は先頭にする", () => {
+    expect(record(-8)).toEqual([]);
+    expect(record(-0.6)).toEqual([]);
+    expect(record(null)).toEqual([]);
+    expect(record(-0.4)).toEqual([{ pitch: "C4", start: 0, length: 1 }]);
+  });
+});
+
 describe("MIDI", () => {
   it("ノートオンとオフだけを読む", () => {
     expect(parseMidi([0x91, 60, 100])).toEqual({ type: "on", channel: 1, note: 60 });

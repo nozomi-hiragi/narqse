@@ -140,6 +140,11 @@ const TONES: Record<MelodySound, Tone> = {
   },
 };
 
+/** 音符の終わりのあとに残る余韻（秒）。 */
+export function noteTail(sound: MelodySound): number {
+  return TONES[sound].tail;
+}
+
 const periodicWaves = new WeakMap<BaseAudioContext, Map<MelodySound, PeriodicWave>>();
 
 function periodicWave(ctx: BaseAudioContext, sound: MelodySound, harmonics: readonly number[]): PeriodicWave {
