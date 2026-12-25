@@ -10,6 +10,7 @@ import type { Engine } from "../core/types";
 import { keymapGuide, keyName } from "../live/keymap";
 import { DEFAULT_START, canShift, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
+import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, keyToPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
@@ -117,6 +118,20 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       unsubscribe();
       player.silence();
     };
+  }, [engine, player]);
+
+  // スマホなど、画面の外から弾く口を置く
+  useEffect(() => {
+    setLiveInput(
+      createLiveInput({
+        player,
+        engine,
+        getSong: () => latest.current.song,
+        isRecording: () => latest.current.recording,
+        act: (name, input) => latest.current.act(name, input),
+      }),
+    );
+    return () => setLiveInput(null);
   }, [engine, player]);
 
   // 押している指やマウスごとに、鍵盤の上を滑らせた先へ音を移す

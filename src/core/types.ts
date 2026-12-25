@@ -51,6 +51,8 @@ export interface Engine extends Transport {
   /** 停止中だけ試聴音を鳴らす。再生中は何もしない。 */
   previewDrum(sound: DrumSound): void;
   previewNote(pitch: Pitch): void;
+  /** 外から叩いたドラム用。再生中も鳴る。 */
+  hitDrum(sound: DrumSound): void;
   /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
   noteOn(pitch: Pitch): () => void;
   /**

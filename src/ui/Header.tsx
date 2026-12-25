@@ -9,6 +9,7 @@ import type { Act } from "./App";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
+import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
 import { SongsDialog } from "./SongsDialog";
 
@@ -62,6 +63,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
         </button>
         <ExportButton song={song} onError={onError} />
         <ConnectDialog client={client} />
+        <PhoneDialog />
         <HelpDialog />
       </div>
     </header>

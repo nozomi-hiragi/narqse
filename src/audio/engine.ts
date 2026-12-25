@@ -464,6 +464,12 @@ export function createEngine(
     previewNote(pitch) {
       preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3, getSong().melodySound));
     },
+    hitDrum(sound) {
+      const { ctx, drums } = getGraph();
+      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime);
+      if (ctx.state === "running") begin();
+      else void resume(ctx).then((running) => running && begin());
+    },
     noteOn(pitch) {
       const { ctx, melody } = getGraph();
       let release: (() => void) | undefined;
