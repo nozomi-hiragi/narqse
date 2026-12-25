@@ -24,6 +24,7 @@ import { useStore } from "./store";
 import { runUiAction, useUiAction } from "./uiActions";
 import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
+import { useShortcutLabel } from "./useShortcuts";
 import { useThrough } from "./useThrough";
 import "./keyboard.css";
 
@@ -40,6 +41,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [start, setStart] = useState(DEFAULT_START);
   const keymap = useKeymap();
   const name = useKeyName();
+  const typingKey = useShortcutLabel()("typing");
   const [input] = useState(createKeyInput);
   const [offset, setOffset] = useState(0);
   const shown = narrow ? windowPitches(start) : offsetPitches(offset);
@@ -109,6 +111,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     input.releaseHolds();
     resetPitch();
   };
+  // 始めたキーを押し続けても、くり返しのkeydownでは鳴らない
+  useUiAction("typing-start", () => changeTyping(true));
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -238,7 +242,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         <button
           type="button"
           className="typing"
-          data-hint="パソコンのキーで音を鳴らせるようにします。Escで終わります。"
+          data-hint={`パソコンのキーで音を鳴らせるようにします。${typingKey ? `${typingKey}キーでも始められます。` : ""}Escで終わります。`}
           aria-pressed={typing}
           onClick={(event) => {
             changeTyping(!latest.current.typing);

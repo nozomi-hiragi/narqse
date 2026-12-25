@@ -1,11 +1,9 @@
-/* 見た目は「ヘルプ」の画面にそろえる */
-dialog.keymap { box-sizing: border-box; width: min(62rem, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 12px 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-x: hidden; overflow-wrap: anywhere; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-dialog.keymap::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
-.keymap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-dialog.keymap h2 { margin: 0; font-size: 18px; color: var(--text); }
-dialog.keymap p { margin: 4px 0; font-size: 14px; }
+/* 設定の「キーボードで弾く」の中身 */
+.pages-body .keymap { font-size: 16px; line-height: normal; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pages-body .keymap p { margin: 0 0 4px; font-size: 14px; }
 .keymap button { touch-action: none; }
-.keymap kbd { font: bold 11px/1.2 system-ui, sans-serif; }
+/* help.css のキーの見た目は使わない */
+.pages-body .keymap kbd { display: inline; min-width: 0; padding: 0; border: 0; background: none; font: bold 11px/1.2 system-ui, sans-serif; }
 
 .keymap-tools { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 6px 0; }
 .keymap-tools > span { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -17,7 +15,7 @@ dialog.keymap p { margin: 4px 0; font-size: 14px; }
 .keymap .keymap-piano button { flex: 1; min-width: 0; height: var(--key-height); box-sizing: border-box; padding: 0 0 3px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 3px 3px 6px 6px; background: #dfe2ea; color: var(--on-accent); }
 .keymap .keymap-piano button.black { position: absolute; top: 0; z-index: 1; height: calc(var(--key-height) * 0.62); padding: 0; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); }
 .keymap-piano kbd { max-width: 100%; min-height: 1.2em; overflow-wrap: anywhere; }
-.keymap-piano .black kbd { font-size: 9px; }
+.pages-body .keymap-piano .black kbd { font-size: 9px; }
 .keymap-piano span { display: flex; flex-direction: column; align-items: center; font-size: 12px; line-height: 1.2; }
 .keymap-piano small { font-size: 9px; }
 /* 置いていない音と機能は、点線の枠で目立たせる */
@@ -31,7 +29,7 @@ dialog.keymap p { margin: 4px 0; font-size: 14px; }
 .keymap-press button { padding: 2px 10px; font-size: 13px; }
 .keymap-press button[aria-pressed="true"] { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
 .keymap-actions button { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-color: var(--recording); font-size: 13px; }
-.keymap-actions kbd { padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; }
+.pages-body .keymap .keymap-actions kbd { padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; }
 
 /* キーボードの絵。キーは位置と大きさを指定して置く */
 .keymap-board { padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
@@ -60,9 +58,9 @@ dialog.keymap p { margin: 4px 0; font-size: 14px; }
 
 .keymap-result { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 /* 高さを固定して、知らせで画面がずれないようにする */
-dialog.keymap .keymap-result p { flex: 1; min-width: 0; height: 2.8em; margin: 0; overflow: hidden; line-height: 1.4; }
+.pages-body .keymap .keymap-result p { flex: 1; min-width: 0; height: 2.8em; margin: 0; overflow: hidden; line-height: 1.4; }
 .keymap-result button { flex: none; }
-dialog.keymap .keymap-note { font-size: 12px; color: var(--muted); }
+.pages-body .keymap .keymap-note { font-size: 12px; color: var(--muted); }
 .keymap-ghost { position: fixed; z-index: 10; transform: translate(-50%, -130%); padding: 3px 10px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: bold; white-space: nowrap; pointer-events: none; }
 
 /* せまい画面では横にスクロールする。中はドラッグせず、押して選んで置く（useKeymapDrag.tsと合わせる） */

@@ -5,11 +5,11 @@ import type { Act } from "./App";
 import { EffectsPanel } from "./EffectsPanel";
 import { HintLine } from "./HintLine";
 import { KeyboardPanel } from "./KeyboardPanel";
-import { KeymapDialog } from "./KeymapDialog";
 import { activityStores, PANEL_NAMES, PANELS, panelStore, useShort, type Panel } from "./layoutState";
 import { MixerPanel } from "./MixerPanel";
 import { RecordingPanel } from "./RecordingPanel";
 import { useStore } from "./store";
+import { runUiAction } from "./uiActions";
 import "./bottom-panel.css";
 
 /** 下のパネル。音や録音が止まらないように、どれも常に置いて、出さないものは隠す。 */
@@ -44,10 +44,20 @@ export function BottomPanel({ song, engine, recorder, act }: {
           ))}
         </div>
         <HintLine />
-        {/* キー配置の画面はメニューからも開くので、ボタンを出さないときも置いておく */}
-        <div className="bottom-keymap" data-show={panel === "keyboard"}>
-          <KeymapDialog engine={engine} />
-        </div>
+        {panel === "keyboard" && (
+          <button
+            type="button"
+            className="bottom-keymap"
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              // 閉じたあとにフォーカスが戻ると、次のSpaceが再生にならない
+              if (event.detail !== 0) event.currentTarget.blur();
+              runUiAction("keymap");
+            }}
+          >
+            キー配置を変える
+          </button>
+        )}
         <button
           type="button"
           className="bottom-toggle"

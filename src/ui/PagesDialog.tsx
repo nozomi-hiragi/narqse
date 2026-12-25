@@ -12,13 +12,15 @@ export interface DialogPage {
 }
 
 /** 左に項目の一覧、右に選んだ項目の中身を出す画面。せまい画面では、一覧を上の選択欄にする。 */
-export function PagesDialog({ id, title, action, pages, onCancel, onClose }: {
+export function PagesDialog({ id, title, action, pages, wide = false, onCancel, onClose }: {
   /** 部品のidの頭に付ける名前。 */
   id: string;
   title: string;
   /** この名前で呼ばれたら開く。前に見ていた項目から始める。 */
   action: UiAction;
   pages: readonly DialogPage[];
+  /** キーボードの絵など、幅の要る項目がある画面。 */
+  wide?: boolean;
   /** Escで閉じようとしたとき。閉じないときは、falseを返す。 */
   onCancel?(): boolean;
   /** 閉じたときと、項目を替えたとき。 */
@@ -27,11 +29,15 @@ export function PagesDialog({ id, title, action, pages, onCancel, onClose }: {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(pages[0]!.id);
+  /** 閉じている間は中身を置かず、キーを受け取らないようにする。 */
+  const [opened, setOpened] = useState(false);
   const page = pages.find((each) => each.id === current) ?? pages[0]!;
 
   const open = () => {
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    setOpened(true);
   };
   useUiAction(action, open);
 
@@ -48,12 +54,15 @@ export function PagesDialog({ id, title, action, pages, onCancel, onClose }: {
   return (
     <dialog
       ref={dialogRef}
-      className="help pages"
+      className={wide ? "help pages pages-wide" : "help pages"}
       aria-labelledby={`${id}-title`}
       onCancel={(event) => {
         if (onCancel?.() === false) event.preventDefault();
       }}
-      onClose={onClose}
+      onClose={() => {
+        setOpened(false);
+        onClose?.();
+      }}
     >
       {pages.map((each) => each.action && (
         <PageAction
@@ -86,7 +95,7 @@ export function PagesDialog({ id, title, action, pages, onCancel, onClose }: {
         <div ref={bodyRef} className="help-body pages-body" tabIndex={0} role="region" aria-labelledby={`${id}-page-title`}>
           <h3 id={`${id}-page-title`}>{page.title}</h3>
           {/* 項目を替えたら、折りたたみの開き具合を持ち越さない */}
-          <Fragment key={page.id}>{page.content}</Fragment>
+          {opened && <Fragment key={page.id}>{page.content}</Fragment>}
         </div>
       </div>
     </dialog>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { ownerOf, strokeOf, type CommandId } from "../live/shortcuts";
+import { ownerOf, strokeLabel, strokeOf, type CommandId } from "../live/shortcuts";
 import { createShortcutsStore } from "../storage/shortcuts";
 
 export const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -9,6 +9,15 @@ export const shortcutsStore = createShortcutsStore(undefined, isMac);
 
 export function useShortcuts() {
   return useSyncExternalStore(shortcutsStore.subscribe, shortcutsStore.get);
+}
+
+/** 操作の1つめのキーの表示。なければundefined。 */
+export function useShortcutLabel(): (command: CommandId) => string | undefined {
+  const shortcuts = useShortcuts();
+  return (command) => {
+    const stroke = shortcuts[command][0];
+    return stroke === undefined ? undefined : strokeLabel(stroke, isMac);
+  };
 }
 
 /** 文字を打つ場所。入力欄の「元に戻す」などを奪わない。 */
@@ -37,6 +46,8 @@ export function useShortcutKeys(handlers: Record<CommandId, () => void>): void {
       }
       if (open && (id === "help" || id === "settings")) return;
       event.preventDefault();
+      // 設定やヘルプの間は、後ろの曲を変えない
+      if (document.querySelector("dialog.pages[open]")) return;
       if (event.repeat && id !== "undo" && id !== "redo") return;
       latest.current[id]();
     };

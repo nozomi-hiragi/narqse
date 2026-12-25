@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Engine } from "../core/types";
 import { ACTIONS, keymapGuide, NOTE_SLOTS, slotOf, type Keymap } from "../live/keymap";
 import type { PressMode } from "../live/keyInput";
 import {
@@ -15,8 +16,8 @@ import {
   strokeWarning,
   type CommandId,
 } from "../live/shortcuts";
+import { KeymapEditor } from "./KeymapEditor";
 import { PagesDialog, type DialogPage } from "./PagesDialog";
-import { runUiAction } from "./uiActions";
 import { keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { isMac, shortcutsStore, useShortcuts } from "./useShortcuts";
 import "./settings.css";
@@ -117,7 +118,7 @@ function useShortcutEditor() {
       return;
     }
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    const pressed = { ...waiting, stroke, performs: plain && slotOf(event.code, keymapStore.get()) !== null };
+    const pressed = { ...waiting, stroke, performs: plain && waiting.id !== "typing" && slotOf(event.code, keymapStore.get()) !== null };
     setWaiting(null);
     const other = ownerOf(shortcutsStore.get(), stroke);
     if (other === null || other === waiting.id) return assign(pressed);
@@ -358,42 +359,13 @@ function FixedKeys() {
   );
 }
 
-function KeyboardPage() {
-  const keymap = useKeymap();
-  const name = useKeyName();
-  const guide = keymapGuide(keymap, name);
-  const change = (event: MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.closest("dialog")?.close();
-    runUiAction("keymap");
-  };
-  return (
-    <>
-      <p>パソコンのキーを鍵盤にして弾くときの、キーの置き場所です。</p>
-      {guide ? (
-        <ul className="settings-guide">
-          {guide.map(({ keys, sound }) => (
-            <li key={sound}>
-              {keys.map((key) => (
-                <kbd key={key}>{key}</kbd>
-              ))}
-              {sound}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>自分で変えた配置です。</p>
-      )}
-      <button type="button" aria-haspopup="dialog" onClick={change}>キー配置を変える…</button>
-    </>
-  );
-}
-
 /** 設定の画面。項目は pages に足すと増える。 */
-export function SettingsDialog() {
+export function SettingsDialog({ engine }: { engine: Engine }) {
+  const cancelKeymap = useRef<(() => boolean) | null>(null);
   const editor = useShortcutEditor();
   const pages: readonly DialogPage[] = [
     { id: "shortcuts", title: "ショートカットキー", action: "shortcuts", content: <ShortcutsPage editor={editor} /> },
-    { id: "keyboard", title: "キーボードで弾く", content: <KeyboardPage /> },
+    { id: "keyboard", title: "キーボードで弾く", action: "keymap", content: <KeymapEditor engine={engine} cancelRef={cancelKeymap} /> },
   ];
   return (
     <PagesDialog
@@ -401,7 +373,9 @@ export function SettingsDialog() {
       title="設定"
       action="settings"
       pages={pages}
+      wide
       onCancel={() => {
+        if (cancelKeymap.current?.()) return false;
         if (!editor.waiting && !editor.conflict) return true;
         editor.abandon();
         return false;
