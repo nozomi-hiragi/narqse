@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_KEYMAP, PIANO_KEYMAP } from "../live/keymap";
-import { createKeymapStore, KEYMAP_KEY } from "./keymap";
+import { DEFAULT_KEYMAP, NOTE_SLOTS, PIANO_KEYMAP } from "../live/keymap";
+import { createKeyboardStore, createKeymapStore, KEYBOARD_KEY, KEYMAP_KEY } from "./keymap";
 
 function memory(initial?: string) {
   const data = new Map<string, string>(initial === undefined ? [] : [[KEYMAP_KEY, initial]]);
@@ -25,7 +25,7 @@ describe("キー配置の保存", () => {
   });
   it("壊れている、重複、使えないキーは初期値にする", () => {
     const duplicated = [...PIANO_KEYMAP.slice(0, -1), "KeyZ"];
-    const blocked = [...PIANO_KEYMAP.slice(0, -1), "Slash"];
+    const blocked = [...PIANO_KEYMAP.slice(0, -1), "Space"];
     for (const raw of ["{", "null", "[]", JSON.stringify(duplicated), JSON.stringify(blocked)]) {
       expect(createKeymapStore(memory(raw)).get()).toEqual(DEFAULT_KEYMAP);
     }
@@ -33,6 +33,17 @@ describe("キー配置の保存", () => {
   it("前の形（10個の配列）は初期値にする", () => {
     const old = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyZ", "KeyX"];
     expect(createKeymapStore(memory(JSON.stringify(old))).get()).toEqual(DEFAULT_KEYMAP);
+  });
+  it("音だけの前の配置は、機能を足して読む", () => {
+    const notes = PIANO_KEYMAP.slice(0, NOTE_SLOTS);
+    expect(createKeymapStore(memory(JSON.stringify(notes))).get()).toEqual(PIANO_KEYMAP);
+    const four = PIANO_KEYMAP.slice(0, -1);
+    expect(createKeymapStore(memory(JSON.stringify(four))).get()).toEqual(PIANO_KEYMAP);
+    // 補うキーが使われていたら、キーなしにする
+    const used = ["Backspace", ...notes.slice(1)];
+    expect(createKeymapStore(memory(JSON.stringify(used))).get()).toEqual([...used, "ShiftLeft", "ShiftRight", null, null, null]);
+    const broken = [...notes.slice(0, -1), "Space"];
+    expect(createKeymapStore(memory(JSON.stringify(broken))).get()).toEqual(DEFAULT_KEYMAP);
   });
   it("読み書きできなくても、その場では使える", () => {
     const fail = () => {
@@ -44,5 +55,25 @@ describe("キー配置の保存", () => {
       store.set(PIANO_KEYMAP);
       expect(store.get()).toEqual(PIANO_KEYMAP);
     }
+  });
+});
+
+describe("キーボードの見せ方の保存", () => {
+  it("選んでいなければ言語で決め、選んだら残る", () => {
+    const storage = memory();
+    const store = createKeyboardStore(storage, "ja-JP");
+    expect(store.get()).toEqual({ kind: "jis", stagger: "row" });
+    store.set({ kind: "us", stagger: "grid" });
+    expect(createKeyboardStore(storage, "ja").get()).toEqual({ kind: "us", stagger: "grid" });
+  });
+  it("無い項目や壊れた項目だけ、初期値にする", () => {
+    const load = (raw: string) => {
+      const storage = memory();
+      storage.setItem(KEYBOARD_KEY, raw);
+      return createKeyboardStore(storage, "en-US").get();
+    };
+    expect(load('{"stagger":"column"}')).toEqual({ kind: "us", stagger: "column" });
+    expect(load('{"kind":"jis","stagger":"wave"}')).toEqual({ kind: "jis", stagger: "row" });
+    for (const raw of ["{", '"jis"', "null"]) expect(load(raw)).toEqual({ kind: "us", stagger: "row" });
   });
 });

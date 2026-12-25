@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  actionOf,
+  applyPreset,
   assignKey,
   DEFAULT_KEYMAP,
+  keymapGuide,
   keymapSchema,
-  keyName,
+  NOTE_SLOTS,
   PIANO_KEYMAP,
   PRESETS,
   rejectReason,
+  sameNotes,
+  slotOf,
+  SYMBOL_KEYMAP,
 } from "./keymap";
 
 describe("割り当て", () => {
@@ -31,14 +37,14 @@ describe("割り当て", () => {
   });
   it("使えないキーは割り当てない", () => {
     const blocked = [
-      "Space", "Enter", "NumpadEnter", "Escape", "Tab", "ArrowUp", "ShiftLeft", "ControlRight", "AltLeft",
-      "MetaLeft", "CapsLock", "F1", "F12", "Lang1", "Lang2", "Convert", "NonConvert", "KanaMode", "Slash", "",
+      "Space", "Enter", "NumpadEnter", "Escape", "Tab", "ArrowUp", "ControlRight", "AltLeft",
+      "MetaLeft", "CapsLock", "F1", "F12", "Lang1", "Lang2", "Convert", "NonConvert", "KanaMode", "",
     ];
     for (const code of blocked) {
       expect(rejectReason(code), code).not.toBeNull();
       expect(assignKey(DEFAULT_KEYMAP, 0, code).keymap).toBe(DEFAULT_KEYMAP);
     }
-    for (const code of ["KeyF", "IntlRo", "IntlYen", "Digit1", "Numpad5", "Backspace"]) {
+    for (const code of ["KeyF", "IntlRo", "IntlYen", "Digit1", "Numpad5", "Backspace", "ShiftLeft", "ShiftRight", "Slash"]) {
       expect(rejectReason(code), code).toBeNull();
     }
   });
@@ -56,13 +62,38 @@ describe("検証と表示名", () => {
     ];
     for (const value of bad) expect(keymapSchema.safeParse(value).success).toBe(false);
   });
-  it("刻印の表があればその文字、なければcodeから作る", () => {
-    expect(keyName("KeyA")).toBe("A");
-    expect(keyName("KeyA", new Map([["KeyA", "q"]]))).toBe("Q");
-    expect(keyName("Digit1")).toBe("1");
-    expect(keyName("Comma", null)).toBe(",");
-    expect(keyName("IntlYen")).toBe("¥");
-    expect(keyName("Numpad3")).toBe("テンキー3");
-    expect(keyName("Backspace")).toBe("Backspace");
+});
+
+describe("機能とプリセット", () => {
+  it("キーから音や機能を引く", () => {
+    expect(slotOf("KeyZ", DEFAULT_KEYMAP)).toBe(0);
+    expect(slotOf("Comma", DEFAULT_KEYMAP)).toBeNull();
+    expect(actionOf("ShiftLeft", DEFAULT_KEYMAP)).toEqual({ type: "shift", semitones: -12 });
+    expect(actionOf("ShiftRight", DEFAULT_KEYMAP)).toEqual({ type: "shift", semitones: 12 });
+    expect(actionOf("Backspace", DEFAULT_KEYMAP)).toEqual({ type: "reset" });
+    expect(actionOf("KeyZ", DEFAULT_KEYMAP)).toBeNull();
+    expect(actionOf("Comma", DEFAULT_KEYMAP)).toBeNull();
+    expect(assignKey(DEFAULT_KEYMAP, NOTE_SLOTS + 2, "Comma").keymap[NOTE_SLOTS + 2]).toBe("Comma");
+  });
+  it("記号の配置はG5まで", () => {
+    expect([29, 30, 31, 32].map((slot) => SYMBOL_KEYMAP[slot])).toEqual(["BracketLeft", "Equal", "BracketRight", null]);
+  });
+  it("プリセットは、利用者の機能のキーを残す。音が使うキーの機能は外す", () => {
+    let mine = assignKey(DEFAULT_KEYMAP, NOTE_SLOTS + 2, "Comma").keymap;
+    mine = assignKey(mine, NOTE_SLOTS + 3, "BracketLeft").keymap;
+    expect(applyPreset(mine, PIANO_KEYMAP).slice(NOTE_SLOTS)).toEqual(["ShiftLeft", "ShiftRight", "Comma", "BracketLeft", "Backspace"]);
+    const symbols = applyPreset(mine, SYMBOL_KEYMAP);
+    expect(symbols.slice(NOTE_SLOTS)).toEqual(["ShiftLeft", "ShiftRight", "Comma", null, "Backspace"]);
+    expect(sameNotes(symbols, SYMBOL_KEYMAP)).toBe(true);
+    expect(keymapSchema.safeParse(symbols).success).toBe(true);
+  });
+  it("弾き方の説明は、音だけで決める", () => {
+    const name = (code: string) => code;
+    expect(keymapGuide(assignKey(DEFAULT_KEYMAP, NOTE_SLOTS, null).keymap, name)).not.toBeNull();
+    expect(keymapGuide(SYMBOL_KEYMAP, name)?.[2]).toEqual({
+      keys: ["KeyQ〜KeyP", "BracketLeft", "BracketRight"],
+      sound: "C4〜G5の白鍵",
+    });
+    expect(keymapGuide(assignKey(PIANO_KEYMAP, 0, null).keymap, name)).toBeNull();
   });
 });

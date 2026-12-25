@@ -3,6 +3,17 @@ import type { Keymap } from "./keymap";
 
 const LOW = pitchMidi(PITCHES[0]);
 const HIGH = pitchMidi(PITCHES.at(-1)!);
+/** 弾く高さを変えられる幅（半音）。 */
+const MAX_OFFSET = 24;
+
+/** 半音ずらした音。曲で使える範囲の外はnull。 */
+export function shiftPitch(pitch: Pitch, semitones: number): Pitch | null {
+  return PITCHES[PITCHES.indexOf(pitch) + semitones] ?? null;
+}
+
+export function clampOffset(semitones: number): number {
+  return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, semitones));
+}
 
 /** どのMIDI番号も、曲で使える音のどれかにする。範囲外だけをオクターブ単位で中に入れる。 */
 export function midiToPitch(midi: number): Pitch {
