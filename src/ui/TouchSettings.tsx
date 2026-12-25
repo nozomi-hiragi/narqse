@@ -6,7 +6,7 @@ import type { Act } from "./App";
 import { editorStore, notePart } from "./layoutState";
 import { useStore } from "./store";
 import {
-  fits, LAYOUT_NAMES, LAYOUTS, layoutStore, SIZE_NAMES, sizeStore, SLIDES, slideName, slideStore, turnStore, type Box, type Size,
+  AUTO_COLS, colsRange, colsStore, fits, LAYOUT_NAMES, LAYOUTS, layoutStore, SIZE_NAMES, sizeStore, SLIDES, slideName, slideStore, turnStore, type Box, type Size,
 } from "./touchState";
 
 /** 選ぶものは、回転に付いてこない select を使わず、ボタンを並べる。 */
@@ -32,6 +32,8 @@ function Choices<T extends string>({ label, value, options, onSelect, disabled }
 }
 
 export function TouchSettings({ song, act, box }: { song: Song; act: Act; box: Box }) {
+  const cols = colsStore(box);
+  const { min, max } = colsRange(box.width);
   const part = notePart(useStore(editorStore));
   const bass = part === "bass";
   const sounds = bass ? BASS_SOUNDS : MELODY_SOUNDS;
@@ -68,6 +70,15 @@ export function TouchSettings({ song, act, box }: { song: Song; act: Act; box: B
         value={useStore(sizeStore)}
         options={(Object.keys(SIZE_NAMES) as Size[]).map((id) => [id, SIZE_NAMES[id]] as const)}
         onSelect={(id) => sizeStore.set(id)}
+      />
+      <Choices
+        label="パッドの列の数（縦長と横長の画面で、別々に覚えます）"
+        value={String(useStore(cols))}
+        options={[
+          [String(AUTO_COLS), "自動"] as const,
+          ...Array.from({ length: max - min + 1 }, (_, index) => [String(min + index), String(min + index)] as const),
+        ]}
+        onSelect={(count) => cols.set(Number(count))}
       />
       <Choices
         label="指を上下に動かすと"

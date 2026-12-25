@@ -8,7 +8,7 @@ export interface Store<T> {
 }
 
 /** 画面の部品どうしで分け合う値。key を渡すと、ブラウザに覚えておく。 */
-export function createStore<T extends string | boolean>(initial: T, key?: string, parse?: (text: string) => T | null): Store<T> {
+export function createStore<T extends string | number | boolean>(initial: T, key?: string, parse?: (text: string) => T | null): Store<T> {
   let value = initial;
   const listeners = new Set<() => void>();
   if (key && parse) {
