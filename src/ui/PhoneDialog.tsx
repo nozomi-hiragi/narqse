@@ -5,7 +5,9 @@ import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
 import { canHost, createHostLink } from "../phone/ufragLink";
 import { forgetPhones, rememberedPhones } from "../phone/remember";
-import { useUiAction } from "./uiActions";
+import type { Updates } from "../pwa/updates";
+import { runUiAction, useUiAction } from "./uiActions";
+import { useUpdateState } from "./UpdateDialog";
 import "./phone-dialog.css";
 
 const source = (id: number) => `phone:${id}`;
@@ -125,7 +127,8 @@ function AddressForm({ value, open, onSave }: { value: string; open: boolean; on
 }
 
 /** 「スマホで弾く（ベータ）」の画面。つながったあとは、画面を閉じても続く。 */
-export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean): void }) {
+export function PhoneDialog({ updates, onConnected }: { updates: Updates; onConnected?(connected: boolean): void }) {
+  const updateReady = useUpdateState(updates).phase === "ready";
   const [address, setAddress] = useState(savedAddress);
   const addressRef = useRef(address);
   const [host] = useState(() => createPhoneHost(() => addressRef.current));
@@ -189,6 +192,20 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
         </>
       ) : (
         <>
+          {updateReady && (
+            <p className="connect-row">
+              <span>新しい版があります。スマホ側の画面はいつも最新なので、先に更新するとつながりやすくなります。</span>
+              <button
+                type="button"
+                onClick={() => {
+                  dialogRef.current?.close();
+                  runUiAction("update");
+                }}
+              >
+                更新の画面を開く
+              </button>
+            </p>
+          )}
           {state.message !== null && <p role="alert">{state.message}</p>}
           {state.phase === "preparing" && <p role="status">準備しています…</p>}
           {state.phase === "connecting" && (

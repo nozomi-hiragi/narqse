@@ -4,12 +4,14 @@ import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { Engine, SaveStatus } from "../core/types";
+import type { Pwa } from "../pwa/start";
 import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
 import { AboutDialog } from "./AboutDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
+import { InstallDialog } from "./InstallDialog";
 import { PANEL_NAMES, PANELS, panelStore, useCompact } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
@@ -17,6 +19,7 @@ import { PresetDialog } from "./PresetDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { SongsDialog } from "./SongsDialog";
 import { useStore } from "./store";
+import { UpdateDialog, useUpdateState } from "./UpdateDialog";
 import { runUiAction, useUiAction, type UiAction } from "./uiActions";
 import { useMajorOnly } from "./useMajorOnly";
 import { useShortcutLabel } from "./useShortcuts";
@@ -38,6 +41,7 @@ interface Props {
   act: Act;
   client: Client;
   songs: SongLibrary;
+  pwa: Pwa;
   onError(message: string | null): void;
 }
 
@@ -47,7 +51,7 @@ const blur = (event: MouseEvent<HTMLElement>) => {
 };
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
-export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, onError }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, onError }: Props) {
   const compact = useCompact();
   const { name: songName } = useSyncExternalStore(
     useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
@@ -58,6 +62,12 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     () => client.getState().status === "connected",
   );
   const [phoneConnected, setPhoneConnected] = useState(false);
+  const update = useUpdateState(pwa.updates).phase;
+  const updateReady = update === "ready";
+  const installWay = useSyncExternalStore(
+    useCallback((listener: () => void) => pwa.installer.subscribe(listener), [pwa]),
+    () => pwa.installer.getWay(),
+  );
   const panel = useStore(panelStore);
   const [majorOnly, setMajorOnly] = useMajorOnly();
   const exporting = useExportWav(song, onError);
@@ -114,6 +124,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     call("はじめての案内", "tour"),
     call("ショートカットキー…", "shortcuts"),
     separator,
+    ...(installWay !== "none" ? [call("アプリとして入れる…", "install")] : []),
+    ...(update !== "unavailable" ? [call(updateReady ? "新しい版に更新…" : "更新を確認…", "update")] : []),
     call("Narqseについて…", "about"),
   ];
   const connected = aiConnected || phoneConnected;
@@ -123,6 +135,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     name: "メニュー",
     label: <span aria-hidden="true">☰</span>,
     marked: connected,
+    notice: updateReady ? "新しい版があります" : undefined,
     entries: [
       { type: "heading", label: `曲：${songName}（${SAVE_TEXT[saveStatus]}）` },
       { type: "heading", label: "ファイル" },
@@ -212,6 +225,19 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
             </h1>
             <MenuBar menus={menus} label="メニューバー" />
             <span className="header-status" role="status">{exporting ? "WAVを書き出し中…" : ""}</span>
+            {updateReady && (
+              <button
+                type="button"
+                className="header-update"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  blur(event);
+                  runUiAction("update");
+                }}
+              >
+                新しい版があります
+              </button>
+            )}
             <button
               type="button"
               className="header-song"
@@ -273,10 +299,12 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
       <SongsDialog songs={songs} onError={onError} />
       <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
       <ConnectDialog client={client} />
-      <PhoneDialog onConnected={setPhoneConnected} />
+      <PhoneDialog updates={pwa.updates} onConnected={setPhoneConnected} />
       <HelpDialog />
       <SettingsDialog engine={engine} />
-      <AboutDialog />
+      <AboutDialog updates={pwa.updates} />
+      <UpdateDialog updates={pwa.updates} />
+      <InstallDialog installer={pwa.installer} />
     </header>
   );
 }

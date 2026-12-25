@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { BUILD_INFO, REPOSITORY, type Licenses } from "../about";
+import type { Updates } from "../pwa/updates";
 import { useUiAction } from "./uiActions";
+import { UpdateStatus } from "./UpdateDialog";
 import "./about.css";
 
 /** 「Narqseについて」の画面。ライセンスの全文は長いので、開いたときに読み込む。 */
-export function AboutDialog() {
+export function AboutDialog({ updates }: { updates: Updates }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [licenses, setLicenses] = useState<Licenses | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,6 +46,10 @@ export function AboutDialog() {
               </dd>
             </>
           )}
+          <dt>更新</dt>
+          <dd>
+            <UpdateStatus updates={updates} />
+          </dd>
           <dt>ソースコード</dt>
           <dd>
             <a href={REPOSITORY} target="_blank" rel="noopener noreferrer">GitHubで見る</a>
