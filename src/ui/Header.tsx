@@ -1,7 +1,10 @@
 import { useState } from "react";
+import type { Client } from "../../qizu/app/client";
+import { renderSong } from "../audio/render";
 import { TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { SaveStatus } from "../core/types";
 import type { Act } from "./App";
+import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
@@ -17,26 +20,61 @@ interface Props {
   canRedo: boolean;
   saveStatus: SaveStatus;
   act: Act;
+  client: Client;
+  onError(message: string | null): void;
 }
 
-export function Header({ song, playing, canUndo, canRedo, saveStatus, act }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, act, client, onError }: Props) {
   return (
     <header className="header">
-      <h1 className="logo">
-        Narqse <small>ならせ</small>
-      </h1>
-      <button type="button" className="play" onClick={() => void act(playing ? "stop" : "play")}>
-        <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
-      </button>
-      <Tempo tempo={song.tempo} act={act} />
-      <VolumeSlider label="全体の音量" target="master" value={song.volumes.master} act={act} />
+      <div className="header-main">
+        <h1 className="logo">
+          Narqse <small>ならせ</small>
+        </h1>
+        <button type="button" className="play" onClick={() => void act(playing ? "stop" : "play")}>
+          <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
+        </button>
+        <Tempo tempo={song.tempo} act={act} />
+        <VolumeSlider label="全体の音量" target="master" value={song.volumes.master} act={act} />
+        <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
+      </div>
       <div className="actions">
         <button type="button" disabled={!canUndo} onClick={() => void act("undo")}>↶ 元に戻す</button>
         <button type="button" disabled={!canRedo} onClick={() => void act("redo")}>↷ やり直す</button>
         <button type="button" onClick={() => void act("clear_song")}>全部消す</button>
+        <ExportButton song={song} onError={onError} />
+        <ConnectDialog client={client} />
       </div>
-      <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
     </header>
+  );
+}
+
+/** 書き出すループの回数。 */
+const EXPORT_LOOPS = 2;
+
+function ExportButton({ song, onError }: { song: Song; onError(message: string | null): void }) {
+  const [busy, setBusy] = useState(false);
+  const exportWav = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      const url = URL.createObjectURL(await renderSong(song, EXPORT_LOOPS));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "narqse.wav";
+      link.click();
+      // すぐ解放すると、ダウンロードが始まる前に消えるブラウザがある
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (cause) {
+      onError(`WAVで書き出せませんでした（${cause instanceof Error ? cause.message : String(cause)}）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" disabled={busy} onClick={() => void exportWav()}>
+      {busy ? "書き出し中…" : "WAVで書き出す"}
+    </button>
   );
 }
 

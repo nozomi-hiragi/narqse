@@ -4,7 +4,7 @@
 
 公開版: https://nozomi-hiragi.github.io/narqse/
 
-ドラムとメロディをマス目に打ち込み、ループ再生できます。テンポと音量の調整、元に戻す／やり直す、自動保存に対応しています。
+ドラムとメロディをマス目に打ち込み、ループ再生できます。テンポと音量の調整、元に戻す／やり直す、自動保存、WAVの書き出しに対応しています。PC内のAIエージェントから操作することもできます（画面の「AIとつなぐ」）。
 
 ## 動かし方
 
@@ -26,6 +26,7 @@ npm run dev
 - `src/audio/`: Web Audioでの再生と音色の合成。
 - `src/storage/`: localStorageへの自動保存と読み込み。
 - `src/ui/`: Reactの部品とCSS。
+- `docs/connect.md`: AIエージェントに渡す接続の手順書のもと。`scripts/connect-doc.ts` が命令の一覧と仕様を差し込み、`qizu/connect.md` として公開します。
 - `src/main.tsx`: 上の部品を組み立てて画面に出す場所。
 - `qizu/`: 外のプログラムとつなぐための汎用プロトコル。`src/` は参照しません。詳しくは `qizu/README.md`。
 

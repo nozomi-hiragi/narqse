@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
@@ -8,7 +9,10 @@ import "./app.css";
 /** 画面の操作用。成功したらtrue。失敗は画面に出すので、呼ぶ側で例外を扱わなくてよい。 */
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
-export function App({ history, engine, autosave, run }: AppProps) {
+// src/core は qizu を参照しないので、接続の部品はここで足す
+type Props = AppProps & { client: Client };
+
+export function App({ history, engine, autosave, run, client }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -52,7 +56,7 @@ export function App({ history, engine, autosave, run }: AppProps) {
           void act("redo");
         }
       } else if (event.code === "Space" && !event.altKey) {
-        if (target?.closest("button, input, select, textarea, a")) return;
+        if (target?.closest("button, input, select, textarea, a, summary, dialog")) return;
         event.preventDefault();
         if (!event.repeat) void act(engine.isPlaying() ? "stop" : "play");
       }
@@ -63,7 +67,16 @@ export function App({ history, engine, autosave, run }: AppProps) {
 
   return (
     <div className="app">
-      <Header song={song} playing={playing} canUndo={canUndo} canRedo={canRedo} saveStatus={saveStatus} act={act} />
+      <Header
+        song={song}
+        playing={playing}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        saveStatus={saveStatus}
+        act={act}
+        client={client}
+        onError={setError}
+      />
       {error !== null && (
         <div className="error" role="alert">
           <span>{error}</span>
@@ -75,7 +88,7 @@ export function App({ history, engine, autosave, run }: AppProps) {
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
       </main>
       <p className="hint">
-        Spaceで再生/停止、⌘/Ctrl+Zで元に戻す、⇧⌘Z / Ctrl+Yでやり直す。マス目は矢印キーで移動、Enter / Spaceで切り替え。
+        キーボード: Spaceで再生/停止、⌘/Ctrl+Zで戻す、⇧⌘Z / Ctrl+Yでやり直す、矢印で移動、Enter / Spaceで切り替え、Shift+左右で音符の長さ。狭い画面は目盛りをなぞって横へ移動。
       </p>
     </div>
   );

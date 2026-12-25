@@ -93,9 +93,7 @@ export function MelodyGrid({ song, engine, playing, act }: {
       <div className="panel-head">
         <h2 id="melody-title">メロディ</h2>
         <VolumeSlider label="メロディの音量" target="melody" value={song.volumes.melody} act={act} />
-        <span className="hint">
-          押すと音符、右へドラッグで長く、音符を押すと消えます（キーボードではShift+左右で長さ）。狭い画面は目盛りをなぞって横へ移動。
-        </span>
+        <span className="hint">押すと音符、右へドラッグで長く。音符を押すと消えます。</span>
       </div>
       <div className="scroll">
         <div className="sheet">
