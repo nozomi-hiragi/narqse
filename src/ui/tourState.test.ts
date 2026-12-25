@@ -17,6 +17,7 @@ describe("初めての人向けの案内", () => {
 
   it("保存した曲がある人や、保存が使えないときは出さない", () => {
     expect(shouldShowTour(memory({ [SAVE_KEY]: "{}" }))).toBe(false);
+    expect(shouldShowTour(memory({ "narqse:current": "x" }))).toBe(false);
     expect(shouldShowTour(null)).toBe(false);
   });
 });
