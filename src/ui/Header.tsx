@@ -6,6 +6,7 @@ import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../c
 import type { SaveStatus } from "../core/types";
 import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
+import { AboutDialog } from "./AboutDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
@@ -106,6 +107,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
     call("使い方とショートカット", "help", { shortcut: "?" }),
     call("はじめての案内", "tour"),
     call("キー配置を変える…", "keymap"),
+    separator,
+    call("Narqseについて…", "about"),
   ];
   const connected = aiConnected || phoneConnected;
 
@@ -266,6 +269,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, act, clien
       <ConnectDialog client={client} />
       <PhoneDialog onConnected={setPhoneConnected} />
       <HelpDialog />
+      <AboutDialog />
     </header>
   );
 }
