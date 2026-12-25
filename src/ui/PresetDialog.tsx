@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Song } from "../core/song";
-import { PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
+import { BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
+import { PROGRESSIONS, PROGRESSION_IDS, type ProgressionId } from "../presets/chords";
 import { DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
 import type { Act } from "./App";
 import { useUiAction } from "./uiActions";
@@ -18,9 +19,13 @@ export function PresetDialog({ song, playing, canUndo, act }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"add" | "replace">("add");
   const [message, setMessage] = useState("");
+  // ベースは、最後に入れたコード進行に合わせるのがふつう
+  const [progression, setProgression] = useState<ProgressionId>("bright");
 
   const apply = async (name: string, input: unknown, done: string) => {
-    if (await act(name, input)) setMessage(done);
+    const ok = await act(name, input);
+    if (ok) setMessage(done);
+    return ok;
   };
 
   useUiAction("presets", () => {
@@ -72,12 +77,38 @@ export function PresetDialog({ song, playing, canUndo, act }: Props) {
             <button
               key={id}
               type="button"
-              onClick={() =>
-                void apply("apply_chords", { progression: id, mode }, `「${PROGRESSIONS[id].name}」のコードを入れました。`)
-              }
+              onClick={async () => {
+                const done = `「${PROGRESSIONS[id].name}」のコードを入れました。`;
+                if (await apply("apply_chords", { progression: id, mode }, done)) setProgression(id);
+              }}
             >
               {PROGRESSIONS[id].name}
               <small>{PROGRESSIONS[id].chords.join(" → ")}</small>
+            </button>
+          ))}
+        </div>
+
+        <h3>ベース</h3>
+        <p>今のベースは置き換わります。</p>
+        <label className="control presets-progression">
+          <span>コード進行</span>
+          <select value={progression} onChange={(event) => setProgression(event.target.value as ProgressionId)}>
+            {PROGRESSION_IDS.map((id) => (
+              <option key={id} value={id}>{PROGRESSIONS[id].name}</option>
+            ))}
+          </select>
+        </label>
+        <div className="presets-list">
+          {BASS_STYLE_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() =>
+                void apply("apply_bass", { progression, style: id }, `ベースに「${BASS_STYLES[id].name}」を入れました。`)
+              }
+            >
+              {BASS_STYLES[id].name}
+              <small>{BASS_STYLES[id].detail}</small>
             </button>
           ))}
         </div>

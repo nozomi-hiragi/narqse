@@ -1,9 +1,12 @@
 import { stepSeconds } from "../audio/timing";
-import { songSteps, type Note, type Pitch, type Song } from "../core/song";
+import { songSteps, type Note, type NotePart, type Pitch, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import { quantizeNote } from "./quantize";
 
 interface Held {
+  pitch: Pitch;
+  /** 押し始めたときの列。途中で切り替わっても、記録はこの列に入れる。 */
+  part: NotePart;
   /** この音を押している指やキー。全部離れたら止める。 */
   sources: Set<string>;
   off(): void;
@@ -18,7 +21,9 @@ export interface PlayerDeps {
   engine: Pick<Engine, "noteOn" | "position" | "isPlaying">;
   getSong(): Song;
   isRecording(): boolean;
-  place(note: Note): void;
+  /** 今弾いている列。省くとメロディ。 */
+  getPart?(): NotePart;
+  place(note: Note, part: NotePart): void;
   onChange(held: ReadonlySet<Pitch>): void;
   /** ミリ秒の時計。 */
   now?(): number;
@@ -26,30 +31,32 @@ export interface PlayerDeps {
 
 /**
  * 画面の鍵盤、パソコンのキー、MIDIをまとめて受ける。
- * 同じ高さは1つの音にする（記録した音符どうしが消し合わないように）。
+ * 同じ列の同じ高さは1つの音にする（記録した音符どうしが消し合わないように）。
  */
-export function createPlayer({ engine, getSong, isRecording, place, onChange, now = () => performance.now() }: PlayerDeps) {
-  const held = new Map<Pitch, Held>();
-  const changed = () => onChange(new Set(held.keys()));
+export function createPlayer({
+  engine, getSong, isRecording, getPart = () => "melody", place, onChange, now = () => performance.now(),
+}: PlayerDeps) {
+  const held = new Map<`${NotePart}:${Pitch}`, Held>();
+  const changed = () => onChange(new Set([...held.values()].map((note) => note.pitch)));
 
-  function end(pitch: Pitch, note: Held, record: boolean): void {
-    held.delete(pitch);
+  function end(note: Held, record: boolean): void {
+    held.delete(`${note.part}:${note.pitch}`);
     note.off();
-    const { take } = note;
+    const { pitch, part, take } = note;
     if (!record || !take) return;
     // 押している間に曲が短くなることがあるので、離した時点の長さに収める
     const totalSteps = songSteps(getSong());
     if (take.position >= totalSteps) return;
     const length = (now() - take.time) / 1000 / stepSeconds(take.tempo);
-    place({ pitch, ...quantizeNote(take.position, length, totalSteps) });
+    place({ pitch, ...quantizeNote(take.position, length, totalSteps) }, part);
   }
 
   function releaseWhere(match: (source: string) => boolean, record = true): void {
     let ended = false;
-    for (const [pitch, note] of held) {
+    for (const note of held.values()) {
       for (const source of note.sources) if (match(source)) note.sources.delete(source);
       if (note.sources.size > 0) continue;
-      end(pitch, note, record);
+      end(note, record);
       ended = true;
     }
     if (ended) changed();
@@ -57,10 +64,11 @@ export function createPlayer({ engine, getSong, isRecording, place, onChange, no
 
   return {
     press(source: string, pitch: Pitch): void {
-      if (held.get(pitch)?.sources.has(source)) return;
+      const part = getPart();
+      if (held.get(`${part}:${pitch}`)?.sources.has(source)) return;
       // 1つの指やキーが鳴らす音は1つ。
       releaseWhere((other) => other === source);
-      const current = held.get(pitch);
+      const current = held.get(`${part}:${pitch}`);
       if (current) {
         current.sources.add(source);
         return;
@@ -74,7 +82,7 @@ export function createPlayer({ engine, getSong, isRecording, place, onChange, no
           take = { position: Math.max(0, position), time: now(), tempo: song.tempo };
         }
       }
-      held.set(pitch, { sources: new Set([source]), off: engine.noteOn(pitch), take });
+      held.set(`${part}:${pitch}`, { pitch, part, sources: new Set([source]), off: engine.noteOn(pitch, part), take });
       changed();
     },
     release(source: string): void {

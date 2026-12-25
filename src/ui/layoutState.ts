@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { NotePart } from "../core/song";
 import { createStore } from "./store";
 
 export const PANELS = ["keyboard", "recording", "mixer", "effects"] as const;
@@ -13,8 +14,11 @@ export const panelStore = createStore<Panel | "none">(lowAtStart ? "none" : "key
   text === "none" ? "none" : (PANELS.find((panel) => panel === text) ?? null),
 );
 
-/** せまい画面で、大きく出している打ち込み画面。 */
-export const editorStore = createStore<"drums" | "melody">("melody");
+/** 打ち込み画面で選んでいるもの。広い画面ではドラムがいつも出ているので、メロディとベースのどちらを出すかに使う。 */
+export type Editor = "drums" | "melody" | "bass";
+export const editorStore = createStore<Editor>("melody");
+/** 音符を置く列。ドラムを選んでいるときは、メロディ。 */
+export const notePart = (editor: Editor): NotePart => (editor === "bass" ? "bass" : "melody");
 
 /** パネルを隠していても、動いていることを知らせる短い文。空なら何も動いていない。 */
 export const activityStores = {
