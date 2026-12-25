@@ -1,6 +1,11 @@
-import { AXES, EFFECTS, showValue, type BenderPosition, type BenderSettings } from "../live/bender";
+import { AXES, EFFECTS, HOME, padPlace, showValue, type BenderPosition, type BenderSettings } from "../live/bender";
 
 const SHORT_NAMES = { vertical: "縦", horizontal: "横" } as const;
+
+const place = (settings: BenderSettings, position: BenderPosition) => ({
+  left: `${padPlace(settings, "horizontal", position.horizontal) * 100}%`,
+  top: `${100 - padPlace(settings, "vertical", position.vertical) * 100}%`,
+});
 
 /** 今の位置を示す四角いパッドと、操作の説明。 */
 export function BenderMeter({ settings, position, resetKey }: {
@@ -12,19 +17,19 @@ export function BenderMeter({ settings, position, resetKey }: {
   const { vertical, horizontal } = settings;
   const [bottom, top] = vertical ? EFFECTS[vertical].ends : ["", ""];
   const [left, right] = horizontal ? EFFECTS[horizontal].ends : ["", ""];
+  // 元の音の場所。線はここで交わる
+  const home = place(settings, HOME);
   return (
     <div className="bender-meter" role="group" aria-label="ベンダー">
       <div className="bender-pad" aria-hidden="true">
-        {vertical && <i className="bender-line vertical" />}
-        {horizontal && <i className="bender-line horizontal" />}
+        {vertical && <i className="bender-line vertical" style={{ left: home.left }} />}
+        {horizontal && <i className="bender-line horizontal" style={{ top: home.top }} />}
         <span className="top">{top}</span>
         <span className="bottom">{bottom}</span>
         <span className="left">{left}</span>
         <span className="right">{right}</span>
-        <i
-          className="bender-knob"
-          style={{ left: `${50 + position.horizontal * 50}%`, top: `${50 - position.vertical * 50}%` }}
-        />
+        <i className="bender-home" style={home} />
+        <i className="bender-knob" style={place(settings, position)} />
       </div>
       <div>
         <dl>

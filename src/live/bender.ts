@@ -3,7 +3,8 @@ import { NEUTRAL_BENDER, type BenderState } from "../core/types";
 
 /*
  * ベンダーの規則。トラックパッドの縦と横に効果を1つずつ割り当て、動かした分だけ、弾いている音を変える。
- * 位置はどちらも -1〜1 で、上と右がプラス。真ん中は、いつも元の音。
+ * 位置は上と右がプラスで、0がいつも元の音。両方向の効果は真ん中が0で -1〜1、
+ * 増えるだけの効果（oneWay）は下や左の端が0で 0〜1。
  * 効果を足すときは、BenderState に値を、EFFECTS に1つ、src/audio/bender.ts に鳴らし方を足す。
  */
 
@@ -14,21 +15,24 @@ interface Effect {
   name: string;
   /** 何が変わるかの、短い説明。 */
   about: string;
+  /** 増えるだけで、下や左の端から始める。 */
+  oneWay?: true;
   /** 下や左、上や右の端の呼び名。 */
   ends: readonly [string, string];
   /** 選べる幅。 */
   ranges: readonly { value: number; label: string }[];
   /** 最初の幅。 */
   range: number;
-  /** 真ん中から端まで動かすのに要る、マウスの移動量（px）。 */
+  /** 0から端まで動かすのに要る、マウスの移動量（px）。 */
   travel(range: number): number;
-  /** 真ん中で効き始めない幅。もう一方の軸だけを動かしたいときに、混ざらないようにする。 */
+  /** 0の近くで効き始めない幅。もう一方の軸だけを動かしたいときに、混ざらないようにする。 */
   rest: number;
   state(position: number, range: number): Partial<BenderState>;
   /** 今の値の表示。 */
   show(position: number, range: number): string;
 }
 
+/** 両方向の効果の、真ん中から端までの移動量。1方向の効果は、端から端までなので2倍になる。 */
 const TRAVEL = 200;
 const STRENGTHS = [{ value: 0.5, label: "ひかえめ" }, { value: 0.75, label: "ふつう" }, { value: 1, label: "たっぷり" }];
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -76,14 +80,15 @@ export const EFFECTS: Record<EffectId, Effect> = {
   },
   vibrato: {
     name: "ビブラート",
-    about: "音を細かく揺らします。どちらへ動かしても、深く揺れます。",
-    ends: ["揺れる", "揺れる"],
+    about: "音を細かく揺らします。端から動かすほど、深く揺れます。",
+    oneWay: true,
+    ends: ["揺れなし", "揺れる"],
     ranges: [{ value: 0.5, label: "浅い" }, { value: 1, label: "ふつう" }, { value: 2, label: "深い" }],
     range: 1,
-    travel: () => TRAVEL,
-    rest: 0.08,
-    state: (position, range) => ({ vibrato: Math.abs(position) * range }),
-    show: (position) => percent(Math.abs(position)),
+    travel: () => TRAVEL * 2,
+    rest: 0.04,
+    state: (position, range) => ({ vibrato: position * range }),
+    show: percent,
   },
   volume: {
     name: "音量",
@@ -98,14 +103,15 @@ export const EFFECTS: Record<EffectId, Effect> = {
   },
   reverb: {
     name: "響き",
-    about: "お風呂やホールのような響きを足します。どちらへ動かしても、多くなります。",
-    ends: ["響く", "響く"],
+    about: "お風呂やホールのような響きを足します。端から動かすほど、多くなります。",
+    oneWay: true,
+    ends: ["響きなし", "響く"],
     ranges: STRENGTHS,
     range: 0.75,
-    travel: () => TRAVEL,
-    rest: 0.08,
-    state: (position, range) => ({ reverb: Math.abs(position) * range }),
-    show: (position) => percent(Math.abs(position)),
+    travel: () => TRAVEL * 2,
+    rest: 0.04,
+    state: (position, range) => ({ reverb: position * range }),
+    show: percent,
   },
 };
 
@@ -152,9 +158,16 @@ export function assignEffect(settings: BenderSettings, axis: Axis, effect: Effec
 }
 
 export type BenderPosition = Record<Axis, number>;
-export const CENTER: BenderPosition = { vertical: 0, horizontal: 0 };
+/** 元の音の位置。どの効果でも0。 */
+export const HOME: BenderPosition = { vertical: 0, horizontal: 0 };
 
-/** 真ん中の、効かない幅を除いた位置。 */
+/** パッドの中での場所（0〜1、下や左が0）。割り当てがなければ真ん中。 */
+export function padPlace(settings: BenderSettings, axis: Axis, position: number): number {
+  const id = settings[axis];
+  return id && EFFECTS[id].oneWay ? position : 0.5 + position / 2;
+}
+
+/** 0の近くの、効かない幅を除いた位置。 */
 function effective(effect: Effect, position: number): number {
   const amount = Math.max(0, Math.abs(position) - effect.rest) / (1 - effect.rest);
   return amount === 0 ? 0 : Math.sign(position) * amount;
@@ -180,7 +193,7 @@ const DECIDE_PX = 5;
 
 /** マウスの動きを位置にする。 */
 export function createBenderMotion() {
-  let position = CENTER;
+  let position = HOME;
   let last = -Infinity;
   let locked: Axis | null = null;
   let sum = { vertical: 0, horizontal: 0 };
@@ -188,7 +201,7 @@ export function createBenderMotion() {
   return {
     position: () => position,
     reset(): void {
-      position = CENTER;
+      position = HOME;
     },
     /** 画面の座標なので、movementY は下がプラス。now はミリ秒。 */
     move(settings: BenderSettings, movementX: number, movementY: number, now: number): void {
@@ -205,14 +218,14 @@ export function createBenderMotion() {
           locked = Math.abs(sum.vertical) >= Math.abs(sum.horizontal) ? "vertical" : "horizontal";
           moved = sum;
         }
-        moved = { ...CENTER, [locked]: moved[locked] };
+        moved = { ...HOME, [locked]: moved[locked] };
       }
       const next = { ...position };
       for (const axis of AXES) {
         const id = settings[axis];
         if (!id) continue;
         const { range, sense } = settings.amounts[id];
-        next[axis] = Math.min(1, Math.max(-1, position[axis] + (moved[axis] * sense) / EFFECTS[id].travel(range)));
+        next[axis] = Math.min(1, Math.max(EFFECTS[id].oneWay ? 0 : -1, position[axis] + (moved[axis] * sense) / EFFECTS[id].travel(range)));
       }
       position = next;
     },

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { NEUTRAL_BENDER } from "../core/types";
 import {
-  assignEffect, benderSchema, benderState, bendLabel, createBenderMotion, DEFAULT_BENDER, EFFECT_IDS, EFFECTS,
+  assignEffect, benderSchema, benderState, bendLabel, createBenderMotion, DEFAULT_BENDER, EFFECT_IDS, EFFECTS, padPlace,
   type BenderSettings,
 } from "./bender";
 
 const settings = (change: Partial<BenderSettings>): BenderSettings => ({ ...DEFAULT_BENDER, ...change });
 
 describe("効果", () => {
-  it.each(EFFECT_IDS)("%s は、真ん中では元の音のまま", (id) => {
+  it.each(EFFECT_IDS)("%s は、0では元の音のまま", (id) => {
     const each = settings({ vertical: id, horizontal: null });
     expect(benderState(each, { vertical: 0, horizontal: 1 })).toEqual(NEUTRAL_BENDER);
     expect(benderState(each, { vertical: 1, horizontal: 0 })).not.toEqual(NEUTRAL_BENDER);
@@ -17,6 +17,24 @@ describe("効果", () => {
   it("縦と横が同時に効く", () => {
     const state = benderState(DEFAULT_BENDER, { vertical: 0.5, horizontal: -1 });
     expect(state).toEqual({ ...NEUTRAL_BENDER, pitch: 1, wah: -1 });
+  });
+
+  it("増えるだけの効果は、端から始まって1方向に動く", () => {
+    const each = settings({ vertical: "reverb", horizontal: "vibrato" });
+    const motion = createBenderMotion();
+    motion.move(each, -50, 50, 0);
+    expect(motion.position()).toEqual({ vertical: 0, horizontal: 0 });
+    motion.move(each, EFFECTS.vibrato.travel(1), -EFFECTS.reverb.travel(1) / 2, 10);
+    expect(motion.position()).toEqual({ vertical: 0.5, horizontal: 1 });
+    expect(EFFECTS.vibrato.travel(1)).toBe(EFFECTS.wah.travel(1) * 2);
+  });
+
+  it("パッドの上では、両方向の効果は真ん中から、増えるだけの効果は端から始まる", () => {
+    const each = settings({ vertical: "pitch", horizontal: "reverb" });
+    expect(padPlace(each, "vertical", 0)).toBe(0.5);
+    expect(padPlace(each, "vertical", -1)).toBe(0);
+    expect(padPlace(each, "horizontal", 0)).toBe(0);
+    expect(padPlace(each, "horizontal", 1)).toBe(1);
   });
 
   it("少しだけ横にずれても、ワウは効かない", () => {
