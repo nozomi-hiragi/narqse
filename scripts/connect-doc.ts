@@ -31,7 +31,7 @@ function songExample(): string {
   const result = commands().find((command) => command.name === "get_song")?.execute({});
   return JSON.stringify(
     result,
-    (key, value) => ((key === "drums" || key === "melody") && Array.isArray(value) ? value.slice(0, 3) : value),
+    (key, value) => ((key === "drums" || key === "melody" || key === "bass") && Array.isArray(value) ? value.slice(0, 3) : value),
     2,
   );
 }

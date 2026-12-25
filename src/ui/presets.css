@@ -9,6 +9,7 @@
 .presets-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; }
 .presets-mode { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; border: 0; font-size: 14px; }
 .presets-mode legend { float: left; margin-right: 12px; padding: 0; }
+.presets-progression { margin: 0 0 8px; font-size: 14px; }
 .presets-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 8px; }
 .presets-list button { text-align: left; font-weight: bold; }
 .presets-list small { display: block; color: var(--muted); font-size: 12px; font-weight: normal; }

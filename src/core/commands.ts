@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { bassNotes, BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
 import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
 import { drumPatternHits, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
 import {
   ARRANGEMENT_MAX,
+  BASS_SOUNDS,
   MAX_STEPS,
   MELODY_SOUNDS,
   MELODY_SOUND_NAMES,
+  NOTE_PART_NAMES,
   DRUM_KITS,
   DRUM_KIT_NAMES,
   PATTERN_IDS,
@@ -14,11 +17,13 @@ import {
   TEMPO_MAX,
   TEMPO_MIN,
   barsSchema,
+  bassSoundSchema,
   drumKitSchema,
   drumSoundSchema,
   lengthSchema,
   melodySoundSchema,
   notesOverlap,
+  notePartSchema,
   patternIdSchema,
   pitchSchema,
   songSteps,
@@ -73,6 +78,9 @@ const step = stepSchema.describe(
 );
 const patternId = patternIdSchema.describe("パターンの記号（A〜H）。一覧は get_song の patterns");
 const patternName = z.string().trim().max(PATTERN_NAME_MAX).describe("パターンの呼び名（イントロ、サビなど）。空にすると記号だけになる");
+const notePart = notePartSchema
+  .optional()
+  .describe(`音符の列。melody=${NOTE_PART_NAMES.melody}（省略時）、bass=${NOTE_PART_NAMES.bass}（1オクターブ低く鳴る）`);
 const none = z.strictObject({});
 
 export function createCommands({
@@ -113,7 +121,7 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ドラムの音色の組（drumKit）、音の加工と響きの場所（effects）が分かる。song の drums、melody、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、ドラムの音色の組（drumKit）、音の加工と響きの場所（effects）が分かる。song の drums、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();
@@ -134,37 +142,38 @@ export function createCommands({
     ),
     define(
       "add_note",
-      `メロディに音符を置く。start は開始ステップ（0始まり）、length は長さ（ステップ数）。start + length は今の曲の総ステップ数（get_song の totalSteps）以下。同じ高さで重なる古い音符は取り除かれる。違う高さは重ねて和音にできる。`,
+      `メロディかベースの列（part）に音符を置く。start は開始ステップ（0始まり）、length は長さ（ステップ数）。start + length は今の曲の総ステップ数（get_song の totalSteps）以下。同じ列の同じ高さで重なる古い音符は取り除かれる。違う高さは重ねて和音にできる。`,
       z
         .strictObject({
           pitch,
           start: step,
           length: lengthSchema.describe("長さ（16分音符の数）。4で1拍"),
+          part: notePart,
         })
         .refine(
           (note) => note.start + note.length <= MAX_STEPS,
           `音符が曲の終わりをはみ出します。start + length は ${MAX_STEPS} 以下にしてください`,
         ),
-      (note) => {
+      ({ part = "melody", ...note }) => {
         checkRange("add_note", note.start + note.length);
-        const removed = history.getSong().melody.filter((old) => notesOverlap(old, note));
+        const removed = history.getSong()[part].filter((old) => notesOverlap(old, note));
         const changed = apply((song) => ({
           ...song,
-          melody: sortNotes([...song.melody.filter((old) => !notesOverlap(old, note)), note]),
+          [part]: sortNotes([...song[part].filter((old) => !notesOverlap(old, note)), note]),
         }));
         return { changed, removed: changed ? removed : [] };
       },
     ),
     define(
       "remove_note",
-      "指定した高さで、指定したステップを覆っている音符を消す。音符がなければ何もしない。",
-      z.strictObject({ pitch, step }),
-      (input) => {
+      "メロディかベースの列（part）から、指定した高さで、指定したステップを覆っている音符を消す。音符がなければ何もしない。",
+      z.strictObject({ pitch, step, part: notePart }),
+      ({ part = "melody", ...input }) => {
         checkRange("remove_note", input.step + 1);
         return {
           changed: apply((song) => ({
             ...song,
-            melody: song.melody.filter(
+            [part]: song[part].filter(
               (n) => !(n.pitch === input.pitch && n.start <= input.step && input.step < n.start + n.length),
             ),
           })),
@@ -189,11 +198,12 @@ export function createCommands({
         };
       },
     ),
-    define("clear_song", "選んでいるパターンの音符とドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ほかのパターンは残る。undo で戻せる。", none, () => ({
+    define("clear_song", "選んでいるパターンの音符（メロディとベース）とドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ほかのパターンは残る。undo で戻せる。", none, () => ({
       changed: apply((song) => ({
         ...song,
         drums: [],
         melody: [],
+        bass: [],
         recording: (song.recording?.pattern ?? "A") === song.patternId ? null : song.recording,
       })),
     })),
@@ -211,7 +221,7 @@ export function createCommands({
     ),
     define(
       "set_volume",
-      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）、recording（声の録音）。volume は0（無音）〜100の整数。",
+      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）、bass（ベース）、recording（声の録音）。volume は0（無音）〜100の整数。",
       z.strictObject({
         target: volumeTargetSchema.describe("音量を変える対象"),
         volume: volumeSchema.describe("音量（0〜100）"),
@@ -225,9 +235,9 @@ export function createCommands({
     ),
     define(
       "set_mixer",
-      "ドラム、メロディ、声の録音ごとのミキサー設定を変える。変えたい項目だけ渡す。mute=ミュート、solo=ソロ（どれかがソロなら、ソロの列だけ鳴る。mute が優先）、pan=左右（-100で左、0で中央、100で右）、reverb=響き（0〜100）、delay=やまびこ（0〜100）。音量は set_volume を使う。今の値は get_song の mixer で分かる。undo で戻せる。",
+      "ドラム、ベース、メロディ、声の録音ごとのミキサー設定を変える。変えたい項目だけ渡す。mute=ミュート、solo=ソロ（どれかがソロなら、ソロの列だけ鳴る。mute が優先）、pan=左右（-100で左、0で中央、100で右）、reverb=響き（0〜100）、delay=やまびこ（0〜100）。音量は set_volume を使う。今の値は get_song の mixer で分かる。undo で戻せる。",
       z.strictObject({
-        track: mixTrackSchema.describe("変える列。drums=ドラム、melody=メロディ、recording=声の録音"),
+        track: mixTrackSchema.describe("変える列。drums=ドラム、bass=ベース、melody=メロディ、recording=声の録音"),
         mute: z.boolean().optional().describe("true でミュート"),
         solo: z.boolean().optional().describe("true でソロ"),
         pan: panSchema.optional().describe("左右（-100〜100）"),
@@ -253,9 +263,9 @@ export function createCommands({
     ),
     define(
       "set_effects",
-      "ドラム、メロディ、声の録音ごとの音の加工を変える。変えたい項目だけ渡す。tone=明るさ（-100でこもる、0でそのまま、100ではっきり）、low=低音（-100で少なく、0でそのまま、100で多く）、drive=迫力（0〜100。太く、少しざらついた音）、width=広がり（0〜100。左右に広げる）。左右の位置、響き、やまびこは set_mixer を使う。今の値は get_song の effects で分かる。undo で戻せる。",
+      "ドラム、ベース、メロディ、声の録音ごとの音の加工を変える。変えたい項目だけ渡す。tone=明るさ（-100でこもる、0でそのまま、100ではっきり）、low=低音（-100で少なく、0でそのまま、100で多く）、drive=迫力（0〜100。太く、少しざらついた音）、width=広がり（0〜100。左右に広げる）。左右の位置、響き、やまびこは set_mixer を使う。今の値は get_song の effects で分かる。undo で戻せる。",
       z.strictObject({
-        track: mixTrackSchema.describe("変える列。drums=ドラム、melody=メロディ、recording=声の録音"),
+        track: mixTrackSchema.describe("変える列。drums=ドラム、bass=ベース、melody=メロディ、recording=声の録音"),
         tone: balanceSchema.optional().describe("明るさ（-100〜100、0でそのまま）"),
         low: balanceSchema.optional().describe("低音の量（-100〜100、0でそのまま）"),
         drive: amountSchema.optional().describe("迫力（0〜100、0でかけない）"),
@@ -282,7 +292,7 @@ export function createCommands({
     ),
     define(
       "apply_effect_preset",
-      `3つの列の音の加工（tone、low、drive、width）を、おまかせの設定にまとめて置き換える。響きの場所（space）とミキサーは変えない。undo 1回で戻せる。preset は ${EFFECT_PRESET_IDS.map((id) => `${id}=${EFFECT_PRESETS[id].name}（${EFFECT_PRESETS[id].detail}）`).join("、")}。`,
+      `4つの列の音の加工（tone、low、drive、width）を、おまかせの設定にまとめて置き換える。響きの場所（space）とミキサーは変えない。undo 1回で戻せる。preset は ${EFFECT_PRESET_IDS.map((id) => `${id}=${EFFECT_PRESETS[id].name}（${EFFECT_PRESETS[id].detail}）`).join("、")}。`,
       z.strictObject({ preset: z.enum(EFFECT_PRESET_IDS).describe("おまかせの設定の名前") }),
       ({ preset }) => ({
         changed: apply((song) => ({ ...song, effects: { ...song.effects, ...EFFECT_PRESETS[preset].tracks } })),
@@ -311,17 +321,18 @@ export function createCommands({
           const to = bars * STEPS_PER_BAR;
           // 小節数は 2、4、8 なので、長くするときは今の長さの整数倍になる
           const offsets = fill === "repeat" && to > from ? Array.from({ length: to / from }, (_, i) => i * from) : [0];
+          const resize = (notes: Song["melody"]) =>
+            sortNotes(offsets.flatMap((offset) => notes.map((n) => ({ ...n, start: n.start + offset }))))
+              .filter((n) => n.start < to)
+              .map((n) => ({ ...n, length: Math.min(n.length, to - n.start) }));
           return {
             ...song,
             bars,
             drums: sortDrums(
               offsets.flatMap((offset) => song.drums.map((hit) => ({ ...hit, step: hit.step + offset }))),
             ).filter((hit) => hit.step < to),
-            melody: sortNotes(
-              offsets.flatMap((offset) => song.melody.map((n) => ({ ...n, start: n.start + offset }))),
-            )
-              .filter((n) => n.start < to)
-              .map((n) => ({ ...n, length: Math.min(n.length, to - n.start) })),
+            melody: resize(song.melody),
+            bass: resize(song.bass),
           };
         }),
         totalSteps: songSteps(history.getSong()),
@@ -332,6 +343,12 @@ export function createCommands({
       `メロディの音色を変える。${MELODY_SOUNDS.map((s) => `${s}=${MELODY_SOUND_NAMES[s]}`).join("、")}。bass は1オクターブ低く鳴る。`,
       z.strictObject({ sound: melodySoundSchema.describe("音色の種類") }),
       ({ sound }) => ({ changed: apply((song) => ({ ...song, melodySound: sound })) }),
+    ),
+    define(
+      "set_bass_sound",
+      `ベースの音色を変える。${BASS_SOUNDS.map((s) => `${s}=${MELODY_SOUND_NAMES[s]}`).join("、")}。どちらも1オクターブ低く鳴る。undo で戻せる。`,
+      z.strictObject({ sound: bassSoundSchema.describe("ベースの音色") }),
+      ({ sound }) => ({ changed: apply((song) => ({ ...song, bassSound: sound })) }),
     ),
     define(
       "apply_drum_pattern",
@@ -354,6 +371,17 @@ export function createCommands({
           const chords = chordNotes(progression, song.bars);
           return { ...song, melody: mode === "add" ? addChordNotes(song.melody, chords) : chords };
         }),
+      }),
+    ),
+    define(
+      "apply_bass",
+      `お手本のベースを曲の長さぶん入れる。今のベースは置き換わる。コードの切り替わりは apply_chords と同じなので、同じ progression を選ぶと合う。undo で戻せる。progression は ${PROGRESSION_IDS.map((id) => `${id}=${PROGRESSIONS[id].name}（${PROGRESSIONS[id].chords.join(" ")}）`).join("、")}。style は ${BASS_STYLE_IDS.map((id) => `${id}=${BASS_STYLES[id].name}（${BASS_STYLES[id].detail}）`).join("、")}。`,
+      z.strictObject({
+        progression: z.enum(PROGRESSION_IDS).describe("コード進行の名前"),
+        style: z.enum(BASS_STYLE_IDS).describe("ベースの弾き方"),
+      }),
+      ({ progression, style }) => ({
+        changed: apply((song) => ({ ...song, bass: bassNotes(progression, style, song.bars) })),
       }),
     ),
     define(

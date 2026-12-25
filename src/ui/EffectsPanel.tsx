@@ -6,7 +6,7 @@ import type { Act } from "./App";
 import { activityStores } from "./layoutState";
 import "./effects.css";
 
-const NAMES: Record<MixTrack, string> = { drums: "ドラム", melody: "メロディ", recording: "録音" };
+const NAMES: Record<MixTrack, string> = { drums: "ドラム", bass: "ベース", melody: "メロディ", recording: "録音" };
 
 const SLIDERS = [
   { key: "tone", label: "明るさ", min: -100, hint: "左でこもった音、右ではっきりした音になります。" },

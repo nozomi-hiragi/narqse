@@ -1,6 +1,6 @@
 import {
-  BEATS_PER_BAR, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
-  type DrumHit, type Note, type Pattern, type PatternId, type Song,
+  BEATS_PER_BAR, NOTE_PARTS, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
+  type DrumHit, type Note, type NotePart, type Pattern, type PatternId, type Song,
 } from "../core/song";
 import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
 import { CommandError, type Engine, type PlayMode } from "../core/types";
@@ -12,6 +12,9 @@ import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 const RESUME_TIMEOUT_MS = 1000;
 const START_DELAY_SEC = 0.05;
 const FADE_SEC = 0.03;
+
+/** その列の音色。 */
+const soundOf = (song: Song, part: NotePart) => (part === "bass" ? song.bassSound : song.melodySound);
 
 /**
  * 予約したドラム1打か音符1つ。曲から消えたら止められるように覚えておく。
@@ -27,9 +30,9 @@ type Scheduled = {
   /** 止めるためのフェードを始める時刻。予定がなければInfinity。 */
   fadeStart: number;
 } & (
-  | { hit: DrumHit; note?: undefined }
+  | { hit: DrumHit; note?: undefined; part?: undefined }
   /** end は音符の終わりの時刻。余韻（tail秒）は含まない。stopAt は音が消える時刻。 */
-  | { note: Note; end: number; tail: number; stopAt: number; hit?: undefined }
+  | { note: Note; part: NotePart; end: number; tail: number; stopAt: number; hit?: undefined }
 );
 
 interface Graph extends Mixer {
@@ -42,6 +45,7 @@ interface Graph extends Mixer {
  */
 interface Session {
   drums: GainNode;
+  bass: GainNode;
   melody: GainNode;
   recording: GainNode;
   /** 鳴らしている録音。次の周の頭で切る。 */
@@ -151,15 +155,15 @@ export function createEngine(
   }
 
   function scheduleNote(
-    ctx: AudioContext, target: Session, song: Song, note: Note, time: number, tempo: number, pattern: PatternId,
+    ctx: AudioContext, target: Session, song: Song, part: NotePart, note: Note,
+    time: number, tempo: number, pattern: PatternId,
   ): void {
     const seconds = note.length * stepSeconds(tempo);
-    const tail = noteTail(song.melodySound);
-    const played = voice(ctx, target, target.melody, (out) =>
-      playNote(ctx, out, note.pitch, time, seconds, song.melodySound),
-    );
+    const sound = soundOf(song, part);
+    const tail = noteTail(sound);
+    const played = voice(ctx, target, target[part], (out) => playNote(ctx, out, note.pitch, time, seconds, sound));
     const end = time + seconds;
-    remember(target, { ...played, note, pattern, time, end, tail, stopAt: end + tail, fadeStart: Infinity });
+    remember(target, { ...played, note, part, pattern, time, end, tail, stopAt: end + tail, fadeStart: Infinity });
   }
 
   /** まだ鳴り始めていない音を、鳴らさないことにする。 */
@@ -210,7 +214,9 @@ export function createEngine(
         continue;
       }
       const old = scheduled.note;
-      const note = content?.melody.find((n) => n.pitch === old.pitch && n.start === old.start);
+      // 同じ高さ・同じ開始の音が別の列にもあるので、同じ列の中だけで照合する
+      const { part } = scheduled;
+      const note = content?.[part].find((n) => n.pitch === old.pitch && n.start === old.start);
       if (!note) {
         if (waiting) cancel(ctx, current, scheduled);
         else fadeOut(ctx, scheduled, now + FADE_SEC);
@@ -218,7 +224,7 @@ export function createEngine(
       }
       if (waiting && note.length !== old.length) {
         cancel(ctx, current, scheduled);
-        scheduleNote(ctx, current, song, note, scheduled.time, tempo, scheduled.pattern);
+        scheduleNote(ctx, current, song, part, note, scheduled.time, tempo, scheduled.pattern);
         continue;
       }
       let { end } = scheduled;
@@ -278,8 +284,10 @@ export function createEngine(
         const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time, song.drumKit));
         remember(current, { ...played, hit, pattern: pattern.id, time, fadeStart: Infinity });
       }
-      for (const note of pattern.melody) {
-        if (note.start === step) scheduleNote(ctx, current, song, note, time, tempo, pattern.id);
+      for (const part of NOTE_PARTS) {
+        for (const note of pattern[part]) {
+          if (note.start === step) scheduleNote(ctx, current, song, part, note, time, tempo, pattern.id);
+        }
       }
       current.queue.push({ ...planned, pattern: pattern.id });
     }
@@ -292,7 +300,7 @@ export function createEngine(
   }
 
   function start(
-    { ctx, drums, melody, recording }: Graph,
+    { ctx, drums, bass: bassOut, melody, recording }: Graph,
     time = ctx.currentTime + START_DELAY_SEC,
     take?: Session["take"],
   ): Session {
@@ -303,6 +311,7 @@ export function createEngine(
     };
     const current: Session = {
       drums: bus(drums),
+      bass: bus(bassOut),
       melody: bus(melody),
       recording: bus(recording),
       take,
@@ -389,12 +398,12 @@ export function createEngine(
     generation++;
     pending = undefined;
     if (!session || !graph) return;
-    const { drums, melody, recording, sources, timer } = session;
+    const { drums, bass, melody, recording, sources, timer } = session;
     session = undefined;
     clearInterval(timer);
 
     const now = graph.ctx.currentTime;
-    for (const bus of [drums, melody, recording]) {
+    for (const bus of [drums, bass, melody, recording]) {
       bus.gain.setValueAtTime(1, now);
       bus.gain.linearRampToValueAtTime(0, now + FADE_SEC);
     }
@@ -402,6 +411,7 @@ export function createEngine(
     for (const source of sources) source.stop(now + FADE_SEC);
     setTimeout(() => {
       drums.disconnect();
+      bass.disconnect();
       melody.disconnect();
       recording.disconnect();
     }, 200);
@@ -464,8 +474,8 @@ export function createEngine(
     previewDrum(sound) {
       preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time, getSong().drumKit));
     },
-    previewNote(pitch) {
-      preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3, getSong().melodySound));
+    previewNote(pitch, part = "melody") {
+      preview((target, time) => void playNote(target.ctx, target[part], pitch, time, 0.3, soundOf(getSong(), part)));
     },
     hitDrum(sound) {
       const { ctx, drums } = getGraph();
@@ -473,12 +483,13 @@ export function createEngine(
       if (ctx.state === "running") begin();
       else void resume(ctx).then((running) => running && begin());
     },
-    noteOn(pitch) {
-      const { ctx, melody } = getGraph();
+    noteOn(pitch, part = "melody") {
+      const target = getGraph();
+      const { ctx } = target;
       let release: (() => void) | undefined;
       let released = false;
       const begin = () => {
-        if (!released) release = holdNote(ctx, melody, pitch, getSong().melodySound);
+        if (!released) release = holdNote(ctx, target[part], pitch, soundOf(getSong(), part));
       };
       // 鍵盤の遅れを増やさないよう、動いているときは待たずに鳴らす。
       if (ctx.state === "running") begin();

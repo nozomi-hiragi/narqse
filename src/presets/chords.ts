@@ -30,17 +30,25 @@ export const PROGRESSIONS: Record<ProgressionId, Progression> = {
 };
 
 /**
- * 曲の長さぶんの和音。2小節では半小節ごと、4小節以上では1小節ごとに次のコードへ進み、
- * 余る分は進行の頭からくり返す。
+ * 曲の長さを、コードが鳴る区切りに分ける。2小節では半小節ごと、4小節以上では1小節ごとに次のコードへ進み、
+ * 余る分は進行の頭からくり返す。ベースも同じ区切りを使う。
  */
-export function chordNotes(id: ProgressionId, bars: number): Note[] {
+export function chordSlots(id: ProgressionId, bars: number) {
   const { chords } = PROGRESSIONS[id];
   const total = bars * STEPS_PER_BAR;
   const length = Math.min(STEPS_PER_BAR, total / chords.length);
+  return Array.from({ length: total / length }, (_, i) => ({
+    // 低い音から並んでいるので、先頭が根の音
+    pitches: CHORDS[chords[i % chords.length]!],
+    start: i * length,
+    length,
+  }));
+}
+
+/** 曲の長さぶんの和音。 */
+export function chordNotes(id: ProgressionId, bars: number): Note[] {
   return sortNotes(
-    Array.from({ length: total / length }, (_, i) => i).flatMap((i) =>
-      CHORDS[chords[i % chords.length]!].map((pitch) => ({ pitch, start: i * length, length })),
-    ),
+    chordSlots(id, bars).flatMap(({ pitches, start, length }) => pitches.map((pitch) => ({ pitch, start, length }))),
   );
 }
 

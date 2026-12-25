@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** 左右やエフェクトを持つ列。全体（master）には付けない。 */
-export const MIX_TRACKS = ["drums", "melody", "recording"] as const;
+export const MIX_TRACKS = ["drums", "bass", "melody", "recording"] as const;
 export type MixTrack = (typeof MIX_TRACKS)[number];
 
 export const mixTrackSchema = z.enum(MIX_TRACKS);
@@ -17,6 +17,7 @@ export const trackMixSchema = z.strictObject({
 });
 export const mixSchema = z.strictObject({
   drums: trackMixSchema,
+  bass: trackMixSchema,
   melody: trackMixSchema,
   recording: trackMixSchema,
 });
@@ -27,6 +28,7 @@ export type Mix = Readonly<Record<MixTrack, TrackMix>>;
 const DEFAULT_TRACK_MIX: TrackMix = { mute: false, solo: false, pan: 0, reverb: 0, delay: 0 };
 export const DEFAULT_MIX: Mix = {
   drums: DEFAULT_TRACK_MIX,
+  bass: DEFAULT_TRACK_MIX,
   melody: DEFAULT_TRACK_MIX,
   recording: DEFAULT_TRACK_MIX,
 };

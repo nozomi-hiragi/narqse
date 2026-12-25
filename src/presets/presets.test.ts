@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCommands, callCommand } from "../core/commands";
 import { createHistory } from "../core/history";
 import { BARS_OPTIONS, EXAMPLE_SONG, songSchema, type Song } from "../core/song";
+import { bassNotes, BASS_STYLE_IDS } from "./bass";
 import { chordNotes, PROGRESSION_IDS } from "./chords";
 import { DRUM_PATTERN_IDS, drumPatternHits } from "./drums";
 
@@ -18,6 +19,25 @@ describe.each(BARS_OPTIONS)("お手本（%i小節）", (bars) => {
     const melody = chordNotes(id, bars);
     expect(songSchema.safeParse({ ...empty(bars), melody }).error).toBeUndefined();
     expect(Math.max(...melody.map((n) => n.start + n.length))).toBe(bars * 16);
+  });
+});
+
+describe.each(BARS_OPTIONS)("ベースのお手本（%i小節）", (bars) => {
+  it.each(PROGRESSION_IDS.flatMap((id) => BASS_STYLE_IDS.map((style) => [id, style] as const)))(
+    "%s の %s は曲の決まりを守り、曲の終わりまで埋まる",
+    (id, style) => {
+      const bass = bassNotes(id, style, bars);
+      expect(songSchema.safeParse({ ...empty(bars), bass }).error).toBeUndefined();
+      expect(Math.max(...bass.map((n) => n.start + n.length))).toBe(bars * 16);
+    },
+  );
+});
+
+describe("ベースの弾き方", () => {
+  it("根の音を、のばすか8分で刻むかオクターブで交互にする", () => {
+    expect(bassNotes("royal", "root", 2)[0]).toEqual({ pitch: "F3", start: 0, length: 8 });
+    expect(bassNotes("royal", "eighth", 2).slice(0, 4).map((n) => n.pitch)).toEqual(["F3", "F3", "F3", "F3"]);
+    expect(bassNotes("royal", "octave", 2).slice(0, 4).map((n) => n.pitch)).toEqual(["F3", "F4", "F3", "F4"]);
   });
 });
 
@@ -47,10 +67,21 @@ describe("お手本を入れる命令", () => {
     expect(history.getSong().melody).toEqual(chordNotes("sad", 2));
   });
 
+  it("apply_bass はベースだけを置き換え、undo 1回で戻る", async () => {
+    const { history, call } = setup();
+    await call("apply_bass", { progression: "royal", style: "eighth" });
+    await call("apply_bass", { progression: "sad", style: "root" });
+    expect(history.getSong().bass).toEqual(bassNotes("sad", "root", 2));
+    expect(history.getSong().melody).toEqual(EXAMPLE_SONG.melody);
+    history.undo();
+    expect(history.getSong().bass).toEqual(bassNotes("royal", "eighth", 2));
+  });
+
   it("説明に選べる名前が入る", () => {
     const { commands } = setup();
     const text = (name: string) => commands.find((c) => c.name === name)!.description;
     for (const id of DRUM_PATTERN_IDS) expect(text("apply_drum_pattern")).toContain(id);
     for (const id of PROGRESSION_IDS) expect(text("apply_chords")).toContain(id);
+    for (const id of [...PROGRESSION_IDS, ...BASS_STYLE_IDS]) expect(text("apply_bass")).toContain(id);
   });
 });

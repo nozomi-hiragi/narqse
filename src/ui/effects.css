@@ -10,6 +10,7 @@
 .effects-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 2px 0; border-top: 1px solid var(--line); }
 .effects-name { min-width: 5em; font-size: 14px; }
 .effects-row.drums strong { color: var(--drum); }
+.effects-row.bass strong { color: var(--bass); }
 .effects-row.melody strong { color: var(--melody); }
 .effects-row.recording strong { color: var(--recording); }
 .effects-row .control { flex-wrap: nowrap; }

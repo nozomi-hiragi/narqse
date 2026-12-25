@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EXAMPLE_SONG, PITCHES, type Note } from "../core/song";
+import { EXAMPLE_SONG, PITCHES, type Note, type NotePart } from "../core/song";
 import { listenMidi, parseMidi } from "./midi";
 import { DEFAULT_KEYMAP, PIANO_KEYMAP } from "./keymap";
 import { keyCodeFor, keyToPitch, midiToPitch } from "./pitch";
@@ -74,7 +74,7 @@ describe("createPlayer", () => {
     player.press("a", "E4");
     wait(400);
     player.release("a");
-    expect(engine.noteOn).toHaveBeenCalledWith("E4");
+    expect(engine.noteOn).toHaveBeenCalledWith("E4", "melody");
     expect(placed).toEqual([{ pitch: "E4", start: 30, length: 2 }]);
   });
   it("同じ高さは、最後に離すまで1つの音", () => {
@@ -101,6 +101,28 @@ describe("createPlayer", () => {
     player.silence();
     expect(off).toHaveBeenCalled();
     expect(placed).toEqual([]);
+  });
+});
+
+describe("弾いている途中で列が切り替わる", () => {
+  it("離した音は押し始めた列に入り、音も止まる", () => {
+    let part: NotePart = "bass";
+    const off = vi.fn();
+    const placed: [Note, NotePart][] = [];
+    const player = createPlayer({
+      engine: { noteOn: () => off, position: () => 30, isPlaying: () => true },
+      getSong: () => EXAMPLE_SONG,
+      isRecording: () => true,
+      getPart: () => part,
+      place: (note, to) => void placed.push([note, to]),
+      onChange: () => {},
+      now: () => 0,
+    });
+    player.press("a", "C4");
+    part = "melody";
+    player.release("a");
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(placed.map(([, to]) => to)).toEqual(["bass"]);
   });
 });
 
