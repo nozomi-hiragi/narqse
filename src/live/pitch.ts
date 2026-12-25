@@ -1,4 +1,5 @@
 import { PITCHES, type Pitch } from "../core/song";
+import { NOTE_SLOTS, type Keymap } from "./keymap";
 
 /** C4〜C6の白鍵のMIDI番号。PITCHESと同じ順。C4 = 60。 */
 const MIDI_NOTES = PITCHES.map(
@@ -16,17 +17,16 @@ export function midiToPitch(midi: number): Pitch {
   return PITCHES[MIDI_NOTES.indexOf(note)]!;
 }
 
-/** event.code の順。左からド〜高いド。 */
-export const KEY_CODES = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK"] as const;
 /** 0はC4〜C5、1はC5〜C6。 */
 export type Octave = 0 | 1;
 
-export function keyToPitch(code: string, octave: Octave): Pitch | null {
-  const index = (KEY_CODES as readonly string[]).indexOf(code);
-  return index < 0 ? null : PITCHES[index + octave * 7]!;
+export function keyToPitch(code: string, octave: Octave, keymap: Keymap): Pitch | null {
+  const index = keymap.indexOf(code);
+  return index < 0 || index >= NOTE_SLOTS ? null : PITCHES[index + octave * 7]!;
 }
 
-/** 画面の鍵盤の上に出すキーの名前。割り当てがなければnull。 */
-export function keyLabel(pitch: Pitch, octave: Octave): string | null {
-  return KEY_CODES[PITCHES.indexOf(pitch) - octave * 7]?.slice(3) ?? null;
+/** 画面の鍵盤のその音に割り当てたキー（event.code）。割り当てがなければnull。 */
+export function keyCodeFor(pitch: Pitch, octave: Octave, keymap: Keymap): string | null {
+  const index = PITCHES.indexOf(pitch) - octave * 7;
+  return index >= 0 && index < NOTE_SLOTS ? keymap[index]! : null;
 }

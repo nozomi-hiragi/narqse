@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SONG, PITCHES, type Note } from "../core/song";
 import { listenMidi, parseMidi } from "./midi";
-import { keyLabel, keyToPitch, midiToPitch } from "./pitch";
+import { DEFAULT_KEYMAP, LOWER_KEYMAP } from "./keymap";
+import { keyCodeFor, keyToPitch, midiToPitch } from "./pitch";
 import { createPlayer } from "./player";
 import { quantizeNote } from "./quantize";
 
@@ -21,13 +22,15 @@ describe("音の高さの変換", () => {
     for (let midi = 0; midi < 128; midi++) expect(PITCHES).toContain(midiToPitch(midi));
   });
   it("パソコンのキーとオクターブ", () => {
-    expect(keyToPitch("KeyA", 0)).toBe("C4");
-    expect(keyToPitch("KeyK", 0)).toBe("C5");
-    expect(keyToPitch("KeyK", 1)).toBe("C6");
-    expect(keyToPitch("KeyL", 0)).toBeNull();
-    expect(keyLabel("C5", 0)).toBe("K");
-    expect(keyLabel("C5", 1)).toBe("A");
-    expect(keyLabel("C4", 1)).toBeNull();
+    expect(keyToPitch("KeyA", 0, DEFAULT_KEYMAP)).toBe("C4");
+    expect(keyToPitch("KeyK", 0, DEFAULT_KEYMAP)).toBe("C5");
+    expect(keyToPitch("KeyK", 1, DEFAULT_KEYMAP)).toBe("C6");
+    expect(keyToPitch("KeyL", 0, DEFAULT_KEYMAP)).toBeNull();
+    expect(keyToPitch("KeyZ", 0, DEFAULT_KEYMAP)).toBeNull();
+    expect(keyToPitch("KeyZ", 0, LOWER_KEYMAP)).toBe("C4");
+    expect(keyCodeFor("C5", 0, DEFAULT_KEYMAP)).toBe("KeyK");
+    expect(keyCodeFor("C5", 1, DEFAULT_KEYMAP)).toBe("KeyA");
+    expect(keyCodeFor("C4", 1, DEFAULT_KEYMAP)).toBeNull();
   });
 });
 
