@@ -1,4 +1,4 @@
-import { isBlackKey, PITCHES, type Pitch } from "../core/song";
+import { isBlackKey, KEY_PITCHES, PITCHES, type Pitch } from "../core/song";
 
 /** せまい画面の鍵盤で、一度に出す白鍵の数（1オクターブ半）。 */
 export const WINDOW_WHITES = 11;
@@ -35,4 +35,11 @@ export function windowPitches(start: number): readonly Pitch[] {
   const from = PITCHES.indexOf(WHITES[start]!);
   const to = PITCHES.indexOf(WHITES[start + WINDOW_WHITES - 1]!);
   return PITCHES.slice(from, to + 1);
+}
+
+/** 広い画面の鍵盤に出す3オクターブ。弾く高さに近いオクターブだけ、C3〜C6から動かす。 */
+export function offsetPitches(offset: number): readonly Pitch[] {
+  const octaves = Math.sign(offset) * Math.round(Math.abs(offset) / 12);
+  const from = PITCHES.indexOf(KEY_PITCHES[0]!) + octaves * 12;
+  return PITCHES.slice(from, from + KEY_PITCHES.length);
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderPlucked } from "./plucked";
 
 const RATE = 44100;
-const PITCHES = { C3: 130.81, C4: 261.63, C6: 1046.5 };
+const PITCHES = { C1: 32.7, C3: 130.81, C4: 261.63, C6: 1046.5, C8: 4186.01 };
 
 /** ある周波数の成分の強さ（Goertzel）。窓を掛けて、ほかの倍音の影響を減らす。 */
 function power(data: Float32Array, frequency: number): number {
@@ -32,7 +32,7 @@ describe.each(["piano", "epiano", "guitar", "bell"] as const)("%s", (sound) => {
   it.each(Object.entries(PITCHES))("%s", (_, frequency) => {
     const data = renderPlucked(sound, frequency);
     expect(data.every(Number.isFinite)).toBe(true);
-    expect(data.reduce((max, value) => Math.max(max, Math.abs(value)), 0)).toBeLessThanOrEqual(1);
+    expect(data.reduce((max, value) => Math.max(max, Math.abs(value)), 0)).toBeCloseTo(0.9);
     expect(data.at(-1)).toBe(0);
     expect(renderPlucked(sound, frequency)).toEqual(data);
     expect(Math.abs(centsOff(data, frequency))).toBeLessThanOrEqual(5);

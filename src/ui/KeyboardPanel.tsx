@@ -6,12 +6,12 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  isBlackKey, NOTE_PART_NAMES, PITCHES, pitchName, pitchSchema, solfege, type Pitch, type Song,
+  isBlackKey, NOTE_PART_NAMES, pitchName, pitchSchema, solfege, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
 import { createKeyInput, offsetLabel } from "../live/keyInput";
 import { keymapGuide } from "../live/keymap";
-import { DEFAULT_START, canShift, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
+import { DEFAULT_START, canShift, offsetPitches, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
 import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, shiftPitch } from "../live/pitch";
@@ -38,11 +38,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const part = notePart(useStore(editorStore));
   const through = useThrough(engine, song);
   const [start, setStart] = useState(DEFAULT_START);
-  const shown = narrow ? windowPitches(start) : PITCHES;
   const keymap = useKeymap();
   const name = useKeyName();
   const [input] = useState(createKeyInput);
   const [offset, setOffset] = useState(0);
+  const shown = narrow ? windowPitches(start) : offsetPitches(offset);
   const changeOffset = (next: number) => {
     input.setOffset(next);
     setOffset(input.offset());
@@ -83,6 +83,9 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     activityStores.keyboard.set([recording && "記録中", typing && "キーで演奏中"].filter(Boolean).join("・"));
     return () => activityStores.keyboard.set("");
   }, [recording, typing]);
+
+  // 鍵の並びが変わると、消えた鍵のkeyupは届かないので、離しておく
+  useEffect(() => player.releasePrefix("button:"), [player, shown[0]]);
 
   // 通し再生に切り替わったら、記録をやめる
   useEffect(() => {
@@ -194,7 +197,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const hint = through
     ? "記録は「このパターンをくり返す」のときだけできます。"
     : typing && offset !== 0
-      ? `高さは${offsetLabel(offset)}です。C3〜C6の外の音は鳴りません。Escで終わります。`
+      ? `高さは${offsetLabel(offset)}です。Escで終わります。`
     : typing
       ? `${
           keymapGuide(keymap, name)
@@ -226,7 +229,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
-        {typing && (
+        {/* 広い画面では、マウスでも低い音や高い音を弾けるように、いつも出す。せまい画面は◀▶がある */}
+        {(typing || !narrow) && (
           <span className="keyboard-offset" role="group" aria-label="弾く高さ">
             高さ
             <OffsetButton title="1オクターブ下げる" onPress={() => changeOffset(offset - 12)}>▼</OffsetButton>

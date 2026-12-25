@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PITCHES, pitchName } from "../core/song";
+import { KEY_PITCHES, pitchName } from "../core/song";
 import type { Engine } from "../core/types";
 import { capRejectReason, type KeyboardKind, type Stagger } from "../live/keyboards";
 import {
@@ -67,7 +67,7 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   };
 
   const preview = (slot: number) => {
-    const pitch = PITCHES[slot];
+    const pitch = KEY_PITCHES[slot];
     if (pitch) engine.previewNote(pitch, notePart(editorStore.get()));
   };
 
@@ -231,7 +231,7 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   };
 
   const sound = (code: string, slot: number | null) => {
-    const pitch = slot === null ? undefined : PITCHES[slot];
+    const pitch = slot === null ? undefined : KEY_PITCHES[slot];
     if (!pitch) return;
     sounding.current.get(code)?.();
     sounding.current.set(code, engine.noteOn(pitch, notePart(editorStore.get())));
@@ -285,7 +285,7 @@ export function KeymapDialog({ engine }: { engine: Engine }) {
   };
   const carried = drag.drag?.source;
   const carriedSlot = carried === undefined ? null : "slot" in carried ? carried.slot : slotOf(carried.code, keymap);
-  const carriedPitch = carriedSlot === null ? undefined : PITCHES[carriedSlot];
+  const carriedPitch = carriedSlot === null ? undefined : KEY_PITCHES[carriedSlot];
 
   return (
     <>

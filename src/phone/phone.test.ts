@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DRUM_SOUNDS, isBlackKey, PITCHES } from "../core/song";
+import { DRUM_SOUNDS, isBlackKey, KEY_PITCHES } from "../core/song";
 import { createGuest, type GuestState } from "./guest";
 import { createHost, QR_LIFETIME_MS, type PhoneInput } from "./host";
 import { RetryError, type GuestLink, type HostLink } from "./link";
@@ -212,9 +212,9 @@ describe("伝文", () => {
   });
 
   it("番号は曲の側の数と合っている", () => {
-    expect(NOTE_COUNT).toBe(PITCHES.length);
+    expect(NOTE_COUNT).toBe(KEY_PITCHES.length);
     expect(DRUM_COUNT).toBe(DRUM_SOUNDS.length);
-    expect(PITCHES.map((_, i) => isBlackNote(i))).toEqual(PITCHES.map(isBlackKey));
+    expect(KEY_PITCHES.map((_, i) => isBlackNote(i))).toEqual(KEY_PITCHES.map(isBlackKey));
   });
 
   it("スマホの鍵盤は白鍵7〜11個で、範囲の中に収まる", () => {
