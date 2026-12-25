@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_MIX, mixSchema } from "./mixer";
 
 export const STEPS_PER_BEAT = 4;
 export const BEATS_PER_BAR = 4;
@@ -78,6 +79,7 @@ export const songSchema = z
       recording: volumeSchema,
     }),
     recording: recordingSchema.nullable(),
+    mixer: mixSchema,
     melodySound: melodySoundSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
@@ -97,7 +99,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択がなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサーがなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
@@ -105,6 +107,7 @@ export function fillMissingSongFields(data: unknown): unknown {
   return {
     recording: null,
     melodySound: "soft",
+    mixer: DEFAULT_MIX,
     ...data,
     volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
   };
@@ -171,6 +174,7 @@ export const EXAMPLE_SONG: Song = {
   volumes: { master: 80, drums: 80, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
   recording: null,
   melodySound: "soft",
+  mixer: DEFAULT_MIX,
   drums: sortDrums([
     ...hits("kick", [0, 8, 10, 16, 24, 26]),
     ...hits("snare", [4, 12, 20, 28]),

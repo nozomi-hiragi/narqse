@@ -66,7 +66,7 @@ export function createEngine(
   function getGraph(): Graph {
     if (graph) return graph;
     const ctx = new AudioContext();
-    graph = { ctx, ...createMixer(ctx, getSong().volumes) };
+    graph = { ctx, ...createMixer(ctx, getSong()) };
     return graph;
   }
 
@@ -280,18 +280,13 @@ export function createEngine(
     },
     songChanged(song) {
       if (!graph) return;
-      const { ctx, master, drums, melody, recording } = graph;
+      const { ctx, update } = graph;
       // 外した・取り替えた録音は、周の終わりを待たずに止める。
       if (session?.voice && session.voice.id !== song.recording?.id) {
         session.voice.player.endAt(ctx.currentTime + FADE_SEC);
         session.voice = undefined;
       }
-      const set = (node: GainNode, volume: number) =>
-        node.gain.setTargetAtTime(volume / 100, ctx.currentTime, 0.02);
-      set(master, song.volumes.master);
-      set(drums, song.volumes.drums);
-      set(melody, song.volumes.melody);
-      set(recording, song.volumes.recording);
+      update(song, ctx.currentTime);
     },
   };
 }

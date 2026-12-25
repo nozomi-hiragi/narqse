@@ -23,6 +23,7 @@ import {
   volumeTargetSchema,
   type Song,
 } from "./song";
+import { effectSchema, mixTrackSchema, panSchema } from "./mixer";
 import { CommandError, type Command, type History, type Transport } from "./types";
 
 export { CommandError, type Command };
@@ -174,6 +175,34 @@ export function createCommands({ history, transport }: { history: History; trans
           `set_volume:${target}`,
         ),
       }),
+    ),
+    define(
+      "set_mixer",
+      "ドラム、メロディ、声の録音ごとのミキサー設定を変える。変えたい項目だけ渡す。mute=ミュート、solo=ソロ（どれかがソロなら、ソロの列だけ鳴る。mute が優先）、pan=左右（-100で左、0で中央、100で右）、reverb=響き（0〜100）、delay=やまびこ（0〜100）。音量は set_volume を使う。今の値は get_song の mixer で分かる。undo で戻せる。",
+      z.strictObject({
+        track: mixTrackSchema.describe("変える列。drums=ドラム、melody=メロディ、recording=声の録音"),
+        mute: z.boolean().optional().describe("true でミュート"),
+        solo: z.boolean().optional().describe("true でソロ"),
+        pan: panSchema.optional().describe("左右（-100〜100）"),
+        reverb: effectSchema.optional().describe("響きの量（0〜100）"),
+        delay: effectSchema.optional().describe("やまびこの量（0〜100）"),
+      }),
+      ({ track, ...input }) => {
+        const patch = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+        // つまみを動かしている間の変更だけを1回分にまとめる。ミュートとソロは押すごとに戻せるようにする。
+        const mergeKey =
+          input.mute === undefined && input.solo === undefined
+            ? `set_mixer:${track}:${Object.keys(patch).join(",")}`
+            : undefined;
+        return {
+          changed: apply((song) => {
+            const before = song.mixer[track];
+            const next = { ...before, ...patch };
+            if (Object.entries(next).every(([key, value]) => before[key as keyof typeof before] === value)) return song;
+            return { ...song, mixer: { ...song.mixer, [track]: next } };
+          }, mergeKey),
+        };
+      },
     ),
     define(
       "set_bars",

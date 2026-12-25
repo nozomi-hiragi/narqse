@@ -18,6 +18,8 @@ function fakeNode() {
   return {
     gain: param,
     frequency: param,
+    pan: param,
+    delayTime: param,
     connect: (to: unknown) => to,
     disconnect() {},
     addEventListener() {},
@@ -45,6 +47,9 @@ class FakeAudioContext {
   createGain = fakeNode;
   createBiquadFilter = fakeNode;
   createDynamicsCompressor = fakeNode;
+  createStereoPanner = fakeNode;
+  createConvolver = fakeNode;
+  createDelay = fakeNode;
   createOscillator = () => Object.assign(fakeSource(), { setPeriodicWave() {} });
   createPeriodicWave = () => ({});
   createBufferSource = fakeSource;

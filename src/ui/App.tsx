@@ -5,6 +5,7 @@ import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
+import { MixerPanel } from "./MixerPanel";
 import { RecordingPanel } from "./RecordingPanel";
 import "./app.css";
 
@@ -90,6 +91,7 @@ export function App({ history, engine, autosave, recorder, run, client }: Props)
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
         <KeyboardPanel song={song} engine={engine} act={act} />
         <RecordingPanel song={song} recorder={recorder} act={act} />
+        <MixerPanel song={song} act={act} />
       </main>
       <p className="hint">
         困ったら「ヘルプ」へ（?キーでも開きます）。

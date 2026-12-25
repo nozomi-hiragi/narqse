@@ -1,5 +1,5 @@
 import { songSteps, type Song } from "../core/song";
-import { createMixer } from "./graph";
+import { createMixer, effectTailSec } from "./graph";
 import { stepSeconds } from "./timing";
 import { playDrum, playNote, playRecording, toAudioBuffer } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
@@ -28,9 +28,9 @@ export async function renderSong(
   }
   const step = stepSeconds(song.tempo);
   const totalSteps = songSteps(song);
-  const seconds = loops * totalSteps * step + TAIL_SEC;
+  const seconds = loops * totalSteps * step + TAIL_SEC + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
-  const { drums, melody, recording } = createMixer(ctx, song.volumes);
+  const { drums, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
   const loopSeconds = totalSteps * step;
 
