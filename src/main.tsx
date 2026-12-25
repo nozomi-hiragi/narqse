@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "../qizu/app/client";
 import { openWebSocket } from "../qizu/app/websocket";
-import { createAutosave, defaultStorage, loadSong, BROKEN_KEY } from "./storage/autosave";
+import { openSongLibrary } from "./storage/library";
 import { cleanupRecordings, recordingLibrary } from "./storage/recordings";
 import { createRecorder } from "./recording/recorder";
 import { createEngine } from "./audio/engine";
@@ -10,13 +10,23 @@ import { createHistory } from "./core/history";
 import { callCommand, createCommands } from "./core/commands";
 import { App } from "./ui/App";
 
-const history = createHistory(loadSong());
+const library = openSongLibrary();
+const history = createHistory(library.song);
 const engine = createEngine(() => history.getSong());
 history.subscribe(() => engine.songChanged(history.getSong()));
 
 const commands = createCommands({ history, transport: engine });
-const autosave = createAutosave(history);
-void cleanupRecordings(recordingLibrary, history.getSong(), defaultStorage()?.getItem(BROKEN_KEY));
+const songs = library.connect({
+  history,
+  recordings: recordingLibrary,
+  // 曲を切り替える前に、録音と再生を止める。保存中の録音は別の曲に付いてしまうので待ってもらう
+  beforeSwitch: () => {
+    if (recorder.getState().phase === "saving") throw new Error("録音を保存しています。終わってからもう一度選んでください");
+    recorder.cancel();
+    engine.stop();
+  },
+});
+void cleanupRecordings(recordingLibrary, history.getSong(), library.storage);
 const recorder = createRecorder({ engine, history, library: recordingLibrary });
 const client = createClient({ app: "narqse", tools: commands, transport: openWebSocket });
 
@@ -28,7 +38,8 @@ createRoot(root).render(
     <App
       history={history}
       engine={engine}
-      autosave={autosave}
+      autosave={songs}
+      songs={songs}
       recorder={recorder}
       client={client}
       run={(name, input) => callCommand(commands, name, input)}

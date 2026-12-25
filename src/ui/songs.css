@@ -1,0 +1,16 @@
+/* 見た目は「ヘルプ」の画面にそろえる */
+.songs-open { max-width: 16em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.songs-notice { order: 1; flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px; border: 2px solid var(--play); border-radius: 6px; }
+dialog.songs { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
+dialog.songs::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+dialog.songs h2 { margin: 0; font-size: 18px; }
+dialog.songs ul { margin: 0; padding: 0; list-style: none; }
+dialog.songs li { padding: 8px 0; border-top: 1px solid var(--line); }
+dialog.songs input:not([type="file"]) { flex: 1 1 10rem; min-width: 0; background: var(--bg); border: 1px solid var(--beat); border-radius: 6px; padding: 6px 8px; }
+.songs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+.songs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.songs-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 0 0 6px; }
+.songs-name span, .songs-note { font-size: 13px; color: var(--muted); }
+dialog.songs li[data-current="true"] strong { color: var(--melody); }
+.songs-message { min-height: 1.4em; margin: 8px 0; font-size: 14px; }
+dialog.songs .songs-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }

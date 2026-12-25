@@ -57,6 +57,8 @@ export interface History {
   canUndo(): boolean;
   canRedo(): boolean;
   subscribe(listener: () => void): () => void;
+  /** 別の曲に差し替える。元に戻す履歴も空にする。 */
+  reset(song: Song): void;
 }
 
 export type SaveStatus = "saved" | "saving" | "failed";

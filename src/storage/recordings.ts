@@ -126,17 +126,35 @@ export function createRecordingLibrary(store: RecordingStore): RecordingLibrary 
   };
 }
 
+/** 保存してある曲を調べるために使う、localStorageの読み取り部分。 */
+export interface SongKeys {
+  readonly length: number;
+  key(index: number): string | null;
+  getItem(key: string): string | null;
+}
+
+/** どれかの曲（開けずに残してある曲も含む）が id を指しているか。 */
+function usedBySomeSong(storage: SongKeys, id: string): boolean {
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key?.startsWith("narqse:") && storage.getItem(key)?.includes(id)) return true;
+    }
+    return false;
+  } catch {
+    // 調べられないときは消さない
+    return true;
+  }
+}
+
 /**
- * 起動時の掃除。今の曲が使っていない音を消す。
- * 開けずに退避した曲（brokenSong）が指す音は、直せるように残す。
+ * 起動時の掃除。開いている曲と、保存してある全部の曲のどれも使っていない音を消す。
+ * 保存先が読めないときは、何も消さない。
  */
-export function cleanupRecordings(
-  library: RecordingLibrary,
-  song: Song,
-  brokenSong?: string | null,
-): Promise<void> {
+export function cleanupRecordings(library: RecordingLibrary, song: Song, storage: SongKeys | null): Promise<void> {
+  if (!storage) return Promise.resolve();
   const current = song.recording?.id;
-  return library.cleanup((id) => id === current || Boolean(brokenSong?.includes(id)));
+  return library.cleanup((id) => id === current || usedBySomeSong(storage, id));
 }
 
 export const recordingLibrary = createRecordingLibrary(createIndexedDbStore());

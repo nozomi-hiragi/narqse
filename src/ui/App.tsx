@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
+import type { SongLibrary } from "../storage/library";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { KeyboardPanel } from "./KeyboardPanel";
@@ -15,9 +16,9 @@ import "./ease.css";
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
 
 // src/core は qizu を参照しないので、接続の部品はここで足す
-type Props = AppProps & { client: Client };
+type Props = AppProps & { client: Client; songs: SongLibrary };
 
-export function App({ history, engine, autosave, recorder, run, client }: Props) {
+export function App({ history, engine, autosave, recorder, run, client, songs }: Props) {
   const subscribeHistory = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const song = useSyncExternalStore(subscribeHistory, () => history.getSong());
   const canUndo = useSyncExternalStore(subscribeHistory, () => history.canUndo());
@@ -80,6 +81,7 @@ export function App({ history, engine, autosave, recorder, run, client }: Props)
         saveStatus={saveStatus}
         act={act}
         client={client}
+        songs={songs}
         onError={setError}
       />
       {error !== null && (
