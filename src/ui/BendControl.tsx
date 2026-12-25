@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Engine } from "../core/types";
 import { BEND_RANGES, bendLabel, DEFAULT_BEND_RANGE, moveBend, type BendRange } from "../live/bend";
+import { ACTIONS, NOTE_SLOTS } from "../live/keymap";
 import { createStore, useStore } from "./store";
 import { useUiAction } from "./uiActions";
+import { useKeymap, useKeyName } from "./useKeymap";
 import "./bend.css";
+
+/** キー配置の中の「元の高さに戻す」の番号。 */
+const RESET_SLOT = NOTE_SLOTS + ACTIONS.findIndex(({ effect }) => effect.type === "reset");
 
 const rangeStore = createStore<BendRange>(DEFAULT_BEND_RANGE, "narqse:bend-range", (text) => {
   const found = BEND_RANGES.find((range) => String(range) === text);
@@ -20,12 +25,18 @@ const supported =
 /** 右クリックで終えた直後に、遅れて届くメニューも止める時間（ミリ秒）。 */
 const MENU_GUARD_MS = 800;
 
-/** 弾いている音の高さを、トラックパッドやマウスの上下でずらす（ピッチベンド）。 */
-export function BendControl({ engine }: { engine: Engine }) {
-  return supported ? <Bend engine={engine} /> : null;
+interface Props {
+  engine: Engine;
+  /** 「キーボードで弾く」がオンか。オンの間は、キーの受け持ちをキー配置に任せる。 */
+  typing: boolean;
 }
 
-function Bend({ engine }: { engine: Engine }) {
+/** 弾いている音の高さを、トラックパッドやマウスの上下でずらす（ピッチベンド）。 */
+export function BendControl(props: Props) {
+  return supported ? <Bend {...props} /> : null;
+}
+
+function Bend({ engine, typing }: Props) {
   const [active, setActive] = useState(false);
   const [position, setPosition] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -34,6 +45,11 @@ function Bend({ engine }: { engine: Engine }) {
   const area = useRef<HTMLSpanElement>(null);
   // イベントは描画を待たずに届くので、refを正とする
   const current = useRef(0);
+  const latestTyping = useRef(typing);
+  latestTyping.current = typing;
+  const keymap = useKeymap();
+  const keyName = useKeyName();
+  const resetCode = typing ? keymap[RESET_SLOT] : "Backspace";
 
   const change = (next: number) => {
     if (next === current.current) return;
@@ -91,7 +107,7 @@ function Bend({ engine }: { engine: Engine }) {
         event.preventDefault();
         event.stopImmediatePropagation();
         finish();
-      } else if (event.code === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      } else if (event.code === "Backspace" && !latestTyping.current && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const field = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
         if (field) return;
         event.preventDefault();
@@ -149,12 +165,12 @@ function Bend({ engine }: { engine: Engine }) {
       <span className="bend-error" role="status">
         {failed && "カーソルを止められませんでした。少し待って、もう一度押してください"}
       </span>
-      {active && createPortal(<Meter position={position} range={Number(range)} />, document.body)}
+      {active && createPortal(<Meter position={position} range={Number(range)} resetKey={resetCode ? keyName(resetCode) : null} />, document.body)}
     </span>
   );
 }
 
-function Meter({ position, range }: { position: number; range: number }) {
+function Meter({ position, range, resetKey }: { position: number; range: number; resetKey: string | null }) {
   return (
     <div className="bend-meter" role="group" aria-label="音をずらすモード">
       <div className="bend-scale" aria-hidden="true">
@@ -174,7 +190,7 @@ function Meter({ position, range }: { position: number; range: number }) {
         </p>
         <ul>
           <li><b>上下に動かす</b>高さをずらす</li>
-          <li><b>左クリック / Backspace</b>元の高さに戻す</li>
+          <li><b>左クリック{resetKey && ` / ${resetKey}`}</b>元の高さに戻す</li>
           <li><b>右クリック / Esc</b>終わる</li>
         </ul>
         <p className="bend-note">ずれは「弾いた音を記録」には残りません</p>
