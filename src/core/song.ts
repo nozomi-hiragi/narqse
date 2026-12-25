@@ -14,10 +14,11 @@ export const TEMPO_MAX = 240;
 
 export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
 
-/** 低い音から順。外れた音が出にくいように、ハ長調の音だけにしている。 */
+/** 低い音から順の、C3〜C6の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
 export const PITCHES = [
-  "C4", "D4", "E4", "F4", "G4", "A4", "B4",
-  "C5", "D5", "E5", "F5", "G5", "A5", "B5",
+  "C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3",
+  "C4", "C#4", "D4", "D#4", "E4", "F4", "F#4", "G4", "G#4", "A4", "A#4", "B4",
+  "C5", "C#5", "D5", "D#5", "E5", "F5", "F#5", "G5", "G#5", "A5", "A#5", "B5",
   "C6",
 ] as const;
 
@@ -107,6 +108,28 @@ export function fillMissingSongFields(data: unknown): unknown {
     ...data,
     volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
   };
+}
+
+const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SOLFEGE: Record<string, string> = { C: "ド", D: "レ", E: "ミ", F: "ファ", G: "ソ", A: "ラ", B: "シ" };
+
+export function isBlackKey(pitch: Pitch): boolean {
+  return pitch.includes("#");
+}
+
+/** MIDIのノート番号。C4 = 60。 */
+export function pitchMidi(pitch: Pitch): number {
+  return (Number(pitch.at(-1)) + 1) * 12 + SEMITONES[pitch.charAt(0)]! + (isBlackKey(pitch) ? 1 : 0);
+}
+
+/** 画面に出す音名（ド、ド#、レ…）。 */
+export function solfege(pitch: Pitch): string {
+  return `${SOLFEGE[pitch.charAt(0)]}${isBlackKey(pitch) ? "#" : ""}`;
+}
+
+/** 読み上げや一覧で使う名前。例: ド#（C#4） */
+export function pitchName(pitch: Pitch): string {
+  return `${solfege(pitch)}（${pitch}）`;
 }
 
 export function songSteps(song: Song): number {

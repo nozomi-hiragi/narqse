@@ -65,7 +65,7 @@ describe("共通の命令", () => {
 
   it.each([
     ["add_note", { pitch: "C4", start: 30, length: 3 }],
-    ["add_note", { pitch: "C#4", start: 0, length: 1 }],
+    ["add_note", { pitch: "Db4", start: 0, length: 1 }],
     ["add_note", { pitch: "C4", start: 32, length: 1 }],
     ["add_note", { pitch: "C4", start: 0, length: 0 }],
     ["set_tempo", { tempo: 39 }],

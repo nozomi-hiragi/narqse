@@ -50,7 +50,7 @@ function define<S extends z.ZodType>(
   };
 }
 
-const pitch = pitchSchema.describe("音の高さ。C4（低いド）から C6（高いド）までのハ長調の音。C=ド、D=レ、E=ミ");
+const pitch = pitchSchema.describe("音の高さ。C3（低いド）から C6（高いド）までの半音。中央のドは C4。C=ド、D=レ、E=ミ。黒鍵は C#4 のようにシャープで書く（Db4 は使えない）");
 const step = stepSchema.describe(
   `位置。16分音符を1ステップとして0始まり。4ステップで1拍、16ステップで1小節。使えるのは 0〜（get_song の totalSteps - 1）で、最大は${MAX_STEPS - 1}`,
 );

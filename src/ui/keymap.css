@@ -1,5 +1,5 @@
 /* 見た目は「ヘルプ」の画面にそろえる */
-dialog.keymap { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-wrap: anywhere; }
+dialog.keymap { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow-wrap: anywhere; scroll-padding-bottom: 5em; }
 dialog.keymap::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
 .keymap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 dialog.keymap h2 { margin: 0; font-size: 18px; color: var(--text); }
@@ -10,7 +10,9 @@ dialog.keymap p { margin: 6px 0; }
 .keymap-presets small { color: var(--muted); }
 .keymap-presets button[aria-pressed="true"] { border: 2px solid var(--melody); font-weight: bold; }
 .keymap-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.keymap-slots button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.keymap-slots li { display: flex; gap: 2px; }
+.keymap-slots .keymap-slot { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
 .keymap-slots button[data-waiting="true"] { border: 2px solid var(--melody); }
 .keymap-slots kbd { min-width: 1.6em; padding: 0 5px; border: 1px solid var(--beat); border-radius: 4px; background: var(--bg); font: 12px/1.7 system-ui, sans-serif; text-align: center; }
-dialog.keymap .keymap-message { min-height: 2.8em; font-size: 14px; }
+/* 一覧をスクロールしても、結果の知らせは下に残す */
+dialog.keymap .keymap-message { position: sticky; bottom: -16px; min-height: 2.8em; margin: 8px 0 -16px; padding: 6px 0; border-top: 1px solid var(--line); background: var(--panel); font-size: 14px; }

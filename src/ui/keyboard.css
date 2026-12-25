@@ -6,9 +6,20 @@
 .keys[data-typing="false"] kbd { opacity: 0.35; }
 
 /* 鍵の上を横へ滑らせて弾くので、スクロールや長押しの操作は止める */
-.keys { display: flex; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.keys .key { flex: 1; min-width: 0; height: 120px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 7px 7px; }
-.keys .key[data-held="true"] { background: var(--accent); border-color: var(--accent); }
+.keys { position: relative; display: flex; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.keys .key { flex: 1; min-width: 0; height: 140px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 7px 7px; }
+.keys .key:focus-visible { outline-offset: -4px; outline-color: var(--on-accent); }
+.keys .key.black { position: absolute; top: 0; z-index: 1; height: 86px; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); border-radius: 0 0 5px 5px; }
+.keys .key.black:focus-visible { outline-color: var(--focus); outline-offset: 1px; }
+.keys .key[data-held="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .key kbd { min-height: 1.4em; font: bold 12px system-ui, sans-serif; }
 .key span { display: flex; flex-direction: column; align-items: center; font-size: 13px; }
 .key small { font-size: 9px; }
+.keys .key.black span { font-size: 10px; }
+.keys .key.black small { display: none; }
+/* せまい画面では鍵が細いので、音名は縦書きにして、黒鍵はキーの文字だけにする */
+@media (max-width: 800px) {
+  .keys .key span { display: block; writing-mode: vertical-rl; font-size: 10px; }
+  .keys .key small, .keys .key.black span { display: none; }
+  .key kbd { font-size: 10px; }
+}

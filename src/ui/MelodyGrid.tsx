@@ -1,6 +1,6 @@
 import { memo, useCallback, useRef, useState, type PointerEvent } from "react";
 import {
-  MELODY_SOUNDS, MELODY_SOUND_NAMES, PITCHES, notesOverlap, songSteps, type Note, type Pitch, type Song,
+  MELODY_SOUNDS, MELODY_SOUND_NAMES, PITCHES, isBlackKey, notesOverlap, pitchName, solfege, songSteps, type Note, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
@@ -10,9 +10,6 @@ import {
 
 /** 画面では高い音を上に置く。 */
 const ROWS = [...PITCHES].reverse();
-const SOLFEGE: Record<string, string> = { C: "ド", D: "レ", E: "ミ", F: "ファ", G: "ソ", A: "ラ", B: "シ" };
-const pitchName = (pitch: Pitch) => `${SOLFEGE[pitch.charAt(0)]}（${pitch}）`;
-
 interface Drag {
   pointerId: number;
   pitch: Pitch;
@@ -68,9 +65,9 @@ const MelodyRow = memo(function MelodyRow({
   });
 
   return (
-    <div className={pitch.startsWith("C") ? "row octave" : "row"}>
+    <div className={isBlackKey(pitch) ? "row black" : pitch.startsWith("C") ? "row octave" : "row"}>
       <div className="label">
-        {SOLFEGE[pitch.charAt(0)]} <small>{pitch}</small>
+        {solfege(pitch)} <small>{pitch}</small>
       </div>
       <div
         className="cells"

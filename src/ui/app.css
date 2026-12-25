@@ -70,10 +70,18 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 
-.melody .cell { height: 24px; }
+.melody .cell { height: 16px; }
+.melody .label { font-size: 11px; line-height: 1; }
+.melody .row.black .label { box-sizing: border-box; padding-left: 6px; color: var(--muted); }
+.melody .row.black .cell { background: #14171d; }
+.melody .row.black .cell.beat-start, .melody .row.black .cell.bar-start { background: #1b1f27; }
+/* 指で押す画面では、押せる大きさを優先する */
+@media (pointer: coarse), (max-width: 600px) {
+  .melody .cell { height: 22px; }
+}
 .melody .body .cells { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .melody .row.octave .cell { border-bottom-color: var(--beat); }
-.note { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 5px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
+.note { position: absolute; top: 2px; bottom: 2px; box-sizing: border-box; border-radius: 5px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
 /* 音符の上にいるときもフォーカスの枠が見えるようにする */

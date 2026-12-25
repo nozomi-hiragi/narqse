@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { keyName, NOTE_SLOTS, OCTAVE_DOWN, OCTAVE_UP, type Keymap } from "../live/keymap";
+import { keymapGuide, keyName, type Keymap } from "../live/keymap";
 import { useKeyLayout, useKeymap } from "./useKeymap";
 import "./help.css";
 
@@ -9,6 +9,10 @@ const USAGE: readonly { title: string; text: string }[] = [
   {
     title: "メロディを置く・伸ばす・消す",
     text: "空いたマスを押すと音符が置けます。そのまま右へドラッグすると長くなり、置いた音符を押すと消えます。",
+  },
+  {
+    title: "曲の長さと音色を変える",
+    text: "「長さ」は2、4、8小節から選べます。長くすると今の中身がくり返されます。短くすると、はみ出す分は消えますが、「元に戻す」で戻せます。メロディの「音色」では、音の感じを選べます。",
   },
   {
     title: "鍵盤で弾いて記録する",
@@ -69,9 +73,10 @@ function shortcutGroups(
     {
       title: "キーボードで弾く（キーボードで弾くモードがオンのとき）",
       rows: [
-        { action: "弾く（左からド〜高いド）", keys: keymap.slice(0, NOTE_SLOTS).map((code) => [name(code)]) },
-        { action: "低いほうの音にする", keys: [[name(keymap[OCTAVE_DOWN]!)]] },
-        { action: "高いほうの音にする", keys: [[name(keymap[OCTAVE_UP]!)]] },
+        ...(keymapGuide(keymap, name)?.map(({ keys, sound }) => ({
+          action: `${sound}を弾く`,
+          keys: keys.map((key) => [key]),
+        })) ?? [{ action: "弾く", keys: [["画面の鍵盤に出ている文字のキー"]] }]),
         { action: "モードを終える", keys: [["Esc"]] },
       ],
     },

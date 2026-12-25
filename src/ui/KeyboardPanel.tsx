@@ -5,32 +5,37 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { PITCHES, pitchSchema, type Pitch, type Song } from "../core/song";
+import { isBlackKey, PITCHES, pitchName, pitchSchema, solfege, type Pitch, type Song } from "../core/song";
 import type { Engine } from "../core/types";
-import { keyName, NOTE_SLOTS, OCTAVE_DOWN, OCTAVE_UP } from "../live/keymap";
+import { keymapGuide, keyName } from "../live/keymap";
 import { listenMidi } from "../live/midi";
-import { keyCodeFor, keyToPitch, type Octave } from "../live/pitch";
+import { keyCodeFor, keyToPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
 import { KeymapDialog } from "./KeymapDialog";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import "./keyboard.css";
 
-const SOLFEGE: Record<string, string> = { C: "ド", D: "レ", E: "ミ", F: "ファ", G: "ソ", A: "ラ", B: "シ" };
+const WHITE_COUNT = PITCHES.filter((pitch) => !isBlackKey(pitch)).length;
+const BLACK_WIDTH = `${(100 / WHITE_COUNT) * 0.66}%`;
+/** 黒鍵の位置。左にある白鍵との境目に置く。 */
+const blackStyle = (pitch: Pitch) => ({
+  left: `${(PITCHES.slice(0, PITCHES.indexOf(pitch)).filter((other) => !isBlackKey(other)).length / WHITE_COUNT) * 100}%`,
+  width: BLACK_WIDTH,
+});
 /** 文字を打つ場所。ここにいる間は、キーで音を鳴らさない。 */
-const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, select, dialog, [contenteditable]';
+const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, dialog, [contenteditable]';
 
 export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engine; act: Act }) {
   const [held, setHeld] = useState<ReadonlySet<Pitch>>(new Set());
   const [recording, setRecording] = useState(false);
-  const [octave, setOctave] = useState<Octave>(0);
   const [typing, setTyping] = useState(false);
   const keymap = useKeymap();
   const layout = useKeyLayout();
   const name = (code: string) => keyName(code, layout);
   // イベントは描画を待たずに届くので、refを正とする
-  const latest = useRef({ song, act, recording: false, octave, typing: false });
-  Object.assign(latest.current, { song, act, octave });
+  const latest = useRef({ song, act, recording: false, typing: false });
+  Object.assign(latest.current, { song, act });
 
   const [player] = useState(() =>
     createPlayer({
@@ -71,16 +76,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         changeTyping(false);
         return;
       }
-      const slot = keymapStore.get().indexOf(event.code);
-      if (slot < 0) return;
+      const pitch = keyToPitch(event.code, keymapStore.get());
+      if (!pitch) return;
+      // 弾くキーは演奏だけに使う（選んだままの選択欄が、文字で切り替わらないようにする）
       event.preventDefault();
-      if (event.repeat) return;
-      if (slot === OCTAVE_DOWN || slot === OCTAVE_UP) {
-        setOctave(slot === OCTAVE_DOWN ? 0 : 1);
-        return;
-      }
-      const pitch = keyToPitch(event.code, latest.current.octave, keymapStore.get());
-      if (pitch) player.press(`key:${event.code}`, pitch);
+      if (!event.repeat) player.press(`key:${event.code}`, pitch);
     };
     const onKeyUp = (event: KeyboardEvent) => player.release(`key:${event.code}`);
     const releaseAll = () => player.releaseAll();
@@ -149,7 +149,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         <Midi player={player} />
         <span className="hint">
           {typing
-            ? `パソコンのキー ${keymap.slice(0, NOTE_SLOTS).map(name).join(" ")} で弾けます。${name(keymap[OCTAVE_DOWN]!)} / ${name(keymap[OCTAVE_UP]!)} でオクターブ切り替え（今は${octave === 0 ? "低いほう" : "高いほう"}）。Escで終わります。`
+            ? `${
+                keymapGuide(keymap, name)
+                  ?.map(({ keys, sound }) => `${keys.join("・")} が ${sound}`)
+                  .join("、") ?? "鍵盤に出ている文字のキーで弾けます"
+              }。Escで終わります。`
             : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。"}
         </span>
       </div>
@@ -181,15 +185,17 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         onContextMenu={(event) => event.preventDefault()}
       >
         {PITCHES.map((pitch) => {
-          const code = keyCodeFor(pitch, octave, keymap);
+          const code = keyCodeFor(pitch, keymap);
+          const black = isBlackKey(pitch);
           return (
             <button
               key={pitch}
               type="button"
-              className="key"
+              className={black ? "key black" : "key"}
+              style={black ? blackStyle(pitch) : undefined}
               data-pitch={pitch}
               data-held={held.has(pitch)}
-              aria-label={`${SOLFEGE[pitch.charAt(0)]}（${pitch}）`}
+              aria-label={pitchName(pitch)}
               onKeyDown={onKeyButton(pitch)}
               onKeyUp={onKeyButton(pitch)}
               onBlur={() => player.release(`button:${pitch}`)}
@@ -202,7 +208,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
             >
               <kbd aria-hidden="true">{code === null ? null : name(code)}</kbd>
               <span aria-hidden="true">
-                {SOLFEGE[pitch.charAt(0)]}
+                {solfege(pitch)}
                 <small>{pitch}</small>
               </span>
             </button>

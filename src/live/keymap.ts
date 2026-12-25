@@ -1,27 +1,35 @@
 import { z } from "zod";
+import { isBlackKey, PITCHES, pitchName } from "../core/song";
 
 /*
  * パソコンのキー配置の規則。キーは event.code（刻印や日本語入力に左右されない位置の名前）で持つ。
- * 並びは、ド〜高いドの8つ、オクターブを下げる、オクターブを上げる、の計10個。
+ * PITCHESと同じ順に、音ごとのキーを並べる。nullはキーなし。
  */
 
-export const SLOT_NAMES = [
-  "ド", "レ", "ミ", "ファ", "ソ", "ラ", "シ", "高いド", "オクターブを下げる", "オクターブを上げる",
-] as const;
-export const NOTE_SLOTS = 8;
-export const OCTAVE_DOWN = 8;
-export const OCTAVE_UP = 9;
+export const SLOT_NAMES: readonly string[] = PITCHES.map(pitchName);
 
-export type Keymap = readonly string[];
+export type Keymap = readonly (string | null)[];
 
-export const DEFAULT_KEYMAP: Keymap = [
-  "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyZ", "KeyX",
+/** 文字と数字を並べた文字列を、event.codeにする。 */
+const codes = (text: string) => [...text].map((char) => (/\d/.test(char) ? `Digit${char}` : `Key${char}`));
+
+/** A〜Zと数字の36キーを、下の段から半音ずつ。 */
+export const DEFAULT_KEYMAP: Keymap = (() => {
+  const all = codes("ZXCVBNMASDFGHJKLQWERTYUIOP1234567890");
+  return PITCHES.map((_, index) => all[index] ?? null);
+})();
+
+/** ピアノのように、下の段が白鍵、その上の段が黒鍵。 */
+export const PIANO_KEYMAP: Keymap = (() => {
+  const white = codes("ZXCVBNMQWERTYUIOP");
+  const black = codes("SDGHJ2356790");
+  return PITCHES.map((pitch) => (isBlackKey(pitch) ? black : white).shift() ?? null);
+})();
+
+export const PRESETS: readonly { name: string; detail: string; keymap: Keymap }[] = [
+  { name: "文字と数字ぜんぶ（初期値）", detail: "下の段から半音ずつ（C3〜B5）", keymap: DEFAULT_KEYMAP },
+  { name: "ピアノの並び", detail: "下の段が白鍵、その上の段が黒鍵（C3〜E5）", keymap: PIANO_KEYMAP },
 ];
-/** 下の段で弾く配置。 */
-export const LOWER_KEYMAP: Keymap = [
-  "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "KeyA", "KeyS",
-];
-export const PRESETS: readonly Keymap[] = [DEFAULT_KEYMAP, LOWER_KEYMAP];
 
 const BLOCKED: readonly { reason: string; codes: RegExp }[] = [
   { reason: "Spaceは再生と停止に使うため、割り当てられません。", codes: /^Space$/ },
@@ -47,10 +55,16 @@ export function rejectReason(code: string): string | null {
   return BLOCKED.find(({ codes }) => codes.test(code))?.reason ?? null;
 }
 
-/** slot に code を割り当てる。ほかで使っていたキーなら入れ替えて、相手の番号を swapped に返す。 */
-export function assignKey(keymap: Keymap, slot: number, code: string): { keymap: Keymap; swapped: number | null } {
-  if (rejectReason(code) !== null) return { keymap, swapped: null };
-  const other = keymap.indexOf(code);
+/**
+ * slot に code を割り当てる（nullはキーなし）。ほかで使っていたキーなら入れ替えて、相手の番号を swapped に返す。
+ */
+export function assignKey(
+  keymap: Keymap,
+  slot: number,
+  code: string | null,
+): { keymap: Keymap; swapped: number | null } {
+  if (code !== null && rejectReason(code) !== null) return { keymap, swapped: null };
+  const other = code === null ? -1 : keymap.indexOf(code);
   const next = [...keymap];
   if (other >= 0) next[other] = keymap[slot]!;
   next[slot] = code;
@@ -58,12 +72,40 @@ export function assignKey(keymap: Keymap, slot: number, code: string): { keymap:
 }
 
 export const keymapSchema = z
-  .array(z.string().refine((code) => rejectReason(code) === null))
+  .array(z.string().refine((code) => rejectReason(code) === null).nullable())
   .length(SLOT_NAMES.length)
-  .refine((codes) => new Set(codes).size === codes.length);
+  .refine((list) => {
+    const used = list.filter((code) => code !== null);
+    return new Set(used).size === used.length;
+  });
 
 export function sameKeymap(a: Keymap, b: Keymap): boolean {
   return a.length === b.length && a.every((code, index) => code === b[index]);
+}
+
+/** 用意した配置のときの、弾くキーのまとめ。自分で変えた配置ならnull。name はキーの表示名。 */
+export function keymapGuide(keymap: Keymap, name: (code: string) => string): { keys: string[]; sound: string }[] | null {
+  const range = (text: string) => {
+    const list = codes(text);
+    return `${name(list[0]!)}〜${name(list.at(-1)!)}`;
+  };
+  if (sameKeymap(keymap, DEFAULT_KEYMAP)) {
+    return [
+      { keys: [range("ZM")], sound: "C3〜F#3（半音ずつ）" },
+      { keys: [range("AL")], sound: "G3〜D#4（半音ずつ）" },
+      { keys: [range("QP")], sound: "E4〜C#5（半音ずつ）" },
+      { keys: [range("10")], sound: "D5〜B5（半音ずつ）" },
+    ];
+  }
+  if (sameKeymap(keymap, PIANO_KEYMAP)) {
+    return [
+      { keys: [range("ZM")], sound: "C3〜B3の白鍵" },
+      { keys: codes("SDGHJ").map(name), sound: "C3〜B3の黒鍵" },
+      { keys: [range("QP")], sound: "C4〜E5の白鍵" },
+      { keys: codes("2356790").map(name), sound: "C4〜E5の黒鍵" },
+    ];
+  }
+  return null;
 }
 
 const SYMBOLS: Record<string, string> = {
