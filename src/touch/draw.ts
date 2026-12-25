@@ -1,8 +1,7 @@
 /** 鍵盤、ドラム、格子のボタンを作る。指は fingers.ts が追う。 */
+import { DRUM_SHORT_NAMES, DRUM_SOUNDS } from "../core/drums";
 import type { Kind } from "./fingers";
 import { isBlackNote, noteName } from "./layout";
-
-const DRUM_NAMES = ["バスドラム", "スネア", "ハイハット", "クラップ"];
 
 export interface DrawOptions {
   /** 番号0の音が何オクターブ目か。渡すと、ドに「ド4」のように数字を付ける。 */
@@ -41,8 +40,14 @@ export function drawKeys(box: HTMLElement, range: { notes: readonly number[] }, 
   );
 }
 
-export function drawPads(box: HTMLElement): void {
-  box.replaceChildren(...DRUM_NAMES.map((name, drum) => button("pad", "drum", drum, name)));
+/** drums はドラムの番号を、行の順に。 */
+export function drawPads(box: HTMLElement, drums: readonly number[] = [0, 1, 2, 3]): void {
+  const count = drums.length;
+  const cols = count === 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
+  box.dataset.cols = String(cols);
+  box.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  box.style.gridTemplateRows = `repeat(${Math.ceil(count / cols)}, minmax(0, 1fr))`;
+  box.replaceChildren(...drums.map((drum) => button("pad", "drum", drum, DRUM_SHORT_NAMES[DRUM_SOUNDS[drum]!])));
 }
 
 export interface ChordGroup {

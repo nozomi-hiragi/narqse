@@ -24,11 +24,11 @@ describe("弾き方ごとの番号と初期配置", () => {
       for (const slot of KEY_SETS[kind].sounds) expect(used).toContain(slot);
     }
   });
-  it("ドラムは、両手で叩けるように2つずつ置く", () => {
+  it("初めの4つのドラムは、両手で叩けるように2つずつ置く", () => {
     const slots = Object.values(KEY_SETS.drum.defaults);
     DRUM_SOUNDS.forEach((sound, slot) => {
       expect(drumOf(slot)).toBe(sound);
-      expect(slots.filter((each) => each === slot)).toHaveLength(2);
+      expect(slots.filter((each) => each === slot)).toHaveLength(slot < 4 || sound === "openhat" ? 2 : 1);
     });
     expect(drumOf(DRUM_SOUNDS.length)).toBeNull();
   });

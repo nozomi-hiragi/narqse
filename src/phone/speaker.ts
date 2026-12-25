@@ -1,6 +1,6 @@
 /** スマホで鳴らす。PCと同じ声を使い、遅れを増やさないようにエフェクトとミキサーは通さない。 */
 import { LIMIT_RANGE, limitCurve } from "../audio/curves";
-import { holdNote, playDrum } from "../audio/voices";
+import { createDrums, holdNote } from "../audio/voices";
 import { warmSounds } from "../audio/warm";
 import { DRUM_KITS, DRUM_SOUNDS, MELODY_SOUNDS, KEY_PITCHES, type DrumKit, type MelodySound } from "../core/song";
 import type { Speaker } from "./output";
@@ -25,6 +25,7 @@ export function createSpeaker(ctx: AudioContext): Speaker {
   /** 指ごとの音。鳴り始める前に離したら、鳴らさない。 */
   const notes = new Map<string, { stop?: () => void }>();
   let drums = 0;
+  const playDrum = createDrums();
   let cancelWarm: (() => void) | undefined;
 
   function whenRunning(run: () => void): void {

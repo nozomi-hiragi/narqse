@@ -11,6 +11,8 @@ export interface LiveInput {
   drum(sound: DrumSound, how?: How): void;
   /** 今弾くと鳴る音色。ベースの列を開いていれば、ベースの音色。 */
   sounds(): { sound: MelodySound; kit: DrumKit };
+  /** 曲のドラムの行。 */
+  rows(): readonly DrumSound[];
   /** 利用者の操作の中で呼び、音を出せる状態にする。 */
   unlock(): void;
   /** 弾きそうな音を、先に作っておく。 */
@@ -38,6 +40,7 @@ export function createLiveInput({ player, engine, getSong, getPart = () => "melo
       const song = getSong();
       return { sound: getPart() === "bass" ? song.bassSound : song.melodySound, kit: song.drumKit };
     },
+    rows: () => getSong().drumRows,
     drum(sound, { silent = false, ago = 0 } = {}) {
       if (!silent) engine.hitDrum(sound);
       if (!isRecording() || !engine.isPlaying()) return;

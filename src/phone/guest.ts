@@ -11,13 +11,15 @@ export interface GuestState {
   /** PCで選んでいる音色の名前。まだ届いていなければ null。 */
   sound: string | null;
   kit: string | null;
+  /** 曲のドラムの行。届くまで null（古い版のPCは送らない）。 */
+  rows: number[] | null;
   message: string | null;
   diagnostics: string;
 }
 
 /** スマホ側。QRコードの中身でつなぎ、つながったら演奏を送る。 */
 export function createGuest(createLink: () => GuestLink, onChange: (state: GuestState) => void) {
-  let state: GuestState = { phase: "connecting", progress: 0, rtt: null, sound: null, kit: null, message: null, diagnostics: "" };
+  let state: GuestState = { phase: "connecting", progress: 0, rtt: null, sound: null, kit: null, rows: null, message: null, diagnostics: "" };
   let link: GuestLink | undefined;
   const set = (patch: Partial<GuestState>) => {
     state = { ...state, ...patch };
@@ -62,6 +64,7 @@ export function createGuest(createLink: () => GuestLink, onChange: (state: Guest
         );
         current.onMessage((data) => {
           const message = parseMessage(data);
+          if (message?.t === "rows") set({ rows: message.drums });
           if (message?.t !== "pong") return;
           set({ rtt: Math.max(0, Math.round(performance.now() - message.at)), sound: message.sound, kit: message.kit });
         });

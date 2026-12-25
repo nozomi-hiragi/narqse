@@ -9,7 +9,9 @@ import { BottomPanel } from "./BottomPanel";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { MelodyGrid } from "./MelodyGrid";
-import { editorStore, notePart, panelStore, useCompact, useShort, type Editor } from "./layoutState";
+import {
+  chooseEditor, drumsSmallStore, editorStore, notePart, panelStore, useCompact, useShort, type Editor,
+} from "./layoutState";
 import { useStore } from "./store";
 import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
@@ -52,6 +54,9 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   const short = useShort();
   const panel = useStore(panelStore);
   const editor = useStore(editorStore);
+  const drumsSmall = useStore(drumsSmallStore);
+  // 小さいドラムは、音符の列のタブを選んだまま上に出す
+  const shown = drumsSmall ? notePart(editor) : editor;
   // 高さがない画面では、打ち込みと下のパネルを一度に出せないので、開いた方を大きく出す
   const panelOnly = short && panel !== "none";
 
@@ -126,9 +131,11 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
             <main className="editors" data-compact={compact || undefined}>
               {compact ? (
                 <>
-                  <EditorTabs editor={editor} />
-                  <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${editor}`}>
-                    {editor === "drums" ? drums : melody}
+                  <EditorTabs editor={shown} />
+                  <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${shown}`}>
+                    {/* 大きさを変えてもドラムを作り直さないように、場所を分ける */}
+                    {(shown === "drums" || drumsSmall) && drums}
+                    {shown !== "drums" && melody}
                   </div>
                 </>
               ) : (
@@ -173,7 +180,7 @@ function EditorTabs({ editor }: { editor: Editor }) {
         event.preventDefault();
         const move = event.key === "ArrowRight" ? 1 : EDITORS.length - 1;
         const next = EDITORS[(EDITORS.findIndex(([id]) => id === editor) + move) % EDITORS.length]![0];
-        editorStore.set(next);
+        chooseEditor(next);
         document.getElementById(`editor-tab-${next}`)?.focus();
       }}
     >
@@ -188,7 +195,7 @@ function EditorTabs({ editor }: { editor: Editor }) {
           tabIndex={editor === id ? 0 : -1}
           onClick={(event) => {
             if (event.detail !== 0) event.currentTarget.blur();
-            editorStore.set(id);
+            chooseEditor(id);
           }}
         >
           {name}

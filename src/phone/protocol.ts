@@ -4,9 +4,11 @@
  * 順序も再送も保証しない道を通るので、差分ではなく「今の状態」を送る。
  */
 
+import { DRUM_SOUNDS } from "../core/drums";
+
 /** C3〜C6の半音の数。音は、低い方から数えた番号で送る。 */
 export const NOTE_COUNT = 37;
-export const DRUM_COUNT = 4;
+export const DRUM_COUNT = DRUM_SOUNDS.length;
 export const MAX_HELD = 10;
 /** 抜けに備えて、1通にくり返し入れる直近の叩きの数。 */
 export const MAX_RECENT = 8;
@@ -30,9 +32,11 @@ export type Message =
   /** rttは、スマホが前に測った往復の遅延（ミリ秒）。 */
   | { t: "ping"; at: number; rtt: number | null }
   /** soundとkitは、PCで選んでいる音色の名前。抜けても次で直るように毎回入れる。 */
-  | { t: "pong"; at: number; sound: string; kit: string };
+  | { t: "pong"; at: number; sound: string; kit: string }
+  /** 曲のドラムの行（上から順の番号）。pongのすぐあとに毎回送る。古いスマホは捨てる。 */
+  | { t: "rows"; drums: number[] };
 
-const KEYS = { play: "drums,held,mute,seq,t,taps", ping: "at,rtt,t", pong: "at,kit,sound,t" };
+const KEYS = { play: "drums,held,mute,seq,t,taps", ping: "at,rtt,t", pong: "at,kit,sound,t", rows: "drums,t" };
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < 2 ** 31;
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -45,6 +49,9 @@ const isHits = (value: unknown, max: number, limit: number): value is Hit[] =>
       Array.isArray(hit) && hit.length === 3 && isCount(hit[0]) && isCount(hit[1]) && hit[1] < limit &&
       isCount(hit[2]) && hit[2] <= MAX_AGE_MS,
   );
+const isRows = (value: unknown) =>
+  Array.isArray(value) && value.length >= 1 && value.length <= DRUM_COUNT &&
+  new Set(value).size === value.length && value.every((drum) => isCount(drum) && drum < DRUM_COUNT);
 const isName = (value: unknown) => typeof value === "string" && value.length <= MAX_NAME_LENGTH;
 
 export function parseMessage(data: unknown): Message | null {
@@ -58,10 +65,12 @@ export function parseMessage(data: unknown): Message | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
   const type = message.t;
-  if (type !== "play" && type !== "ping" && type !== "pong") return null;
+  if (type !== "play" && type !== "ping" && type !== "pong" && type !== "rows") return null;
   if (Object.keys(message).sort().join() !== KEYS[type]) return null;
   const valid =
-    type === "play"
+    type === "rows"
+      ? isRows(message.drums)
+      : type === "play"
       ? isCount(message.seq) &&
         typeof message.mute === "boolean" &&
         isHits(message.held, MAX_HELD, NOTE_COUNT) &&

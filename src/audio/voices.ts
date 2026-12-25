@@ -1,12 +1,12 @@
 import { allPatterns } from "../core/patterns";
 import type { DrumKit, DrumSound, MelodySound, Pitch, Song } from "../core/song";
 import type { Bend } from "./bend";
-import { DRUM_MAX_SEC, renderDrum, SAMPLE_RATE } from "./drumKits";
+import { DRUM_MAX_SEC, drumSeconds, renderDrum, SAMPLE_RATE } from "./drumKits";
 import { renderPlucked, type PluckedSound } from "./plucked";
 import { PITCH_FREQUENCIES } from "./timing";
 import type { RecordedAudio } from "../storage/recordings";
 
-export { DRUM_MAX_SEC };
+export { DRUM_MAX_SEC, drumSeconds };
 
 /** 鳴らし始めた音源を返す。呼び出し側は停止のためにこれを持っておく。 */
 export type Voice = AudioScheduledSourceNode[];
@@ -59,14 +59,50 @@ const drumBuffer = (ctx: BaseAudioContext, kit: DrumKit, sound: DrumSound) =>
 const pluckedBuffer = (ctx: BaseAudioContext, sound: PluckedSound, pitch: Pitch) =>
   cachedBuffer(ctx, `${sound}:${pitch}`, () => renderPlucked(sound, PITCH_FREQUENCIES[pitch]));
 
-export function playDrum(ctx: BaseAudioContext, out: AudioNode, sound: DrumSound, time: number, kit: DrumKit): Voice {
+function startDrum(ctx: BaseAudioContext, out: AudioNode, sound: DrumSound, time: number, kit: DrumKit) {
   const source = ctx.createBufferSource();
   source.buffer = drumBuffer(ctx, kit, sound);
   // 包絡は波形に入っているので、音量はそのまま通す。
-  connect(ctx, source, out).gain.value = 1;
+  const envelope = connect(ctx, source, out);
+  envelope.gain.value = 1;
   source.start(time);
-  source.stop(time + DRUM_MAX_SEC);
-  return [source];
+  source.stop(time + drumSeconds(sound));
+  return { source, gain: envelope.gain };
+}
+
+/** 開いたハイハットを止めるときの下げる時間（秒）。 */
+const CHOKE_SEC = 0.015;
+
+/**
+ * ドラムを鳴らす関数を作る。ハイハットは止め合う。閉じた音か次の開いた音が鳴る時刻に、
+ * それより前に鳴り始めた開いた音を止める。同じ時刻の音と、予約してある先の音は止めない。
+ */
+export function createDrums() {
+  type Open = { source: AudioScheduledSourceNode; gain: AudioParam; time: number; stopAt: number };
+  const ringing = new Set<Open>();
+
+  function choke(now: number, time: number): void {
+    for (const open of ringing) {
+      if (open.stopAt <= now) ringing.delete(open);
+      else if (open.time < time && time + CHOKE_SEC < open.stopAt) {
+        open.stopAt = time + CHOKE_SEC;
+        open.gain.setValueAtTime(1, time);
+        open.gain.linearRampToValueAtTime(0, open.stopAt);
+        open.source.stop(open.stopAt);
+      }
+    }
+  }
+
+  return (ctx: BaseAudioContext, out: AudioNode, sound: DrumSound, time: number, kit: DrumKit): Voice => {
+    if (sound === "hihat" || sound === "openhat") choke(ctx.currentTime, time);
+    const { source, gain } = startDrum(ctx, out, sound, time, kit);
+    if (sound === "openhat") {
+      const open = { source, gain, time, stopAt: time + drumSeconds(sound) };
+      ringing.add(open);
+      source.addEventListener("ended", () => ringing.delete(open));
+    }
+    return [source];
+  };
 }
 
 interface Layer {

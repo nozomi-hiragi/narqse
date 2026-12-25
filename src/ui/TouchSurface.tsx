@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { DRUM_SOUNDS, PITCHES } from "../core/song";
+import { DRUM_SOUNDS, PITCHES, type DrumSound } from "../core/song";
 import { createChordPicker, pickedChord, ROOT_SLOT, ROOT_SOUNDS, typeSlot, type Pick } from "../live/chordPicker";
 import { chordName, chordPitches, COMMON_TYPES, keyChords, MORE_TYPES, typeFeel, typeLabel } from "../live/chords";
 import { MY_CHORD_BASE } from "../live/playKind";
@@ -50,6 +50,7 @@ interface Props {
   /** nullは、幅に合わせた最初の位置。 */
   keyStart: number | null;
   gridStart: number;
+  drumRows: readonly DrumSound[];
   onDrawn(drawn: Drawn): void;
   onMeasure(box: Box): void;
 }
@@ -66,7 +67,7 @@ function markPick(element: HTMLElement, { root, bass, choosingBass }: Pick): voi
 }
 
 /** 演奏面。中のボタンは命令的に作り、Reactの再描画で作り直して音が切れないようにする。 */
-export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, onDrawn, onMeasure }: Props) {
+export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, drumRows, onDrawn, onMeasure }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const drums = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -141,7 +142,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     if (box.width === 0) return;
     releaseAll();
     const options = { octave: FIRST_OCTAVE };
-    if (drums.current) drawPads(drums.current);
+    if (drums.current) drawPads(drums.current, drumRows.map((sound) => DRUM_SOUNDS.indexOf(sound)));
     if (lower.current) {
       const { whites } = sizes;
       const dense = String(lower.current.clientWidth / whites < DENSE_KEY);
@@ -224,6 +225,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn,
     // 全部のコードでは、場所に置いても作り直さない
     shown === "chords" && view, shown === "chords" && view === "fit" && book, shown === "chords" && pick.more,
+    drumRows.join(),
   ]);
 
   // 選び直しても作り直さず（指の追跡と音が切れる）、印と、先に作る音だけを変える

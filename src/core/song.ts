@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_DRUM_ROWS, DRUM_SOUNDS, type DrumSound } from "./drums";
 import { DEFAULT_EFFECTS, effectsSchema } from "./effects";
 import { DEFAULT_MIX, mixSchema } from "./mixer";
 
@@ -14,13 +15,7 @@ export const MAX_STEPS = 8 * STEPS_PER_BAR;
 export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
 
-export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
-export const DRUM_NAMES: Record<(typeof DRUM_SOUNDS)[number], string> = {
-  kick: "バスドラム",
-  snare: "スネア",
-  hihat: "ハイハット",
-  clap: "クラップ",
-};
+export { DEFAULT_DRUM_ROWS, DRUM_NAMES, DRUM_SHORT_NAMES, DRUM_SOUNDS, type DrumSound } from "./drums";
 /** ドラムの音色の組。どれを選んでも、鳴らせる音の種類は DRUM_SOUNDS のまま。 */
 export const DRUM_KITS = ["standard", "electro", "live", "retro"] as const;
 export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
@@ -111,7 +106,6 @@ export type MelodySound = z.infer<typeof melodySoundSchema>;
 export type BassSound = z.infer<typeof bassSoundSchema>;
 export type NotePart = z.infer<typeof notePartSchema>;
 export type DrumKit = z.infer<typeof drumKitSchema>;
-export type DrumSound = z.infer<typeof drumSoundSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
 export type DrumHit = Readonly<z.infer<typeof drumHitSchema>>;
@@ -158,6 +152,8 @@ export const songSchema = z
     drumKit: drumKitSchema,
     melodySound: melodySoundSchema,
     bassSound: bassSoundSchema,
+    /** ドラムのマス目の行。上から順の、音の種類。どのパターンでも同じで、同じ音は1行だけ。 */
+    drumRows: z.array(drumSoundSchema).min(1).readonly(),
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
@@ -173,6 +169,13 @@ export const songSchema = z
     return new Set(ids).size === ids.length && song.arrangement.every((id) => ids.includes(id));
   }, "パターンか並びが正しくありません")
   .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
+  .refine((song) => {
+    const rows = new Set(song.drumRows);
+    return (
+      rows.size === song.drumRows.length &&
+      [song, ...song.otherPatterns].every((p) => p.drums.every((hit) => rows.has(hit.sound)))
+    );
+  }, "ドラムの行が正しくありません")
   .refine((song) => !hasOverlap(song.melody) && !hasOverlap(song.bass), "同じ高さの音符が重なっています");
 
 export type Song = Readonly<z.infer<typeof songSchema>>;
@@ -181,7 +184,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択、ミキサー、エフェクト、パターン、ベースがなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサー、エフェクト、パターン、ベース、ドラムの行がなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
@@ -193,6 +196,7 @@ export function fillMissingSongFields(data: unknown): unknown {
     bassSound: "bass",
     bass: [],
     drumKit: "standard",
+    drumRows: DEFAULT_DRUM_ROWS,
     patternId: "A",
     patternName: "",
     arrangement: ["A"],
@@ -271,6 +275,7 @@ export const EXAMPLE_SONG: Song = {
   mixer: DEFAULT_MIX,
   effects: DEFAULT_EFFECTS,
   drumKit: "standard",
+  drumRows: DEFAULT_DRUM_ROWS,
   drums: sortDrums([
     ...hits("kick", [0, 8, 10, 16, 24, 26]),
     ...hits("snare", [4, 12, 20, 28]),
