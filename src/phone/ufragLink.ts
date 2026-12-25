@@ -10,7 +10,7 @@
  * ICEの合言葉はQRコードを見た端末しか知らず、指紋が正しいかは main のDTLSが確かめる。
  * 規格の本来の使い方ではない（usernameFragment が統計に出るのはChromium系で確認）。
  */
-import { connectionState, report } from "./diagnostics";
+import { connectionState, describeAccess, localNetworkAccess, report } from "./diagnostics";
 import { RetryError, type Channel, type GuestLink, type HostLink } from "./link";
 import {
   addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, readSdp, type Description, type Ice,
@@ -18,8 +18,8 @@ import {
 
 const GATHER_TIMEOUT_MS = 3000;
 const BYTES = 32;
-const READ_TIMEOUT_MS = 30_000;
-const DELIVER_TIMEOUT_MS = 20_000;
+const READ_TIMEOUT_MS = 50_000;
+const DELIVER_TIMEOUT_MS = 45_000;
 /**
  * スマホが同時に開いておく probe の数。32本を一度に開くと、WebKit（iPhone）では
  * 古い方の確認が進まないまま時間切れになることがある。
@@ -32,6 +32,9 @@ export const canHost = (userAgent: string) => /\bChrom(e|ium)\//.test(userAgent)
 const UNSUPPORTED_PHONE = "このスマホのブラウザではつなげません。ブラウザを最新にするか、Chromeで開いてください。";
 const UNREACHABLE =
   "相手に届きませんでした。スマホとPCが同じWi-Fiにつながっているか確かめてください。それでもだめなら、PCの画面の「つながらないとき」にPCの住所を入れてください。";
+
+const BLOCKED =
+  "スマホのブラウザが、同じネットワークの機器への接続を止めています。ブラウザのサイトの設定で「ローカルネットワーク」を許可してから、もう一度QRコードを読んでください。";
 
 const byteHex = (value: number) => value.toString(16).padStart(2, "0");
 export const probeUfrag = (position: number, value: number) => `n${byteHex(position)}${byteHex(value)}`;
@@ -252,6 +255,7 @@ export function createGuestLink(): GuestLink {
   let sent = 0;
   let found = "なし";
   let failure = "";
+  let access: PermissionState | null = null;
   const probeStates = () => {
     const counts = new Map<string, number>();
     probes.forEach(({ pc }) => counts.set(pc.iceConnectionState, (counts.get(pc.iceConnectionState) ?? 0) + 1));
@@ -295,7 +299,10 @@ export function createGuestLink(): GuestLink {
       }
       sent = done.size;
       onProgress(done.size / BYTES);
-      if (Date.now() > deadline) throw new Error(UNREACHABLE);
+      if (Date.now() > deadline) {
+        access = await localNetworkAccess();
+        throw new Error(access === "denied" && done.size === 0 ? BLOCKED : UNREACHABLE);
+      }
     }
   }
 
@@ -305,6 +312,7 @@ export function createGuestLink(): GuestLink {
       stage = "QRコードを読む";
       const offer = decodeOffer(code);
       found = describeCandidates(offer.main.candidates);
+      access = await localNetworkAccess();
       try {
         stage = "証明書を作る";
         const certificate = await createCertificate();
@@ -323,7 +331,7 @@ export function createGuestLink(): GuestLink {
         await deliver({ ...offer.probe, fingerprint }, offer.seed, own, onProgress);
         stage = main.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
       } catch (cause) {
-        if (cause instanceof Error && cause.message === UNREACHABLE) throw cause;
+        if (cause instanceof Error && (cause.message === UNREACHABLE || cause.message === BLOCKED)) throw cause;
         // 断られた理由の種類だけを残す（文には住所や鍵が入ることがある）
         failure = cause instanceof Error ? cause.name : "不明";
         throw new Error(UNSUPPORTED_PHONE);
@@ -333,6 +341,7 @@ export function createGuestLink(): GuestLink {
       report("スマホ", [
         `段階: ${stage}`,
         `QRの住所: ${found}`,
+        `ローカルネットワークの許可: ${describeAccess(access)}`,
         ...(failure ? [`断られた: ${failure}`] : []),
         `作れた接続: ${made}、届いた: ${sent}/${BYTES}`,
         `知らせる道: ICE ${probeStates()}`,
