@@ -1,43 +1,47 @@
 import { useEffect, useRef } from "react";
 import { keymapGuide, keyName, type Keymap } from "../live/keymap";
 import { useKeyLayout, useKeymap } from "./useKeymap";
-import { openTour } from "./Tour";
+import { runUiAction, useUiAction } from "./uiActions";
 import "./help.css";
 
 const USAGE: readonly { title: string; text: string }[] = [
-  { title: "音を鳴らす", text: "「再生」を押すと、曲がくり返し流れます。速さは「テンポ」、大きさは「音量」で変えます。" },
+  {
+    title: "画面の見方",
+    text: "一番上のメニュー（ファイル、編集、表示、接続、ヘルプ）と、その下の帯で操作します。まん中が打ち込み画面で、下の「鍵盤」「録音」「ミキサー」のタブで道具を切り替えます。出ているタブをもう一度押すと閉じて、打ち込み画面が広くなります。",
+  },
+  { title: "音を鳴らす", text: "上の帯の「再生」を押すと、曲がくり返し流れます。速さは「テンポ」、大きさは「全体の音量」で変えます。" },
   {
     title: "お手本から始める",
-    text: "「お手本から選ぶ」で、リズムやコードの見本をマス目に入れられます。気に入らなければ「元に戻す」で戻せます。",
+    text: "「お手本から選ぶ」（「編集」メニューにもあります）で、リズムやコードの見本をマス目に入れられます。気に入らなければ「元に戻す」で戻せます。",
   },
   { title: "ドラムを置く", text: "ドラムのマスを押すと音が入ります。もう一度押すと消えます。" },
   {
     title: "メロディを置く・伸ばす・消す",
-    text: "空いたマスを押すと音符が置けます。そのまま右へドラッグすると長くなり、置いた音符を押すと消えます。",
+    text: "空いたマスを押すと音符が置けます。そのまま右へドラッグすると長くなり、置いた音符を押すと消えます。「表示」メニューの「ドレミだけ表示」にすると、黒鍵の段が隠れて見やすくなります。",
   },
   {
     title: "曲の長さと音色を変える",
-    text: "「長さ」は2、4、8小節から選べます。長くすると今の中身がくり返されます。短くすると、はみ出す分は消えますが、「元に戻す」で戻せます。メロディの「音色」では、音の感じを選べます。",
+    text: "上の帯の「長さ」は2、4、8小節から選べます。長くすると今の中身がくり返されます。短くすると、はみ出す分は消えますが、「元に戻す」で戻せます。メロディの「音色」では、音の感じを選べます。",
   },
   {
     title: "音のバランスと響きを変える",
-    text: "ミキサーでは、ドラム、メロディ、録音のそれぞれに、消す（ミュート）、それだけ聞く（ソロ）、左右の位置、響き、やまびこを付けられます。ミュートとソロの両方を押したときは、ミュートが優先です。書き出すWAVにも同じように入ります。",
+    text: "下の「ミキサー」タブでは、ドラム、メロディ、録音のそれぞれに、消す（ミュート）、それだけ聞く（ソロ）、左右の位置、響き、やまびこを付けられます。ミュートとソロの両方を押したときは、ミュートが優先です。書き出すWAVにも同じように入ります。",
   },
   {
     title: "パターンをつなげて1曲にする",
-    text: "「＋ パターンを増やす」で、Aメロやサビのような別のパターンを作れます（最大8つ）。「並び」に足して順番を決め、「並びを通しで再生」を選ぶと、1曲として鳴ります。並びは◀と▶で動かせます。テンポ、音量、ミキサー、音色は、全部のパターンで同じです。弾いた音の記録と声の録音は、「このパターンをくり返す」のときにできます。",
+    text: "上の帯の「＋ パターンを増やす」（せまい画面では「編集」のメニュー）で、Aメロやサビのような別のパターンを作れます（最大8つ）。「並び」に足して順番を決め、「並びを通しで再生」を選ぶと、1曲として鳴ります。並びは◀と▶で動かせます。テンポ、音量、ミキサー、音色は、全部のパターンで同じです。弾いた音の記録と声の録音は、「このパターンをくり返す」のときにできます。",
   },
   {
     title: "鍵盤で弾いて記録する",
-    text: "「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」で変えられます。",
+    text: "下の「鍵盤」タブで「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」（「ヘルプ」メニューにもあります）で変えられます。",
   },
   {
     title: "スマホで弾く（ベータ）",
-    text: "「スマホで弾く（ベータ）」を押し、出たQRコードをスマホのカメラで読むと、スマホが鍵盤とドラムのパッドになります。音はPCから出ます。PCではChromeかEdgeを使い、2台を同じWi-Fiにつないでください。",
+    text: "「接続」メニューの「スマホで弾く（ベータ）」を押し、出たQRコードをスマホのカメラで読むと、スマホが鍵盤とドラムのパッドになります。音はPCから出ます。PCではChromeかEdgeを使い、2台を同じWi-Fiにつないでください。",
   },
   {
     title: "声を録音する",
-    text: "「録音する」を押してマイクを許可すると、4つ数えたあとに1周分を録ります。数えている間に弾いた音は記録されません。自分の声だけが入るように、イヤホンで聞きながら録るのがおすすめです。録った声は、このブラウザの外へは送りません。",
+    text: "下の「録音」タブで「録音する」を押してマイクを許可すると、4つ数えたあとに1周分を録ります。数えている間に弾いた音は記録されません。自分の声だけが入るように、イヤホンで聞きながら録るのがおすすめです。録った声は、このブラウザの外へは送りません。",
   },
   {
     title: "間違えたとき",
@@ -45,17 +49,17 @@ const USAGE: readonly { title: string; text: string }[] = [
   },
   {
     title: "曲を増やす・ファイルに残す",
-    text: "「曲」のボタンから、新しい曲を作ったり、別の曲に切り替えたりできます。切り替えると、それまでの操作は元に戻せなくなります。「書き出す」を押すと、録った声も入ったファイルができます。「ファイルから読み込む」では、いつも新しい曲として増えます。削除した曲は戻せません。",
+    text: "「ファイル」メニューか右上の曲名から、新しい曲を作ったり、別の曲に切り替えたりできます。切り替えると、それまでの操作は元に戻せなくなります。「曲をファイルに書き出す」を押すと、録った声も入ったファイルができます。「ファイルから読み込む」では、いつも新しい曲として増えます。削除した曲は戻せません。",
   },
   {
     title: "保存",
     text: "曲はこのブラウザの中に自動で保存され、別のブラウザやPCには移りません。サイトのデータを消すと、曲も消えます。",
   },
-  { title: "WAVで書き出す", text: "「WAVで書き出す」を押すと、パターンを2周分くり返した音のファイルができます。並びが2つ以上あるときは、曲全体が入ります（10分まで）。" },
-  { title: "AIとつなぐ", text: "「AIとつなぐ」を押して画面の手順どおりに進めると、AIに曲作りを手伝ってもらえます。AIが変えた所も、「元に戻す」で1つずつ戻せます。" },
+  { title: "WAVで書き出す", text: "「ファイル」メニューの「WAVで書き出す」を押すと、パターンを2周分くり返した音のファイルができます。並びが2つ以上あるときは、曲全体が入ります（10分まで）。" },
+  { title: "AIとつなぐ", text: "「接続」メニューの「AIとつなぐ」を押して画面の手順どおりに進めると、AIに曲作りを手伝ってもらえます。AIが変えた所も、「元に戻す」で1つずつ戻せます。" },
   {
     title: "画面がせまいとき",
-    text: "マス目は横に動かせます。上の目盛り（数字の列）を指でなぞってください。音符を長くするときは、マスを長押ししてから右へ動かします。鍵盤は「低い音へ」「高い音へ」で動かせて、再生ボタンは右下にあります。「ドレミだけ表示」にすると、黒鍵の段が隠れて見やすくなります。",
+    text: "メニューは左上の「☰」にまとまります。曲の一覧、長さ、全体の音量もこの中です。打ち込み画面は「ドラム」と「メロディ」を切り替えて使います。マス目は横に動かせます。上の目盛り（数字の列）を指でなぞってください。音符を長くするときは、マスを長押ししてから右へ動かします。鍵盤は、右上の◀と▶で低い音や高い音へ動かせます。MIDIキーボードは「☰」の「接続」から使えます。",
   },
 ];
 
@@ -111,7 +115,7 @@ function shortcutGroups(
 /** 文字を打つ場所。ここでの「?」は文字として扱う。 */
 const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, select, [contenteditable]';
 
-/** 「ヘルプ」のボタンと画面。「?」キーでも開く。 */
+/** ヘルプの画面。「?」キーでも開く。 */
 export function HelpDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -123,6 +127,8 @@ export function HelpDialog() {
     dialogRef.current?.showModal();
     bodyRef.current?.scrollTo(0, 0);
   };
+
+  useUiAction("help", open);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -137,69 +143,66 @@ export function HelpDialog() {
   }, []);
 
   return (
-    <>
-      <button type="button" aria-haspopup="dialog" onClick={open}>ヘルプ</button>
-      <dialog ref={dialogRef} className="help" aria-labelledby="help-title">
-        <div className="help-head">
-          <h2 id="help-title">ヘルプ</h2>
-          <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
-        </div>
-        {/* キーボードだけでもスクロールできるように、Tabで止まれるようにする */}
-        <div ref={bodyRef} className="help-body" tabIndex={0} role="region" aria-label="ヘルプの内容">
-          <h3>使い方</h3>
-          <ol>
-            {USAGE.map(({ title, text }) => (
-              <li key={title}>
-                <h4>{title}</h4>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-          <button
-            type="button"
-            onClick={() => {
-              dialogRef.current?.close();
-              openTour();
-            }}
-          >
-            はじめての案内をもう一度見る
-          </button>
-          <h3>ショートカットキー</h3>
-          {groups.map((group) => (
-            <table key={group.title}>
-              <caption>{group.title}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">操作</th>
-                  <th scope="col">キー</th>
-                </tr>
-              </thead>
-              <tbody>
-                {group.rows.map((row) => (
-                  <tr key={row.action}>
-                    <th scope="row">{row.action}</th>
-                    <td>
-                      {row.keys.map((combo, index) => (
-                        <span key={index}>
-                          {index > 0 && " / "}
-                          <span className="help-combo">
-                            {combo.map((key, at) => (
-                              <span key={key}>
-                                {at > 0 && "+"}
-                                <kbd>{key}</kbd>
-                              </span>
-                            ))}
-                          </span>
-                        </span>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <dialog ref={dialogRef} className="help" aria-labelledby="help-title">
+      <div className="help-head">
+        <h2 id="help-title">ヘルプ</h2>
+        <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
+      </div>
+      {/* キーボードだけでもスクロールできるように、Tabで止まれるようにする */}
+      <div ref={bodyRef} className="help-body" tabIndex={0} role="region" aria-label="ヘルプの内容">
+        <h3>使い方</h3>
+        <ol>
+          {USAGE.map(({ title, text }) => (
+            <li key={title}>
+              <h4>{title}</h4>
+              <p>{text}</p>
+            </li>
           ))}
-        </div>
-      </dialog>
-    </>
+        </ol>
+        <button
+          type="button"
+          onClick={() => {
+            dialogRef.current?.close();
+            runUiAction("tour");
+          }}
+        >
+          はじめての案内をもう一度見る
+        </button>
+        <h3>ショートカットキー</h3>
+        {groups.map((group) => (
+          <table key={group.title}>
+            <caption>{group.title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">操作</th>
+                <th scope="col">キー</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.rows.map((row) => (
+                <tr key={row.action}>
+                  <th scope="row">{row.action}</th>
+                  <td>
+                    {row.keys.map((combo, index) => (
+                      <span key={index}>
+                        {index > 0 && " / "}
+                        <span className="help-combo">
+                          {combo.map((key, at) => (
+                            <span key={key}>
+                              {at > 0 && "+"}
+                              <kbd>{key}</kbd>
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+      </div>
+    </dialog>
   );
 }

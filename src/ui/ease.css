@@ -1,29 +1,6 @@
-/* 初めての人向けの案内 */
-.tour { border: 2px solid var(--play); border-radius: 10px; background: var(--panel); padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
-.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.tour h2 { margin: 0; font-size: 16px; }
-.tour ol { margin: 6px 0 0; padding-left: 1.4em; line-height: 1.7; }
-
 /* 指で押す画面と、マウスの画面で、説明を出し分ける */
 .hint .for-touch { display: none; }
 @media (pointer: coarse) {
   .hint .for-touch { display: inline; }
-  .hint .for-mouse { display: none; }
-}
-
-.keys-shift { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.keys-shift button { min-height: 40px; flex: 0 1 10rem; }
-
-@media (max-width: 800px) {
-  html { scroll-padding-bottom: 80px; }
-  /* 下まで送ったとき、固定の再生ボタンが中身に重ならないようにする */
-  .app { padding-bottom: 80px; }
-  .play { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; min-width: 0; padding: 12px 20px; font-size: 18px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.6); }
-  .header { gap: 8px; }
-  .header-main { gap: 8px 12px; }
-  .actions { gap: 6px; }
-  .actions button, .panel-head button { padding: 6px 8px; font-size: 13px; }
-  .control { gap: 6px; font-size: 14px; }
-  .control input[type="range"] { width: 90px; }
-  .panel-head { gap: 6px 10px; }
+  .hint .for-mouse, .hint-line .for-mouse { display: none; }
 }

@@ -1,0 +1,26 @@
+.bottom { flex: none; display: flex; flex-direction: column; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+.bottom-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.bottom-tabs { flex: 0 1 auto; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.bottom-bar button { flex: none; padding: 2px 12px; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.bottom-tabs button:focus-visible { outline-offset: -3px; }
+.bottom-tab[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); font-weight: bold; }
+.bottom-activity { margin-left: 6px; font-size: 11px; color: var(--play); }
+.bottom-tab.recording .bottom-activity { color: var(--danger); }
+.bottom-keymap[data-show="false"] > button { display: none; }
+.bottom-pane { max-height: 40dvh; min-height: 0; overflow: auto; margin-top: 4px; }
+.bottom-pane[hidden] { display: none; }
+
+/* キー配置はメニューからも開けるので、せまい画面ではタブの行を空ける */
+@media (max-width: 800px) {
+  .bottom-keymap > button { display: none; }
+  .bottom-tab { padding-inline: 8px; }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 500px) {
+  .bottom-bar button { min-height: 32px; }
+}
+/* 高さがない画面では、開いたパネルを残り全部に出す */
+.app[data-panel-only] .bottom { flex: 1; }
+.app[data-panel-only] .bottom-pane { flex: 1; max-height: none; }
+
+/* マウスを乗せた所の説明。長くても1行のままにする */
+.hint-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
