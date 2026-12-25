@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Engine } from "../core/types";
 import { benderState, HOME, createBenderMotion } from "../live/bender";
+import { slotKeys } from "../live/keyboards";
 import { ACTIONS, NOTE_SLOTS } from "../live/keymap";
 import { BenderDialog } from "./BenderDialog";
 import { BenderMeter } from "./BenderMeter";
 import { useUiAction } from "./uiActions";
 import { benderStore, useBenderSettings } from "./useBender";
-import { useKeymap, useKeyName } from "./useKeymap";
+import { useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import "./bender.css";
 
 /** キー配置の中の「元の高さに戻す」の番号。 */
@@ -46,7 +47,8 @@ function Bender({ engine, typing }: Props) {
   latestTyping.current = typing;
   const keymap = useKeymap();
   const keyName = useKeyName();
-  const resetCode = typing ? keymap[RESET_SLOT] : "Backspace";
+  const { kind } = useKeyboardView();
+  const resetCodes = typing ? slotKeys(keymap, RESET_SLOT, kind) : ["Backspace"];
 
   const apply = () => {
     setPosition(motion.position());
@@ -163,7 +165,7 @@ function Bender({ engine, typing }: Props) {
       </span>
       {active &&
         createPortal(
-          <BenderMeter settings={settings} position={position} resetKey={resetCode ? keyName(resetCode) : null} />,
+          <BenderMeter settings={settings} position={position} resetKey={resetCodes.map(keyName).join(" / ") || null} />,
           document.body,
         )}
     </span>

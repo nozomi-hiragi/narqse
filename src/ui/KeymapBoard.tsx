@@ -1,6 +1,8 @@
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { isBlackKey, KEY_PITCHES, pitchName, solfege } from "../core/song";
-import { capRejectReason, keyPositions, offBoardCodes, type KeyboardKind, type Stagger } from "../live/keyboards";
+import {
+  capRejectReason, keyPositions, offBoardCodes, shortKeys, slotKeys, type KeyboardKind, type Stagger,
+} from "../live/keyboards";
 import { ACTIONS, NOTE_SLOTS, SLOT_NAMES, slotOf, type Keymap } from "../live/keymap";
 import { blackStyle } from "./blackKey";
 import type { Drag, DragSource } from "./useKeymapDrag";
@@ -10,9 +12,9 @@ export interface KeymapViewProps {
   kind: KeyboardKind;
   stagger: Stagger;
   name(code: string): string;
-  /** 選んでいる音や機能の番号と、キー。 */
+  /** 選んでいる音や機能の番号と、絵で目立たせるキー。 */
   selectedSlot: number | null;
-  selectedCode: string | null;
+  selectedCodes: ReadonlySet<string>;
   /** 今パソコンで押しているキー。 */
   lit: ReadonlySet<string>;
   drag: Drag | null;
@@ -22,16 +24,33 @@ export interface KeymapViewProps {
   pickExtra(code: string): void;
 }
 
+/** 幅が足りないときに横にスクロールする枠。はみ出している間は、指でスクロールできるようにする。 */
+function ScrollFrame({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const element = frame.current!;
+    const measure = () => setOverflow(element.scrollWidth > element.clientWidth);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(element.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={frame} className="keymap-scroll" data-overflow={overflow}>{children}</div>;
+}
+
 /** 音の鍵盤と、機能の札。 */
 export function KeymapNotes({
-  keymap, name, selectedSlot, start, pickSlot, children,
+  keymap, kind, name, selectedSlot, start, pickSlot, children,
 }: KeymapViewProps & { children?: ReactNode }) {
+  const keysOf = (slot: number) => slotKeys(keymap, slot, kind).map(name);
   return (
     <>
-      <div className="keymap-scroll">
+      <ScrollFrame>
         <div className="keymap-piano" role="group" aria-label="音">
           {KEY_PITCHES.map((pitch, slot) => {
-            const code = keymap[slot]!;
+            const keys = keysOf(slot);
+            const full = keys.join("・");
             const black = isBlackKey(pitch);
             return (
               <button
@@ -39,36 +58,39 @@ export function KeymapNotes({
                 type="button"
                 className={black ? "black" : "white"}
                 style={black ? blackStyle(pitch, KEY_PITCHES) : undefined}
-                data-empty={code === null}
+                data-empty={keys.length === 0}
                 aria-pressed={selectedSlot === slot}
-                aria-label={`${pitchName(pitch)}、${code === null ? "キーなし" : `キー ${name(code)}`}`}
-                title={`${pitchName(pitch)}　${code === null ? "キーなし" : name(code)}`}
+                aria-label={`${pitchName(pitch)}、${full ? `キー ${full}` : "キーなし"}`}
+                title={`${pitchName(pitch)}　${full || "キーなし"}`}
                 onPointerDown={start({ slot })}
                 onClick={() => pickSlot(slot)}
               >
-                <kbd>{code === null ? "" : name(code)}</kbd>
+                <kbd>{shortKeys(keys)}</kbd>
                 <span>{black ? "" : solfege(pitch)}<small>{pitch}</small></span>
               </button>
             );
           })}
         </div>
-      </div>
+      </ScrollFrame>
       <div className="keymap-action-row">
         <div className="keymap-actions" role="group" aria-label="高さを変える機能">
           {ACTIONS.map((action, index) => {
             const slot = NOTE_SLOTS + index;
-            const code = keymap[slot]!;
+            const keys = keysOf(slot);
+            const full = keys.join("・");
             return (
               <button
                 key={action.name}
                 type="button"
-                data-empty={code === null}
+                data-empty={keys.length === 0}
                 aria-pressed={selectedSlot === slot}
+                aria-label={`${action.name}、${full ? `キー ${full}` : "キーなし"}`}
+                title={`${action.name}　${full || "キーなし"}`}
                 onPointerDown={start({ slot })}
                 onClick={() => pickSlot(slot)}
               >
                 {action.name}
-                <kbd>{code === null ? "なし" : name(code)}</kbd>
+                <kbd>{shortKeys(keys) || "なし"}</kbd>
               </button>
             );
           })}
@@ -98,7 +120,7 @@ const MAC_LABELS: Record<string, string> = { Win: "⌘", Alt: "⌥" };
 
 /** キーボードの絵と、絵にないキー。 */
 export function KeymapKeys(props: KeymapViewProps) {
-  const { keymap, kind, stagger, name, selectedCode, lit, drag, start, pickKey, pickExtra } = props;
+  const { keymap, kind, stagger, name, selectedCodes, lit, drag, start, pickKey, pickExtra } = props;
   const caps = keyPositions(kind, stagger);
   const width = Math.max(...caps.map((cap) => cap.x + cap.width));
   const height = Math.max(...caps.map((cap) => cap.y + (cap.height ?? 1)));
@@ -107,9 +129,9 @@ export function KeymapKeys(props: KeymapViewProps) {
   const extras = offBoardCodes(keymap, kind);
   const over = drag?.target.type === "key" ? drag.target.code : null;
   return (
-    <div className="keymap-scroll">
+    <ScrollFrame>
       <div className="keymap-board" data-board="" data-dragging={drag !== null}>
-        <div className="keymap-keys" style={{ height: units(height) }}>
+        <div className="keymap-keys" data-stagger={stagger} style={{ height: units(height) }}>
           {caps.map((cap) => {
             const blocked = capRejectReason(cap.code, kind) !== null;
             const slot = blocked ? null : slotOf(cap.code, keymap);
@@ -126,11 +148,12 @@ export function KeymapKeys(props: KeymapViewProps) {
                 }}
                 data-cap={cap.code}
                 data-blocked={blocked}
+                data-low={(cap.height ?? 1) < 1}
                 data-over={over === cap.code}
                 data-lit={lit.has(cap.code)}
                 {...tone(slot)}
                 tabIndex={blocked ? -1 : 0}
-                aria-pressed={blocked ? undefined : selectedCode === cap.code}
+                aria-pressed={blocked ? undefined : selectedCodes.has(cap.code)}
                 aria-label={`${legend}のキー${blocked ? "（置けません）" : slot === null ? "" : `、${SLOT_NAMES[slot]}`}`}
                 onPointerDown={slot === null ? undefined : start({ code: cap.code })}
                 onClick={() => pickKey(cap.code)}
@@ -152,7 +175,7 @@ export function KeymapKeys(props: KeymapViewProps) {
                   type="button"
                   data-lit={lit.has(code)}
                   {...tone(slot)}
-                  aria-pressed={selectedCode === code}
+                  aria-pressed={selectedCodes.has(code)}
                   aria-label={`${name(code)}のキー、${SLOT_NAMES[slot]}`}
                   onPointerDown={start({ code })}
                   onClick={() => pickExtra(code)}
@@ -165,6 +188,6 @@ export function KeymapKeys(props: KeymapViewProps) {
           </div>
         )}
       </div>
-    </div>
+    </ScrollFrame>
   );
 }

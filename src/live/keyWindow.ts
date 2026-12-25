@@ -1,45 +1,47 @@
 import { isBlackKey, KEY_PITCHES, PITCHES, type Pitch } from "../core/song";
 
-/** せまい画面の鍵盤で、一度に出す白鍵の数（1オクターブ半）。 */
-export const WINDOW_WHITES = 11;
-const WHITES = PITCHES.filter((pitch) => !isBlackKey(pitch));
-const LAST_START = WHITES.length - WINDOW_WHITES;
-/** 最初はC4から出す。 */
-export const DEFAULT_START = WHITES.indexOf("C4");
+/*
+ * 横にスクロールする鍵盤の位置の計算。位置は白鍵の数で数え、left は左端（途中なら小数）。
+ */
 
-export function clampStart(start: number): number {
-  return Math.min(LAST_START, Math.max(0, start));
+export const WHITES: readonly Pitch[] = PITCHES.filter((pitch) => !isBlackKey(pitch));
+
+/** 枠の幅にちょうど入る白鍵の数。せまい画面は1オクターブ半。 */
+export const visibleWhites = (narrow: boolean): number => (narrow ? 11 : 22);
+
+export function clampLeft(left: number, visible: number): number {
+  return Math.min(WHITES.length - visible, Math.max(0, left));
 }
 
-export function canShift(start: number, direction: -1 | 1): boolean {
-  return clampStart(start + direction) !== start;
+/** 弾く高さに合った位置。四捨五入したオクターブだけ、最初の位置（広い画面はC3、せまい画面はC4）から動かす。 */
+export function homeLeft(offset: number, narrow: boolean): number {
+  const octaves = Math.sign(offset) * Math.round(Math.abs(offset) / 12);
+  const first = WHITES.indexOf(narrow ? "C4" : KEY_PITCHES[0]!);
+  return clampLeft(first + octaves * 7, visibleWhites(narrow));
 }
 
-/** 「低い音へ」「高い音へ」で、1オクターブずつ動かす。 */
-export function shiftStart(start: number, direction: -1 | 1): number {
-  return clampStart(start + direction * 7);
-}
+/** その音が左から何番目の白鍵か。黒鍵は左どなり。 */
+const whiteIndex = (pitch: Pitch) =>
+  PITCHES.slice(0, PITCHES.indexOf(pitch) + 1).filter((each) => !isBlackKey(each)).length - 1;
 
 /** その音が見える位置。見えていれば動かさず、動かすときは最小限にする。 */
-export function revealStart(start: number, pitch: Pitch): number {
-  // 黒鍵は、両隣の白鍵が出ているときだけ出る
-  const low = WHITES.filter((white) => PITCHES.indexOf(white) <= PITCHES.indexOf(pitch)).length - 1;
+export function revealLeft(left: number, visible: number, pitch: Pitch): number {
+  // 黒鍵は、両隣の白鍵が入るようにする
+  const low = whiteIndex(pitch);
   const high = isBlackKey(pitch) ? low + 1 : low;
-  if (low < start) return low;
-  if (high > start + WINDOW_WHITES - 1) return clampStart(high - WINDOW_WHITES + 1);
-  return start;
+  if (low < left) return low;
+  if (high + 1 > left + visible) return clampLeft(high + 1 - visible, visible);
+  return left;
 }
 
-/** その位置で出る鍵（黒鍵を含む）。 */
-export function windowPitches(start: number): readonly Pitch[] {
-  const from = PITCHES.indexOf(WHITES[start]!);
-  const to = PITCHES.indexOf(WHITES[start + WINDOW_WHITES - 1]!);
-  return PITCHES.slice(from, to + 1);
+/** 半分以上見えている白鍵の、最初と最後の番号。 */
+export function shownRange(left: number, visible: number): { first: number; last: number } {
+  // 端数の誤差で1つずれないようにする
+  return { first: Math.ceil(left - 0.501), last: Math.floor(left + visible - 0.499) };
 }
 
-/** 広い画面の鍵盤に出す3オクターブ。弾く高さに近いオクターブだけ、C3〜C6から動かす。 */
-export function offsetPitches(offset: number): readonly Pitch[] {
-  const octaves = Math.sign(offset) * Math.round(Math.abs(offset) / 12);
-  const from = PITCHES.indexOf(KEY_PITCHES[0]!) + octaves * 12;
-  return PITCHES.slice(from, from + KEY_PITCHES.length);
+/** その鍵が見えているか。黒鍵は両隣の白鍵で決める。 */
+export function isShown(pitch: Pitch, { first, last }: { first: number; last: number }): boolean {
+  const low = whiteIndex(pitch);
+  return low >= first && low + (isBlackKey(pitch) ? 1 : 0) <= last;
 }

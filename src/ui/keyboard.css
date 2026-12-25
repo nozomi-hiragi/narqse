@@ -9,6 +9,13 @@
 .typing[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .keys[data-typing="false"] kbd { opacity: 0.35; }
 
+/*
+ * C1〜C8の鍵を並べて、枠の中だけで横にスクロールする。バーは出さず、パネルの高さを変えない。
+ * 端まで行っても、ブラウザの「戻る」にならないようにする。上の余白は、黒鍵のフォーカスの枠が切れない分
+ */
+.keys-scroll { overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin-top: -3px; padding-top: 3px; }
+.keys-scroll::-webkit-scrollbar { display: none; }
+
 /* 鍵の上を横へ滑らせて弾くので、スクロールや長押しの操作は止める */
 .keys { position: relative; display: flex; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .keys .key { flex: 1; min-width: 0; height: var(--key-height); box-sizing: border-box; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 7px 7px; }
@@ -16,19 +23,26 @@
 .keys .key.black { position: absolute; top: 0; z-index: 1; height: calc(var(--key-height) * 0.6); transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); border-radius: 0 0 5px 5px; }
 .keys .key.black:focus-visible { outline-color: var(--focus); outline-offset: 1px; }
 .keys .key[data-held="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.key kbd { min-height: 1.4em; font: bold 12px system-ui, sans-serif; }
+.key kbd { max-width: 100%; min-height: 1.4em; font: bold 12px/1.2 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
 .key span { display: flex; flex-direction: column; align-items: center; font-size: 13px; }
 .key small { font-size: 9px; }
 .keys .key.black span { font-size: 10px; white-space: nowrap; }
 .keys .key.black small { display: none; }
-/* せまい画面では鍵の数を減らして出す。黒鍵はキーの文字だけにする */
+/* キーが2つ以上ある鍵があるときは、黒鍵を短くして、白鍵の文字が隠れないようにする */
+.keys[data-multi="true"] .key { gap: 0; padding-bottom: 2px; }
+.keys[data-multi="true"] .key.black { height: calc(var(--key-height) * 0.5); padding: 0 0 1px; }
+.keys[data-multi="true"] kbd { font-size: 11px; }
+.keys[data-multi="true"] .black kbd { font-size: 10px; line-height: 1; }
+/* せまい画面では一度に見える鍵が少ない。黒鍵はキーの文字だけにする */
 @media (max-width: 800px) {
   .keys .key span { font-size: 11px; }
   .keys .key.black span { display: none; }
   .key kbd { font-size: 10px; }
 }
 .keyboard-offset { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
-.keys-shift { display: inline-flex; gap: 6px; margin-left: auto; }
+.keys-shift { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+/* 文字の幅が変わっても、◀▶の位置がずれないようにする */
+.keys-range { width: 5.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 説明は出し切れないので、せまい画面では隠して行を増やさない */
 @media (max-width: 800px) {
   .keyboard .panel-head { flex-wrap: wrap; }
@@ -37,7 +51,14 @@
   .keyboard .panel-head { gap: 4px 6px; }
   .keyboard .panel-head button { padding-inline: 8px; }
   .keyboard .keys-shift button { min-width: 38px; }
+  /* 「キーボードで弾く」の間は高さのボタンが増えるので、範囲は出さずに行を増やさない（鍵に音の名前がある） */
+  .keyboard .panel-head > .typing[aria-pressed="true"] ~ .keys-shift .keys-range { display: none; }
   .keyboard .panel-head button { min-height: 32px; }
+}
+/* せまめの画面では、◀▶まで1行に入るように詰める。MIDIはメニューからも呼べる */
+@media (min-width: 801px) and (max-width: 999px) {
+  .keyboard .panel-head { gap: 4px 6px; }
+  .keyboard .panel-head > .midi { display: none; }
 }
 @media (pointer: coarse), (max-height: 500px) {
   .keyboard .panel-head button { min-height: 32px; }

@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { initialKind, type KeyboardKind, type Stagger } from "../live/keyboards";
 import type { PressMode } from "../live/keyInput";
-import { DEFAULT_KEYMAP, keymapSchema, NOTE_SLOTS, withDefaultActions, type Keymap } from "../live/keymap";
+import {
+  DEFAULT_KEYMAP, fromList, keymapSchema, NOTE_SLOTS, rejectReason, SLOT_NAMES, withDefaultActions, type Keymap,
+} from "../live/keymap";
 import { defaultStorage, type SongStorage } from "./autosave";
 
 export const KEYMAP_KEY = "narqse:keymap";
@@ -40,12 +42,22 @@ export function createStore<T>(storage: SongStorage | null, key: string, initial
   };
 }
 
+/** 前の形。番号の順にキーを並べた配列で、nullはキーなし。 */
+const listSchema = z
+  .array(z.string().refine((code) => rejectReason(code) === null).nullable())
+  .length(SLOT_NAMES.length)
+  .refine((list) => {
+    const used = list.filter((code) => code !== null);
+    return new Set(used).size === used.length;
+  });
+
 /** 今のキー配置。 */
 export function createKeymapStore(storage: SongStorage | null = defaultStorage()) {
   return createStore<Keymap>(storage, KEYMAP_KEY, DEFAULT_KEYMAP, (value) => {
+    if (!Array.isArray(value)) return keymapSchema.safeParse(value).data;
     // 機能が増える前の配置には、足りない機能を補う
-    const list = Array.isArray(value) && value.length >= NOTE_SLOTS ? withDefaultActions(value) : value;
-    return keymapSchema.safeParse(list).data;
+    const list = listSchema.safeParse(value.length >= NOTE_SLOTS ? withDefaultActions(value) : value).data;
+    return list && fromList(list);
   });
 }
 

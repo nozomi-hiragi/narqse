@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capRejectReason, initialKind, keyName, keyPositions, offBoardCodes } from "./keyboards";
+import { capRejectReason, initialKind, keyName, keyPositions, offBoardCodes, shortKeys, slotKeys } from "./keyboards";
 import { PRESETS } from "./keymap";
 
 describe("キーボードの絵", () => {
@@ -29,25 +29,36 @@ describe("キーボードの絵", () => {
     expect(["Digit1", "KeyQ", "KeyA", "KeyZ"].map((code) => at("grid", code).x)).toEqual([1, 1, 1, 1]);
     expect([at("grid", "IntlYen").x, at("grid", "Backspace").x, at("grid", "ShiftRight").x]).toEqual([13, 14, 14]);
     expect(at("column", "KeyY").x - at("column", "KeyT").x).toBe(2);
-    expect(at("column", "KeyE").y).toBe(1);
-    expect(at("column", "KeyQ").y).toBeCloseTo(1.45);
-    expect(at("column", "BracketLeft").y).toBeCloseTo(1.45);
+    // Fの段は低く、下げ幅を付けない
+    expect(["F1", "F12"].map((code) => at("column", code).y)).toEqual([0, 0]);
+    expect([at("grid", "F1").x, at("grid", "F12").x, at("column", "F12").x]).toEqual([1, 14, 15]);
+    expect(at("column", "KeyE").y).toBe(1.75);
+    expect(at("column", "KeyQ").y).toBeCloseTo(2.2);
+    expect(at("column", "BracketLeft").y).toBeCloseTo(2.2);
   });
   it("用意した配置のキーは、どちらの絵にもある", () => {
-    for (const { keymap } of PRESETS) {
-      expect(offBoardCodes(keymap, "us")).toEqual([]);
-      expect(offBoardCodes(keymap, "jis")).toEqual([]);
+    for (const { keymaps } of PRESETS) {
+      expect(offBoardCodes(keymaps.us, "us")).toEqual([]);
+      expect(offBoardCodes(keymaps.jis, "jis")).toEqual([]);
     }
   });
   it("絵にないキーと、置けないキー", () => {
-    expect(offBoardCodes(["IntlYen", "Numpad1", "KeyA", null], "us")).toEqual(["IntlYen", "Numpad1"]);
-    expect(offBoardCodes(["Backquote", "IntlYen"], "jis")).toEqual(["Backquote"]);
+    expect(offBoardCodes({ IntlYen: 0, Numpad1: 1, KeyA: 2, F12: 3, F13: 4 }, "us")).toEqual(["IntlYen", "Numpad1", "F13"]);
+    expect(offBoardCodes({ Backquote: 0, IntlYen: 1 }, "jis")).toEqual(["Backquote"]);
+    expect(capRejectReason("Escape", "us")).toContain("Esc");
+    expect(capRejectReason("F5", "jis")).toBeNull();
     expect(capRejectReason("Backquote", "us")).toBeNull();
     expect(capRejectReason("Backquote", "jis")).not.toBeNull();
     expect(capRejectReason("Enter", "jis")).not.toBeNull();
     expect(capRejectReason("ContextMenu", "us")).not.toBeNull();
     expect(capRejectReason("ShiftLeft", "jis")).toBeNull();
     expect(capRejectReason("Numpad1", "jis")).toBeNull();
+  });
+  it("1つの音のキーは、絵の上の段から左から並べる。Fの段、絵にないものは後ろ", () => {
+    const keymap = { Numpad1: 0, F1: 0, KeyN: 0, KeyS: 0, KeyA: 0, Digit9: 0, KeyB: 1 };
+    expect(slotKeys(keymap, 0, "us")).toEqual(["Digit9", "KeyA", "KeyS", "KeyN", "F1", "Numpad1"]);
+    expect(shortKeys(["A", "S", "N"])).toBe("A S N");
+    expect(shortKeys(["9", "A", "S", "N"])).toBe("9 A …");
   });
   it("種類の初期値は、言語で決める", () => {
     expect(initialKind("ja")).toBe("jis");

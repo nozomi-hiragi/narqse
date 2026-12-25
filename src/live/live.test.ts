@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SONG, KEY_PITCHES, PITCHES, type Note, type NotePart } from "../core/song";
 import { listenMidi, parseMidi } from "./midi";
 import { DEFAULT_KEYMAP, PIANO_KEYMAP } from "./keymap";
-import { keyCodeFor, keyToPitch, midiToPitch } from "./pitch";
+import { keyCodesFor, keyToPitch, midiToPitch } from "./pitch";
 import { createPlayer } from "./player";
 import { createLiveInput } from "./liveInput";
 import { backdate, quantizeNote } from "./quantize";
@@ -27,7 +27,7 @@ describe("音の高さの変換", () => {
     ];
     expect(new Set(codes).size).toBe(36);
     expect(codes.map((code) => keyToPitch(code, DEFAULT_KEYMAP))).toEqual(KEY_PITCHES.slice(0, 36));
-    expect(keyCodeFor("C6", DEFAULT_KEYMAP)).toBeNull();
+    expect(keyCodesFor("C6", DEFAULT_KEYMAP, "us")).toEqual([]);
     expect(keyToPitch("Comma", DEFAULT_KEYMAP)).toBeNull();
   });
   it("ピアノの並び", () => {
@@ -35,7 +35,7 @@ describe("音の高さの変換", () => {
       keyToPitch(code, PIANO_KEYMAP),
     );
     expect(pitches).toEqual(["C3", "C#3", "B3", "C4", "C#4", "D#5", "E5"]);
-    expect(keyCodeFor("F5", PIANO_KEYMAP)).toBeNull();
+    expect(keyCodesFor("F5", PIANO_KEYMAP, "us")).toEqual([]);
   });
 });
 
@@ -89,6 +89,20 @@ describe("createPlayer", () => {
     expect(engine.noteOn).toHaveBeenCalledTimes(1);
     expect(off).toHaveBeenCalledTimes(1);
     expect(placed).toHaveLength(1);
+  });
+  it("同じ音の2つのキーは、片方を離しても鳴り続け、最後に離すまでの1つの音符になる", () => {
+    const { player, engine, off, placed, wait } = setup();
+    player.press("key:KeyA", "E4");
+    wait(50);
+    player.press("key:KeyN", "E4");
+    wait(50);
+    player.release("key:KeyA");
+    expect(off).not.toHaveBeenCalled();
+    wait(100);
+    player.release("key:KeyN");
+    expect(engine.noteOn).toHaveBeenCalledTimes(1);
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(placed).toEqual([{ pitch: "E4", start: 30, length: 2 }]);
   });
   it("記録がオフ、停止中、部品が消えるときは置かない", () => {
     for (const options of [{ recording: false }, { playing: false }]) {

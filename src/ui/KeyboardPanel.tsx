@@ -6,21 +6,23 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  isBlackKey, NOTE_PART_NAMES, pitchName, pitchSchema, solfege, type Pitch, type Song,
+  isBlackKey, NOTE_PART_NAMES, pitchName, PITCHES, pitchSchema, solfege, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
 import { createKeyInput, offsetLabel } from "../live/keyInput";
+import { shortKeys } from "../live/keyboards";
 import { keymapGuide } from "../live/keymap";
-import { DEFAULT_START, canShift, offsetPitches, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
+import { isShown, visibleWhites, WHITES } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
 import { createLiveInput, setLiveInput } from "../live/liveInput";
-import { keyCodeFor, shiftPitch } from "../live/pitch";
+import { keyCodesFor, shiftPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
 import { BenderControl } from "./BenderControl";
 import { blackStyle } from "./blackKey";
 import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
 import { useStore } from "./store";
+import { useKeyScroll } from "./useKeyScroll";
 import { runUiAction, useUiAction } from "./uiActions";
 import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
@@ -38,14 +40,18 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const narrow = useNarrow();
   const part = notePart(useStore(editorStore));
   const through = useThrough(engine, song);
-  const [start, setStart] = useState(DEFAULT_START);
   const keymap = useKeymap();
   const name = useKeyName();
   const typingKey = useShortcutLabel()("typing");
   const [input] = useState(createKeyInput);
   const [offset, setOffset] = useState(0);
-  const shown = narrow ? windowPitches(start) : offsetPitches(offset);
-  const { press } = useKeyboardView();
+  // 押している指やマウス
+  const pointers = useRef(new Set<number>());
+  const scroll = useKeyScroll(narrow, offset, () => pointers.current.size > 0);
+  // キーのイベントからは、今の幅の reveal を呼ぶ
+  const reveal = useRef(scroll.reveal);
+  reveal.current = scroll.reveal;
+  const { kind, press } = useKeyboardView();
   const changeOffset = (semitones: number) => {
     input.setOffset(input.base() + semitones);
     setOffset(input.offset());
@@ -93,9 +99,6 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     activityStores.keyboard.set([recording && "記録中", typing && "キーで演奏中"].filter(Boolean).join("・"));
     return () => activityStores.keyboard.set("");
   }, [recording, typing]);
-
-  // 鍵の並びが変わると、消えた鍵のkeyupは届かないので、離しておく
-  useEffect(() => player.releasePrefix("button:"), [player, shown[0]]);
 
   // 通し再生に切り替わったら、記録をやめる
   useEffect(() => {
@@ -145,8 +148,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         event.stopPropagation();
       }
       if (!pitch) return;
-      // せまい画面で、見えていない音を弾いたら、そこへ動かす
-      setStart((current) => revealStart(current, pitch));
+      // 見えていない音を弾いたら、そこへ動かす
+      reveal.current(pitch);
       if (!event.repeat) player.press(`key:${event.code}`, pitch);
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -198,7 +201,6 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   }, [engine, player]);
 
   // 押している指やマウスごとに、鍵盤の上を滑らせた先へ音を移す
-  const pointers = useRef(new Set<number>());
   const playAt = (event: ReactPointerEvent<HTMLElement>) => {
     const key = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-pitch]");
     const source = `pointer:${event.pointerId}`;
@@ -216,6 +218,15 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     if (event.type === "keyup") player.release(`button:${pitch}`);
     else if (!event.repeat) player.press(`button:${pitch}`, pitch);
   };
+
+  /** 今の高さで、その鍵の音が鳴るキー。 */
+  const keysFor = (pitch: Pitch) => {
+    const source = shiftPitch(pitch, -offset);
+    return source ? keyCodesFor(source, keymap, kind) : [];
+  };
+
+  const keyLists = PITCHES.map(keysFor);
+  const range = `${WHITES[scroll.first]}〜${WHITES[scroll.last]}`;
 
   const hint = through
     ? "記録は「このパターンをくり返す」のときだけできます。"
@@ -252,7 +263,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         >
           {typing ? "キーボードで弾くモード：オン" : "キーボードで弾く"}
         </button>
-        {/* 広い画面では、マウスでも低い音や高い音を弾けるように、いつも出す。せまい画面は◀▶がある */}
+        {/* 広い画面では、マウスでも弾く高さを変えられるように、いつも出す。せまい画面は行を増やさないように隠す */}
         {(typing || !narrow) && (
           <span className="keyboard-offset" role="group" aria-label="弾く高さ">
             高さ
@@ -264,76 +275,80 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         <BenderControl engine={engine} typing={typing} />
         <Midi player={player} />
         <span className="hint" title={hint}>{hint}</span>
-        {narrow && (
-          <span className="keys-shift">
-            <button type="button" title="低い音へ" disabled={!canShift(start, -1)} onClick={() => setStart(shiftStart(start, -1))}>
-              <span aria-hidden="true">◀</span><span className="sr-only">低い音へ</span>
-            </button>
-            <button type="button" title="高い音へ" disabled={!canShift(start, 1)} onClick={() => setStart(shiftStart(start, 1))}>
-              <span className="sr-only">高い音へ</span><span aria-hidden="true">▶</span>
-            </button>
-          </span>
-        )}
+        <span className="keys-shift" role="group" aria-label="見える範囲">
+          <button type="button" title="低い音へ" disabled={scroll.atStart} onClick={() => scroll.step(-1)}>
+            <span aria-hidden="true">◀</span><span className="sr-only">低い音へ</span>
+          </button>
+          <span className="keys-range">{range}</span>
+          <button type="button" title="高い音へ" disabled={scroll.atEnd} onClick={() => scroll.step(1)}>
+            <span className="sr-only">高い音へ</span><span aria-hidden="true">▶</span>
+          </button>
+        </span>
       </div>
-      <div
-        className="keys"
-        role="group"
-        aria-label="鍵盤"
-        data-typing={typing}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          pointers.current.add(event.pointerId);
-          event.currentTarget.setPointerCapture(event.pointerId);
-          playAt(event);
-        }}
-        onPointerMove={(event) => {
-          if (pointers.current.has(event.pointerId)) playAt(event);
-        }}
-        onPointerUp={endPointer}
-        onPointerCancel={endPointer}
-        onLostPointerCapture={(event) => {
-          // タッチでは、鍵から鍵盤全体へ持ち主が移るときにも届くので区別する
-          if (event.target === event.currentTarget) endPointer(event);
-        }}
-        // 押した鍵にフォーカスが残ると、次のSpaceが再生にならない
-        onMouseDown={(event) => {
-          event.preventDefault();
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        }}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        {shown.map((pitch) => {
-          // 今の高さで、この鍵の音が鳴るキー
-          const source = shiftPitch(pitch, -offset);
-          const code = source && keyCodeFor(source, keymap);
-          const black = isBlackKey(pitch);
-          return (
-            <button
-              key={pitch}
-              type="button"
-              className={black ? "key black" : "key"}
-              style={black ? blackStyle(pitch, shown) : undefined}
-              data-pitch={pitch}
-              data-held={held.has(pitch)}
-              aria-label={pitchName(pitch)}
-              onKeyDown={onKeyButton(pitch)}
-              onKeyUp={onKeyButton(pitch)}
-              onBlur={() => player.release(`button:${pitch}`)}
-              // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
-              onClick={(event) => {
-                if (event.detail !== 0) return;
-                player.press(`click:${pitch}`, pitch);
-                setTimeout(() => player.release(`click:${pitch}`), 300);
-              }}
-            >
-              <kbd aria-hidden="true">{code ? name(code) : null}</kbd>
-              <span aria-hidden="true">
-                {solfege(pitch)}
-                <small>{pitch}</small>
-              </span>
-            </button>
-          );
-        })}
+      <div className="keys-scroll">
+        <div
+          ref={scroll.keys}
+          className="keys"
+          style={{ width: `${(WHITES.length / visibleWhites(narrow)) * 100}%` }}
+          role="group"
+          aria-label="鍵盤"
+          data-typing={typing}
+          data-multi={keyLists.some((codes) => codes.length > 1)}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            pointers.current.add(event.pointerId);
+            event.currentTarget.setPointerCapture(event.pointerId);
+            playAt(event);
+          }}
+          onPointerMove={(event) => {
+            if (pointers.current.has(event.pointerId)) playAt(event);
+          }}
+          onPointerUp={endPointer}
+          onPointerCancel={endPointer}
+          onLostPointerCapture={(event) => {
+            // タッチでは、鍵から鍵盤全体へ持ち主が移るときにも届くので区別する
+            if (event.target === event.currentTarget) endPointer(event);
+          }}
+          // 押した鍵にフォーカスが残ると、次のSpaceが再生にならない
+          onMouseDown={(event) => {
+            event.preventDefault();
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          }}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          {PITCHES.map((pitch, index) => {
+            const codes = keyLists[index]!;
+            const black = isBlackKey(pitch);
+            return (
+              <button
+                key={pitch}
+                type="button"
+                className={black ? "key black" : "key"}
+                style={black ? blackStyle(pitch, PITCHES) : undefined}
+                // Tabで全部の鍵を通らないように、見えている鍵だけにする
+                tabIndex={isShown(pitch, scroll) ? 0 : -1}
+                data-pitch={pitch}
+                data-held={held.has(pitch)}
+                aria-label={pitchName(pitch)}
+                onKeyDown={onKeyButton(pitch)}
+                onKeyUp={onKeyButton(pitch)}
+                onBlur={() => player.release(`button:${pitch}`)}
+                // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
+                onClick={(event) => {
+                  if (event.detail !== 0) return;
+                  player.press(`click:${pitch}`, pitch);
+                  setTimeout(() => player.release(`click:${pitch}`), 300);
+                }}
+              >
+                <kbd aria-hidden="true">{shortKeys(codes.map(name))}</kbd>
+                <span aria-hidden="true">
+                  {solfege(pitch)}
+                  <small>{pitch}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
