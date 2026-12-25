@@ -7,7 +7,7 @@ import { CommandError, type Engine, type PlayMode } from "../core/types";
 import { createBender, type Bender } from "./bender";
 import { createMixer, type Mixer } from "./graph";
 import { audiblePosition, audibleStep, dropPassed, planSongSteps, stepSeconds, TICK_MS, type SongPosition } from "./timing";
-import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, prepareSounds, toAudioBuffer, type Voice } from "./voices";
+import { createDrums, holdNote, noteTail, playClick, playNote, playRecording, prepareSounds, toAudioBuffer, type Voice } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 import { warmSounds } from "./warm";
 
@@ -119,6 +119,8 @@ export function createEngine(
   const notify = () => listeners.forEach((listener) => listener());
   let preferred: PlayMode = "pattern";
   let cancelWarm: (() => void) | undefined;
+  /** 再生、試聴、手で叩く音で分け合い、ハイハットを止め合う。 */
+  const playDrum = createDrums();
 
   /** 今の再生が、並びの通しか。録音の1周はいつもパターン1つ。 */
   const throughSong = (current: Session, song: Song) => !current.take && effectiveMode(preferred, song) === "song";

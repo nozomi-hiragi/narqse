@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { DRUM_SOUNDS, PITCHES } from "../core/song";
+import { DRUM_SOUNDS, PITCHES, type DrumSound } from "../core/song";
 import { createChordPlayer } from "../live/chordPlayer";
 import { chordAt, chordPitches, keyChords } from "../live/chords";
 import { MY_CHORD_BASE } from "../live/playKind";
@@ -48,12 +48,13 @@ interface Props {
   /** nullは、幅に合わせた最初の位置。 */
   keyStart: number | null;
   gridStart: number;
+  drumRows: readonly DrumSound[];
   onDrawn(drawn: Drawn): void;
   onMeasure(box: Box): void;
 }
 
 /** 演奏面。中のボタンは命令的に作り、Reactの再描画で作り直して音が切れないようにする。 */
-export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, onDrawn, onMeasure }: Props) {
+export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, drumRows, onDrawn, onMeasure }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const drums = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -127,7 +128,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     if (box.width === 0) return;
     releaseAll();
     const options = { octave: FIRST_OCTAVE };
-    if (drums.current) drawPads(drums.current);
+    if (drums.current) drawPads(drums.current, drumRows.map((sound) => DRUM_SOUNDS.indexOf(sound)));
     if (lower.current) {
       const { whites } = sizes;
       const dense = String(lower.current.clientWidth / whites < DENSE_KEY);
@@ -182,7 +183,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
       onDrawn({ notes: [...new Set(pitches)].map((pitch) => PITCHES.indexOf(pitch)), start: 0, atLow: true, atHigh: true });
     }
     if (shown === "drums") onDrawn({ notes: [], start: 0, atLow: true, atHigh: true });
-  }, [shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn, shown === "chords" && book]);
+  }, [shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn, shown === "chords" && book, drumRows.join()]);
 
   // 上下の動きを使う間だけ、ベンダーを有効にしておく
   useEffect(() => {

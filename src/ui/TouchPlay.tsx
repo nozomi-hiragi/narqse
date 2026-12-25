@@ -152,6 +152,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
           turn={turn}
           keyStart={keyStart}
           gridStart={gridStart}
+          drumRows={song.drumRows}
           onDrawn={setDrawn}
           onMeasure={setBox}
         />

@@ -16,6 +16,8 @@ export interface PhoneInput {
   drum(drum: number, how: How): void;
   /** PCで選んでいる音色の名前。スマホで鳴らすときに合わせる。 */
   sounds(): { sound: string; kit: string };
+  /** 曲のドラムの行。上から順の、ドラムの番号。 */
+  rows(): number[];
 }
 
 export interface HostState {
@@ -96,6 +98,7 @@ export function createHost({ createLink, input, now = () => performance.now() }:
       if (received?.t === "play") receiver.handle(received);
       else if (received?.t === "ping") {
         link.send(JSON.stringify({ t: "pong", at: received.at, ...input.sounds() }));
+        link.send(JSON.stringify({ t: "rows", drums: input.rows() }));
         if (received.rtt !== null) set({ rtt: Math.round(received.rtt) });
       }
     });

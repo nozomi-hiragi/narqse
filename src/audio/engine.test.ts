@@ -489,3 +489,59 @@ describe("並びの通し再生", () => {
     engine.stop();
   });
 });
+
+describe("ハイハットの止め合い", () => {
+  // テンポ120では、1ステップが0.125秒。再生は0.05秒後から。
+  const base: Song = { ...EXAMPLE_SONG, tempo: 120, melody: [], drums: [] };
+
+  async function start(drums: Song["drums"]) {
+    const engine = createEngine(() => ({ ...base, drums }));
+    await engine.play();
+    return engine;
+  }
+
+  async function run(until: number) {
+    while (context.currentTime < until) {
+      context.currentTime += 0.025;
+      await vi.advanceTimersByTimeAsync(25);
+    }
+  }
+
+  it("次の閉じたハイハットで、開いた音を短くフェードして止める", async () => {
+    const engine = await start([{ sound: "openhat", step: 0 }, { sound: "hihat", step: 2 }]);
+    await run(0.4);
+    expect(sources[0]!.stoppedAt).toBeCloseTo(0.315);
+    expect(rampOf(sources[0]!.node)).toEqual({ value: 0, time: expect.closeTo(0.315) });
+    engine.stop();
+  });
+
+  it("周をまたいでも、次の開いた音で止める", async () => {
+    const engine = await start([{ sound: "openhat", step: 31 }, { sound: "openhat", step: 1 }]);
+    await run(4.2);
+    // 31ステップ目は3.925秒、次の周の1ステップ目は4.175秒
+    expect(sources[1]!.startedAt).toBeCloseTo(3.925);
+    expect(sources[1]!.stoppedAt).toBeCloseTo(4.19);
+    expect(sources[2]!.stoppedAt).toBeGreaterThan(sources[2]!.startedAt + 0.5);
+    engine.stop();
+  });
+
+  it("同じ時刻に両方あるときは、開いた音を鳴らし続ける", async () => {
+    const engine = await start([{ sound: "hihat", step: 0 }, { sound: "openhat", step: 0 }]);
+    expect(sources[1]!.stoppedAt).toBeCloseTo(0.9);
+    expect(rampOf(sources[1]!.node)).toBeUndefined();
+    engine.stop();
+  });
+
+  it("叩いた閉じた音は、鳴っている開いた音を止め、予約してある先の音は止めない", async () => {
+    const engine = await start([{ sound: "openhat", step: 4 }]);
+    engine.hitDrum("openhat");
+    await run(0.5);
+    const [hit, scheduled] = sources;
+    expect(scheduled!.startedAt).toBeCloseTo(0.55);
+    const before = scheduled!.stoppedAt;
+    engine.hitDrum("hihat");
+    expect(hit!.stoppedAt).toBeCloseTo(context.currentTime + 0.015);
+    expect(scheduled!.stoppedAt).toBe(before);
+    engine.stop();
+  });
+});

@@ -90,8 +90,11 @@ describe("コードとドラムのキー配置の保存", () => {
     for (const value of [{ KeyA: 7 }, { KeyA: 105 }, { Space: 0 }, ["KeyA"], null]) {
       expect(load("chord", value)).toEqual(KEY_SETS.chord.defaults);
     }
-    for (const value of [{ KeyA: 4 }, { KeyA: 100 }]) expect(load("drum", value)).toEqual(KEY_SETS.drum.defaults);
+    for (const value of [{ KeyA: 13 }, { KeyA: 100 }]) expect(load("drum", value)).toEqual(KEY_SETS.drum.defaults);
     expect(load("drum", {})).toEqual({});
+    // 音が4つだった版の配置は、そのまま読める
+    const old = { KeyF: 0, KeyJ: 0, KeyD: 1, KeyK: 1, KeyS: 2, KeyL: 2, KeyA: 3, Semicolon: 3 };
+    expect(load("drum", old)).toEqual(old);
   });
 });
 

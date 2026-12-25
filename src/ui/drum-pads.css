@@ -1,5 +1,10 @@
-.drum-pads { --accent: var(--drum); height: var(--key-height); }
-.drum-pads .pad b { font-size: clamp(11px, 3vw, 20px); }
+.drum-pads-frame { display: contents; }
+.drum-pads { --accent: var(--drum); display: grid; grid-template: repeat(var(--lines), minmax(0, 1fr)) / auto repeat(var(--cols), minmax(0, 1fr)); height: var(--key-height); }
+/* 行が多いと細くなるので、字はパッドの幅に合わせる */
+.drum-pads .pad { container-type: inline-size; }
+.drum-pads .pad b { font-size: clamp(9px, 18cqi, 20px); }
 /* 音色の組は左端に縦に積んで、パッドの幅を残す */
-.drum-pads .control { flex: none; flex-direction: column; align-self: flex-start; align-items: flex-start; gap: 2px; font-size: 13px; }
+.drum-pads .control { grid-row: 1 / -1; max-width: 110px; flex-direction: column; align-self: flex-start; align-items: flex-start; gap: 2px; font-size: 13px; }
 .drum-pads .control select { max-width: 100%; padding: 2px 4px; }
+/* 段が低いときは、キーの名前が音の名前に重なる */
+.drum-pads-frame[data-lines="2"] kbd, .drum-pads-frame[data-lines="3"] kbd { display: none; }
