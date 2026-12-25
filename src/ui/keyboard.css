@@ -1,0 +1,11 @@
+.panel.keyboard { --accent: var(--melody); }
+.keyboard-status { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.record[aria-pressed="true"] { border: 2px solid #a3101b; background: #fdecec; color: #7a0b14; font-weight: bold; }
+
+/* 鍵の上を横へ滑らせて弾くので、スクロールや長押しの操作は止める */
+.keys { display: flex; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.keys .key { flex: 1; min-width: 0; height: 120px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #fff; border-radius: 3px 3px 7px 7px; }
+.keys .key[data-held="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.key kbd { min-height: 1.4em; font: bold 12px system-ui, sans-serif; }
+.key span { display: flex; flex-direction: column; align-items: center; font-size: 13px; }
+.key small { font-size: 9px; }

@@ -56,6 +56,15 @@ export function audibleStep(queue: ScheduledStep[], now: number): number | null 
   return first && first.time <= now ? first.step : null;
 }
 
+/** nowに聞こえている位置を小数のステップで返す。 */
+export function audiblePosition(queue: ScheduledStep[], now: number, tempo: number): number | null {
+  dropPassed(queue, now);
+  const first = queue[0];
+  if (!first || first.time > now) return null;
+  // 次の予約が遅れても、次のマスの頭までは進めない。
+  return first.step + Math.min(0.999, (now - first.time) / stepSeconds(tempo));
+}
+
 const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 export function pitchFrequency(pitch: Pitch): number {

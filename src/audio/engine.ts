@@ -1,8 +1,8 @@
 import { songSteps, type Song } from "../core/song";
 import { CommandError, type Engine } from "../core/types";
 import { createMixer, type Mixer } from "./graph";
-import { audibleStep, dropPassed, planSteps, stepSeconds, TICK_MS, type ScheduledStep } from "./timing";
-import { playDrum, playNote, type Voice } from "./voices";
+import { audiblePosition, audibleStep, dropPassed, planSteps, stepSeconds, TICK_MS, type ScheduledStep } from "./timing";
+import { holdNote, playDrum, playNote, type Voice } from "./voices";
 
 const RESUME_TIMEOUT_MS = 1000;
 const START_DELAY_SEC = 0.05;
@@ -176,6 +176,25 @@ export function createEngine(getSong: () => Song): Engine {
     },
     previewNote(pitch) {
       preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3));
+    },
+    noteOn(pitch) {
+      const { ctx, melody } = getGraph();
+      let release: (() => void) | undefined;
+      let released = false;
+      const begin = () => {
+        if (!released) release = holdNote(ctx, melody, pitch);
+      };
+      // 鍵盤の遅れを増やさないよう、動いているときは待たずに鳴らす。
+      if (ctx.state === "running") begin();
+      else void resume(ctx).then((running) => running && begin());
+      return () => {
+        released = true;
+        release?.();
+      };
+    },
+    position() {
+      if (!session || !graph) return null;
+      return audiblePosition(session.queue, audibleTime(graph.ctx), getSong().tempo);
     },
     songChanged(song) {
       if (!graph) return;

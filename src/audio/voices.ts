@@ -98,6 +98,37 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, sound: DrumSound
   }
 }
 
+const ATTACK_SEC = 0.012;
+const PEAK = 0.35;
+const RELEASE_SEC = 0.06;
+
+/** メロディの音色。鳴らし方（音量の包絡）は呼び出し側で決める。 */
+function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch) {
+  const osc = ctx.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.value = PITCH_FREQUENCIES[pitch];
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 2500;
+  return { osc, gain: connect(ctx, osc, out, filter).gain };
+}
+
+/** 離すまで鳴り続ける音。戻り値を呼ぶと止まる。 */
+export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch): () => void {
+  const { osc, gain } = melodyTone(ctx, out, pitch);
+  gain.setTargetAtTime(PEAK, ctx.currentTime, ATTACK_SEC / 3);
+  osc.start();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const now = ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(0, now, RELEASE_SEC / 3);
+    osc.stop(now + RELEASE_SEC * 3);
+  };
+}
+
 export function playNote(
   ctx: BaseAudioContext,
   out: AudioNode,
@@ -105,19 +136,12 @@ export function playNote(
   time: number,
   seconds: number,
 ): Voice {
-  const osc = ctx.createOscillator();
-  osc.type = "triangle";
-  osc.frequency.value = PITCH_FREQUENCIES[pitch];
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 2500;
-  const { gain } = connect(ctx, osc, out, filter);
+  const { osc, gain } = melodyTone(ctx, out, pitch);
 
   // クリックノイズが出ないように、0から立ち上げて0まで下げる。
-  const attack = 0.012;
-  const release = Math.min(0.06, seconds / 2);
+  const release = Math.min(RELEASE_SEC, seconds / 2);
   gain.setValueAtTime(0, time);
-  gain.linearRampToValueAtTime(0.35, time + attack);
+  gain.linearRampToValueAtTime(PEAK, time + ATTACK_SEC);
   gain.linearRampToValueAtTime(0.25, time + seconds - release);
   gain.linearRampToValueAtTime(0, time + seconds);
 

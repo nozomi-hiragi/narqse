@@ -3,6 +3,7 @@ import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
+import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
 import "./app.css";
 
@@ -86,6 +87,7 @@ export function App({ history, engine, autosave, run, client }: Props) {
       <main>
         <DrumGrid song={song} engine={engine} playing={playing} act={act} />
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
+        <KeyboardPanel song={song} engine={engine} act={act} />
       </main>
       <p className="hint">
         キーボード: Spaceで再生/停止、⌘/Ctrl+Zで戻す、⇧⌘Z / Ctrl+Yでやり直す、矢印で移動、Enter / Spaceで切り替え、Shift+左右で音符の長さ。狭い画面は目盛りをなぞって横へ移動。
