@@ -32,7 +32,7 @@ export const PITCHES = [
   "C6",
 ] as const;
 
-export const VOLUME_TARGETS = ["master", "drums", "melody", "recording"] as const;
+export const VOLUME_TARGETS = ["master", "drums", "bass", "melody", "recording"] as const;
 
 export const MELODY_SOUNDS = [
   "soft", "piano", "epiano", "organ", "guitar", "strings", "lead", "bell", "bass", "synthbass",
@@ -50,8 +50,16 @@ export const MELODY_SOUND_NAMES: Record<(typeof MELODY_SOUNDS)[number], string> 
   synthbass: "シンセベース",
 };
 
+/** 音符を置ける列。どちらも同じ高さの範囲を使い、ベースは1オクターブ低く鳴る。 */
+export const NOTE_PARTS = ["melody", "bass"] as const;
+export const NOTE_PART_NAMES: Record<(typeof NOTE_PARTS)[number], string> = { melody: "メロディ", bass: "ベース" };
+/** ベースの列で選べる音色。 */
+export const BASS_SOUNDS = ["bass", "synthbass"] as const satisfies readonly (typeof MELODY_SOUNDS)[number][];
+
 export const barsSchema = z.literal(BARS_OPTIONS);
 export const melodySoundSchema = z.enum(MELODY_SOUNDS);
+export const bassSoundSchema = z.enum(BASS_SOUNDS);
+export const notePartSchema = z.enum(NOTE_PARTS);
 export const drumSoundSchema = z.enum(DRUM_SOUNDS);
 export const drumKitSchema = z.enum(DRUM_KITS);
 export const pitchSchema = z.enum(PITCHES);
@@ -84,10 +92,14 @@ export const recordingSchema = z.strictObject({
   pattern: patternIdSchema.optional(),
 });
 export const DEFAULT_RECORDING_VOLUME = 80;
+/** ベースは耳に大きく届くので、ドラムとそろう大きさにする。 */
+export const DEFAULT_BASS_VOLUME = 65;
 
 export type Recording = Readonly<z.infer<typeof recordingSchema>>;
 export type Bars = z.infer<typeof barsSchema>;
 export type MelodySound = z.infer<typeof melodySoundSchema>;
+export type BassSound = z.infer<typeof bassSoundSchema>;
+export type NotePart = z.infer<typeof notePartSchema>;
 export type DrumKit = z.infer<typeof drumKitSchema>;
 export type DrumSound = z.infer<typeof drumSoundSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
@@ -96,10 +108,10 @@ export type DrumHit = Readonly<z.infer<typeof drumHitSchema>>;
 export type Note = Readonly<z.infer<typeof noteSchema>>;
 
 /** パターンの中身が、長さに収まっているか。 */
-function fitsBars(p: { bars: number; drums: readonly DrumHit[]; melody: readonly Note[] }): boolean {
+function fitsBars(p: { bars: number; drums: readonly DrumHit[]; melody: readonly Note[]; bass: readonly Note[] }): boolean {
   return (
     p.drums.every((hit) => hit.step < p.bars * STEPS_PER_BAR) &&
-    p.melody.every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
+    [...p.melody, ...p.bass].every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
   );
 }
 
@@ -110,10 +122,11 @@ export const patternSchema = z
     bars: barsSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
+    bass: z.array(noteSchema).readonly(),
   })
   .refine(fitsBars, "パターンの長さをはみ出しています")
   .refine((p) => !hasDuplicateHits(p.drums), "同じドラムが重なっています")
-  .refine((p) => !hasOverlap(p.melody), "同じ高さの音符が重なっています");
+  .refine((p) => !hasOverlap(p.melody) && !hasOverlap(p.bass), "同じ高さの音符が重なっています");
 
 export type Pattern = Readonly<z.infer<typeof patternSchema>>;
 
@@ -125,6 +138,7 @@ export const songSchema = z
     volumes: z.strictObject({
       master: volumeSchema,
       drums: volumeSchema,
+      bass: volumeSchema,
       melody: volumeSchema,
       recording: volumeSchema,
     }),
@@ -133,9 +147,11 @@ export const songSchema = z
     effects: effectsSchema,
     drumKit: drumKitSchema,
     melodySound: melodySoundSchema,
+    bassSound: bassSoundSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
-    // bars / drums / melody は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
+    bass: z.array(noteSchema).readonly(),
+    // bars / drums / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
     patternId: patternIdSchema,
     patternName: z.string().max(PATTERN_NAME_MAX),
     otherPatterns: z.array(patternSchema).max(PATTERN_IDS.length - 1).readonly(),
@@ -147,7 +163,7 @@ export const songSchema = z
     return new Set(ids).size === ids.length && song.arrangement.every((id) => ids.includes(id));
   }, "パターンか並びが正しくありません")
   .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
-  .refine((song) => !hasOverlap(song.melody), "同じ高さの音符が重なっています");
+  .refine((song) => !hasOverlap(song.melody) && !hasOverlap(song.bass), "同じ高さの音符が重なっています");
 
 export type Song = Readonly<z.infer<typeof songSchema>>;
 
@@ -155,23 +171,28 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択、ミキサー、エフェクト、パターンがなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサー、エフェクト、パターン、ベースがなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
   if (!isObject(data) || !isObject(data.volumes)) return data;
+  const { mixer, effects, otherPatterns } = data;
   return {
     recording: null,
     melodySound: "soft",
-    mixer: DEFAULT_MIX,
-    effects: DEFAULT_EFFECTS,
+    bassSound: "bass",
+    bass: [],
     drumKit: "standard",
     patternId: "A",
     patternName: "",
-    otherPatterns: [],
     arrangement: ["A"],
     ...data,
-    volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
+    volumes: { recording: DEFAULT_RECORDING_VOLUME, bass: DEFAULT_BASS_VOLUME, ...data.volumes },
+    mixer: isObject(mixer) ? { ...DEFAULT_MIX, ...mixer } : (mixer ?? DEFAULT_MIX),
+    effects: isObject(effects) ? { ...DEFAULT_EFFECTS, ...effects } : (effects ?? DEFAULT_EFFECTS),
+    otherPatterns: Array.isArray(otherPatterns)
+      ? otherPatterns.map((pattern) => (isObject(pattern) ? { bass: [], ...pattern } : pattern))
+      : (otherPatterns ?? []),
   };
 }
 
@@ -233,9 +254,10 @@ export const EXAMPLE_SONG: Song = {
   version: 1,
   bars: DEFAULT_BARS,
   tempo: 110,
-  volumes: { master: 80, drums: 80, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
+  volumes: { master: 80, drums: 80, bass: DEFAULT_BASS_VOLUME, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
   recording: null,
   melodySound: "soft",
+  bassSound: "bass",
   mixer: DEFAULT_MIX,
   effects: DEFAULT_EFFECTS,
   drumKit: "standard",
@@ -249,6 +271,7 @@ export const EXAMPLE_SONG: Song = {
     note("E4", 0, 2), note("G4", 3, 2), note("A4", 6, 2), note("C5", 8, 4), note("A4", 13, 2),
     note("G4", 16, 3), note("D4", 20, 2), note("E4", 22, 2), note("C4", 24, 6),
   ]),
+  bass: [],
   patternId: "A",
   patternName: "",
   otherPatterns: [],

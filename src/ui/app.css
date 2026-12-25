@@ -10,6 +10,7 @@
   --bar: #98a0b2;
   --drum: #f2935a;
   --melody: #62adff;
+  --bass: #6fd6a0;
   --recording: #d09af0;
   --play: #f5c451;
   /* --drum などの明るい色の上に置く文字 */
@@ -49,9 +50,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .panel { box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 .panel.drums { --accent: var(--drum); }
-.panel.melody { --accent: var(--melody); }
+/* --ghost は、薄く出すもう一方の列の色 */
+.panel.melody { --accent: var(--melody); --ghost: var(--bass); --note-edge: #d6eaff; }
+.panel.melody.bass { --accent: var(--bass); --ghost: var(--melody); --note-edge: #dcf7e9; accent-color: var(--bass); }
 .panel-head { display: flex; align-items: center; gap: 4px 16px; min-width: 0; margin-bottom: 2px; }
 .panel-head h2 { margin: 0; font-size: 15px; color: var(--accent); white-space: nowrap; }
+/* 見出しの代わりの切り替え。行の高さを増やさない */
+.part-switch { flex: none; display: flex; gap: 2px; }
+.part-switch button { padding: 1px 10px; font-size: 13px; white-space: nowrap; }
+.part-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .panel-head .control { flex: none; flex-wrap: nowrap; gap: 6px; font-size: 13px; white-space: nowrap; }
 .panel-head select { padding: 1px 4px; }
 .panel-head input[type="range"] { margin-block: 0; }
@@ -98,9 +105,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .melody .body .cells { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .melody .row.octave .cell { border-bottom-color: var(--beat); }
-.note { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; border-radius: 4px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid #d6eaff; pointer-events: none; z-index: 1; }
+.note { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; border-radius: 4px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid var(--note-edge); pointer-events: none; z-index: 1; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
+.note.ghost { z-index: 0; border: 0; background: var(--ghost); opacity: 0.3; }
 /* 音符の上にいるときもフォーカスの枠が見えるようにする */
 .melody .cells .cell:focus-visible { z-index: 2; }
 
@@ -111,7 +119,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .editor-tabs { position: absolute; top: 3px; left: 5px; z-index: 6; display: flex; gap: 2px; }
 .editor-tabs button { width: 58px; min-height: 32px; padding: 0; font-size: 12px; }
 .editor-tabs button[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); font-weight: bold; }
-.editors[data-compact] .panel-head { min-height: 34px; padding-left: 120px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.editors[data-compact] .panel-head { min-height: 34px; padding-left: 180px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .editors[data-compact] .panel-head h2, .editors[data-compact] .panel-head > .hint { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 .editors[data-compact] .panel-head select { min-height: 32px; }
 .editors[data-compact] .drums { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -123,7 +131,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 600px) {
   :root { --label: 64px; }
   .editors[data-compact] .panel-head .control > span:not(.value, .major-only), .editors[data-compact] .panel-head .value, .editors[data-compact] .wide { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .editors[data-compact] .panel-head input[type="range"] { width: 48px; }
+  .editors[data-compact] .panel-head input[type="range"] { width: 44px; }
+  /* 3つのタブと、音色、ドレミ、音量を375pxに収める */
+  .editor-tabs button { width: auto; padding: 0 2px; font-size: 11px; }
+  .editors[data-compact] .panel-head { padding-left: 128px; gap: 4px; }
+  .editors[data-compact] .panel-head select { max-width: 96px; }
 }
 
 .connect-open.connected { border: 2px solid var(--text); font-weight: bold; }

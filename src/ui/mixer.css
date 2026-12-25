@@ -1,6 +1,7 @@
 .mixer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 2px 0; }
 .mixer-row + .mixer-row { border-top: 1px solid var(--line); }
 .mixer-row.drums strong { color: var(--drum); }
+.mixer-row.bass strong { color: var(--bass); }
 .mixer-row.melody strong { color: var(--melody); }
 .mixer-row.recording strong { color: var(--recording); }
 .mixer-name { display: flex; align-items: baseline; gap: 6px; min-width: 11em; font-size: 14px; }

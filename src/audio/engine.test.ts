@@ -283,6 +283,74 @@ describe("再生中に曲が変わる", () => {
   });
 });
 
+describe("ベースの列", () => {
+  // 同じ高さ・同じ開始の音を両方の列に置く。ベースは1オクターブ低いので、周波数で見分ける。
+  const note = { pitch: "C4", start: 0, length: 16 } as const;
+  const song: Song = {
+    ...EXAMPLE_SONG,
+    tempo: 120,
+    drums: [],
+    melody: [note],
+    bass: [note],
+    melodySound: "organ",
+    bassSound: "bass",
+  };
+  const isBass = (source: (typeof sources)[number]) => source.node!.frequency.value < 200;
+
+  async function start(initial: Song = song) {
+    let current = initial;
+    const engine = createEngine(() => current);
+    await engine.play();
+    return {
+      engine,
+      change(next: Partial<Song>) {
+        current = { ...current, ...next };
+        engine.songChanged(current);
+      },
+    };
+  }
+
+  it("ベースの音符も鳴り、停止で止まる", async () => {
+    const { engine } = await start();
+    expect(sources.map(isBass)).toEqual([false, true]);
+    engine.stop();
+    expect(sources.every((source) => source.stoppedAt <= 0.03)).toBe(true);
+  });
+
+  it.each(["bass", "melody"] as const)("再生中に %s だけ消すと、もう片方は止まらない", async (part) => {
+    const { engine, change } = await start();
+    const removed = sources.find((source) => isBass(source) === (part === "bass"))!;
+    const kept = sources.find((source) => source !== removed)!;
+    const before = kept.stoppedAt;
+    context.currentTime = 0.5;
+    change({ [part]: [] });
+    expect(removed.stoppedAt).toBeCloseTo(0.53);
+    expect(kept.stoppedAt).toBe(before);
+    expect(rampOf(kept.node)).not.toEqual({ value: 0, time: expect.closeTo(0.53) });
+    engine.stop();
+  });
+
+  it("まだ鳴っていないベースの長さを変えると、ベースのまま予約し直す", async () => {
+    const { engine, change } = await start({ ...song, melody: [] });
+    change({ bass: [{ ...note, length: 8 }] });
+    expect(sources).toHaveLength(2);
+    expect(sources[0]!.stoppedAt).toBeLessThan(sources[0]!.startedAt);
+    expect(isBass(sources[1]!)).toBe(true);
+    expect(sources[1]!.stoppedAt).toBeCloseTo(1.06);
+    engine.stop();
+  });
+
+  it("noteOnにベースを指定すると、ベースの音色で鳴って止まる", async () => {
+    const { engine } = await start({ ...song, melody: [], bass: [] });
+    const release = engine.noteOn("C4", "bass");
+    expect(sources).toHaveLength(1);
+    expect(isBass(sources[0]!)).toBe(true);
+    release();
+    expect(sources[0]!.stoppedAt).toBeGreaterThan(0);
+    engine.stop();
+  });
+});
+
 describe("並びの通し再生", () => {
   // テンポ120では、2小節が4秒、4小節が8秒。再生は0.05秒後から。
   const base: Song = {
@@ -290,7 +358,7 @@ describe("並びの通し再生", () => {
     tempo: 120,
     drums: [{ sound: "kick", step: 0 }],
     melody: [],
-    otherPatterns: [{ id: "B", name: "", bars: 4, drums: [{ sound: "kick", step: 0 }], melody: [] }],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: [{ sound: "kick", step: 0 }], melody: [], bass: [] }],
     arrangement: ["A", "B", "A"],
   };
 
@@ -368,7 +436,7 @@ describe("並びの通し再生", () => {
 
   it("開くパターンを変えても、通し再生の音は変わらない", async () => {
     const { engine, change } = await start();
-    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, melody: [] }] });
+    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, melody: [], bass: [] }] });
     await run(4.1);
     expect(times()).toEqual([0.05, 4.05]);
     expect(sources[0]!.stoppedAt).not.toBeLessThan(sources[0]!.startedAt);

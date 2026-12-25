@@ -5,7 +5,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { isBlackKey, PITCHES, pitchName, pitchSchema, solfege, type Pitch, type Song } from "../core/song";
+import {
+  isBlackKey, NOTE_PART_NAMES, PITCHES, pitchName, pitchSchema, solfege, type Pitch, type Song,
+} from "../core/song";
 import type { Engine } from "../core/types";
 import { keymapGuide, keyName } from "../live/keymap";
 import { DEFAULT_START, canShift, revealStart, shiftStart, windowPitches } from "../live/keyWindow";
@@ -14,7 +16,8 @@ import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, keyToPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
-import { activityStores, panelStore } from "./layoutState";
+import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
+import { useStore } from "./store";
 import { useUiAction } from "./uiActions";
 import { keymapStore, useKeyLayout, useKeymap } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
@@ -35,6 +38,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [recording, setRecording] = useState(false);
   const [typing, setTyping] = useState(false);
   const narrow = useNarrow();
+  const part = notePart(useStore(editorStore));
   const through = useThrough(engine, song);
   const [start, setStart] = useState(DEFAULT_START);
   const shown = narrow ? windowPitches(start) : PITCHES;
@@ -50,7 +54,8 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       engine,
       getSong: () => latest.current.song,
       isRecording: () => latest.current.recording,
-      place: (note) => void latest.current.act("add_note", note),
+      getPart: () => notePart(editorStore.get()),
+      place: (note, part) => void latest.current.act("add_note", { ...note, part }),
       onChange: setHeld,
     }),
   );
@@ -175,7 +180,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     <section className="panel keyboard" aria-labelledby="keyboard-title">
       <div className="panel-head">
         <h2 id="keyboard-title" className="sr-only">鍵盤</h2>
-        <button type="button" className="record" data-hint="弾いた音が、そのままメロディのマス目に入ります。" aria-pressed={recording} disabled={through} onClick={(event) => {
+        <button type="button" className="record" data-hint={`弾いた音が、そのまま${NOTE_PART_NAMES[part]}のマス目に入ります。`} aria-pressed={recording} disabled={through} onClick={(event) => {
           if (event.detail !== 0) event.currentTarget.blur();
           void toggleRecording();
         }}>

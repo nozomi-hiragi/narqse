@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { callCommand, createCommands } from "./commands";
 import { createHistory } from "./history";
+import { DEFAULT_EFFECTS } from "./effects";
+import { DEFAULT_MIX } from "./mixer";
 import {
-  EXAMPLE_SONG, MAX_STEPS, STEPS_PER_BEAT, TEMPO_MIN, recordingSchema, songSchema, type Song,
+  DEFAULT_BASS_VOLUME, EXAMPLE_SONG, fillMissingSongFields, MAX_STEPS, STEPS_PER_BEAT, TEMPO_MIN, recordingSchema,
+  songSchema, type Song,
 } from "./song";
 import { CommandError } from "./types";
 
@@ -20,7 +23,7 @@ describe("共通の命令", () => {
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
-      "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "apply_drum_pattern", "apply_chords",
+      "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_chords", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
@@ -240,5 +243,100 @@ describe("メロディの音色", () => {
     await call("undo");
     expect(history.getSong().melodySound).toBe("soft");
     await expect(call("set_melody_sound", { sound: "drum" })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+});
+
+describe("ベース", () => {
+  it("part=bass で足して消せて、undo で戻せる。メロディは変わらない", async () => {
+    const { history, call } = setup();
+    await call("add_note", { pitch: "C4", start: 0, length: 4, part: "bass" });
+    expect(history.getSong().bass).toEqual([{ pitch: "C4", start: 0, length: 4 }]);
+    expect(history.getSong().melody).toEqual([]);
+    await expect(call("remove_note", { pitch: "C4", step: 2, part: "bass" })).resolves.toEqual({ changed: true });
+    expect(history.getSong().bass).toEqual([]);
+    await call("undo");
+    expect(history.getSong().bass).toHaveLength(1);
+    await call("undo");
+    expect(history.getSong().bass).toEqual([]);
+  });
+
+  it("同じ高さで重なっても、列が違えば消し合わない", async () => {
+    const { history, call } = setup();
+    await call("add_note", { pitch: "C4", start: 0, length: 4 });
+    await expect(call("add_note", { pitch: "C4", start: 2, length: 4, part: "bass" })).resolves.toEqual({
+      changed: true,
+      removed: [],
+    });
+    expect(history.getSong().melody).toHaveLength(1);
+    await call("remove_note", { pitch: "C4", step: 3 });
+    expect(history.getSong().bass).toHaveLength(1);
+    expect(songSchema.safeParse(history.getSong()).success).toBe(true);
+  });
+
+  it("set_bars はベースもくり返して、短くすると消して切る", async () => {
+    const { history, call } = setup({ ...EXAMPLE_SONG, bass: [{ pitch: "C3", start: 28, length: 4 }] });
+    await call("set_bars", { bars: 4 });
+    expect(history.getSong().bass.map((n) => n.start)).toEqual([28, 60]);
+    await call("add_note", { pitch: "G3", start: 30, length: 10, part: "bass" });
+    await call("set_bars", { bars: 2 });
+    expect(history.getSong().bass).toEqual([
+      { pitch: "C3", start: 28, length: 4 },
+      { pitch: "G3", start: 30, length: 2 },
+    ]);
+    expect(songSchema.safeParse(history.getSong()).success).toBe(true);
+  });
+
+  it("clear_song はベースも消す", async () => {
+    const { history, call } = setup({ ...EXAMPLE_SONG, bass: [{ pitch: "C3", start: 0, length: 4 }] });
+    await call("clear_song");
+    expect(history.getSong().bass).toEqual([]);
+  });
+
+  it("パターンの複製と切り替えで、ベースが付いてくる", async () => {
+    const bass = [{ pitch: "C3" as const, start: 0, length: 4 }];
+    const { history, call } = setup({ ...EXAMPLE_SONG, bass });
+    await call("add_pattern", { copy: true });
+    expect(history.getSong().bass).toEqual(bass);
+    await call("add_note", { pitch: "E3", start: 4, length: 4, part: "bass" });
+    await call("select_pattern", { id: "A" });
+    expect(history.getSong().bass).toEqual(bass);
+    await call("select_pattern", { id: "B" });
+    expect(history.getSong().bass).toHaveLength(2);
+    await call("add_pattern");
+    expect(history.getSong().bass).toEqual([]);
+  });
+
+  it("set_bass_sound で変えて、undo で戻せる", async () => {
+    const { history, call } = setup();
+    await expect(call("set_bass_sound", { sound: "synthbass" })).resolves.toEqual({ changed: true });
+    expect(history.getSong().bassSound).toBe("synthbass");
+    await call("undo");
+    expect(history.getSong().bassSound).toBe("bass");
+    await expect(call("set_bass_sound", { sound: "piano" })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+});
+
+describe("ベースがなかった版の曲", () => {
+  it("足りない項目を補って開けて、ほかの値は変わらない", () => {
+    const track = { mute: false, solo: false, pan: 10, reverb: 20, delay: 30 };
+    const effect = { tone: 1, low: 2, drive: 3, width: 4 };
+    const { bass: _, bassSound: __, ...rest } = EXAMPLE_SONG;
+    const old = {
+      ...rest,
+      volumes: { master: 10, drums: 20, melody: 30, recording: 40 },
+      mixer: { drums: track, melody: track, recording: track },
+      effects: { space: "room", drums: effect, melody: effect, recording: effect },
+      otherPatterns: [{ id: "B", name: "サビ", bars: 4, drums: [], melody: [{ pitch: "C4", start: 0, length: 4 }] }],
+      arrangement: ["A", "B"],
+    };
+    expect(songSchema.parse(fillMissingSongFields(old))).toEqual({
+      ...old,
+      bass: [],
+      bassSound: "bass",
+      volumes: { ...old.volumes, bass: DEFAULT_BASS_VOLUME },
+      mixer: { ...old.mixer, bass: DEFAULT_MIX.bass },
+      effects: { ...old.effects, bass: DEFAULT_EFFECTS.bass },
+      otherPatterns: [{ ...old.otherPatterns[0], bass: [] }],
+    });
   });
 });

@@ -7,7 +7,7 @@ import { BottomPanel } from "./BottomPanel";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { MelodyGrid } from "./MelodyGrid";
-import { editorStore, panelStore, useCompact, useShort } from "./layoutState";
+import { editorStore, notePart, panelStore, useCompact, useShort, type Editor } from "./layoutState";
 import { useStore } from "./store";
 import { Tour } from "./Tour";
 import "./app.css";
@@ -88,7 +88,14 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
   }, [act, engine]);
 
   const melody = (
-    <MelodyGrid song={song} engine={engine} playing={playing} act={act} songKey={`${songId}:${song.patternId}`} />
+    <MelodyGrid
+      song={song}
+      part={notePart(editor)}
+      engine={engine}
+      playing={playing}
+      act={act}
+      songKey={`${songId}:${song.patternId}`}
+    />
   );
   const drums = <DrumGrid song={song} engine={engine} playing={playing} act={act} />;
 
@@ -138,10 +145,10 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
   );
 }
 
-const EDITORS = [["drums", "ドラム"], ["melody", "メロディ"]] as const;
+const EDITORS = [["drums", "ドラム"], ["melody", "メロディ"], ["bass", "ベース"]] as const;
 
 /** せまい画面で、大きく出す打ち込み画面を選ぶ。 */
-function EditorTabs({ editor }: { editor: "drums" | "melody" }) {
+function EditorTabs({ editor }: { editor: Editor }) {
   return (
     <div
       className="editor-tabs"
@@ -150,7 +157,8 @@ function EditorTabs({ editor }: { editor: "drums" | "melody" }) {
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
-        const next = editor === "drums" ? "melody" : "drums";
+        const move = event.key === "ArrowRight" ? 1 : EDITORS.length - 1;
+        const next = EDITORS[(EDITORS.findIndex(([id]) => id === editor) + move) % EDITORS.length]![0];
         editorStore.set(next);
         document.getElementById(`editor-tab-${next}`)?.focus();
       }}
