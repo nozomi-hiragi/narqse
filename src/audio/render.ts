@@ -55,7 +55,7 @@ export async function renderSong(
   }
   const seconds = total + TAIL_SEC + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil((PRE_ROLL_SEC + seconds) * SAMPLE_RATE), SAMPLE_RATE);
-  const { drums, melody, recording } = createMixer(ctx, song);
+  const { drums, bass, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
 
   const at = (steps: number) => PRE_ROLL_SEC + steps * step;
@@ -70,6 +70,9 @@ export async function renderSong(
     }
     for (const note of section.melody) {
       playNote(ctx, melody, note.pitch, at(first + note.start), note.length * step, song.melodySound);
+    }
+    for (const note of section.bass) {
+      playNote(ctx, bass, note.pitch, at(first + note.start), note.length * step, song.bassSound);
     }
     first = end;
   }

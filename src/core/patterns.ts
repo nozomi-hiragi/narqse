@@ -1,11 +1,11 @@
-// パターンの出し入れ。選んでいるパターンの中身は曲の bars / drums / melody にあり、
+// パターンの出し入れ。選んでいるパターンの中身は曲の bars / drums / melody / bass にあり、
 // ほかは otherPatterns に記号の順で置く。
 import { PATTERN_IDS, type Pattern, type PatternId, type Song } from "./song";
 import type { PlayMode } from "./types";
 
 export function selectedPattern(song: Song): Pattern {
-  const { patternId: id, patternName: name, bars, drums, melody } = song;
-  return { id, name, bars, drums, melody };
+  const { patternId: id, patternName: name, bars, drums, melody, bass } = song;
+  return { id, name, bars, drums, melody, bass };
 }
 
 const byId = (a: Pattern, b: Pattern) => a.id.localeCompare(b.id);
@@ -34,12 +34,13 @@ export function effectiveMode(mode: PlayMode, song: Song): PlayMode {
 
 /** patterns を曲に入れ、id を選ぶ。 */
 function place(song: Song, patterns: readonly Pattern[], id: PatternId): Song {
-  const { name, bars, drums, melody } = patterns.find((p) => p.id === id)!;
+  const { name, bars, drums, melody, bass } = patterns.find((p) => p.id === id)!;
   return {
     ...song,
     bars,
     drums,
     melody,
+    bass,
     patternId: id,
     patternName: name,
     otherPatterns: patterns.filter((p) => p.id !== id).sort(byId),
@@ -56,7 +57,7 @@ export function addPattern(song: Song, copy: boolean, name = ""): Song {
   const id = PATTERN_IDS.find((candidate) => !hasPattern(song, candidate));
   if (!id) return song;
   const source = selectedPattern(song);
-  const added = copy ? { ...source, id, name } : { id, name, bars: source.bars, drums: [], melody: [] };
+  const added = copy ? { ...source, id, name } : { id, name, bars: source.bars, drums: [], melody: [], bass: [] };
   return place(song, [...allPatterns(song), added], id);
 }
 
