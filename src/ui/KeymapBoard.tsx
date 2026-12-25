@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { isBlackKey, KEY_PITCHES, pitchName, solfege } from "../core/song";
+import { isBlackKey, KEY_PITCHES, solfege } from "../core/song";
 import {
   capRejectReason, keyPositions, offBoardCodes, shortKeys, slotKeys, type KeyboardKind, type Stagger,
 } from "../live/keyboards";
-import { ACTIONS, NOTE_SLOTS, SLOT_NAMES, slotOf, type Keymap } from "../live/keymap";
+import { ACTIONS, slotOf, type Keymap } from "../live/keymap";
+import { KEY_SETS, MY_CHORD_BASE, type PlayKind } from "../live/playKind";
 import { blackStyle } from "./blackKey";
 import type { Drag, DragSource } from "./useKeymapDrag";
 
+/** 番号の意味。弾き方ごとに違う。 */
+export interface KeyInfo {
+  /** 機能の番号の始まり。 */
+  actionBase: number;
+  name(slot: number): string;
+  /** キーの上に出すもの。 */
+  label(slot: number): ReactNode;
+  /** 色分け。 */
+  tone(slot: number): Record<`data-${string}`, string | boolean | undefined>;
+}
+
 export interface KeymapViewProps {
+  info: KeyInfo;
   keymap: Keymap;
   kind: KeyboardKind;
   stagger: Stagger;
@@ -39,80 +52,84 @@ function ScrollFrame({ children }: { children: ReactNode }) {
   return <div ref={frame} className="keymap-scroll" data-overflow={overflow}>{children}</div>;
 }
 
-/** 音の鍵盤と、機能の札。 */
+/** 置くものの一覧。単音は鍵盤、コードとドラムは札。下に機能の札を出す。 */
 export function KeymapNotes({
-  keymap, kind, name, selectedSlot, start, pickSlot, children,
-}: KeymapViewProps & { children?: ReactNode }) {
+  info, playKind, keymap, kind, name, selectedSlot, start, pickSlot, children,
+}: KeymapViewProps & { playKind: PlayKind; children?: ReactNode }) {
   const keysOf = (slot: number) => slotKeys(keymap, slot, kind).map(name);
+  /** 置けるものに共通の、表示と操作。 */
+  const slotProps = (slot: number) => {
+    const keys = keysOf(slot);
+    const full = keys.join("・");
+    return {
+      "data-empty": keys.length === 0,
+      "aria-pressed": selectedSlot === slot,
+      "aria-label": `${info.name(slot)}、${full ? `キー ${full}` : "キーなし"}`,
+      title: `${info.name(slot)}　${full || "キーなし"}`,
+      onPointerDown: start({ slot }),
+      onClick: () => pickSlot(slot),
+    };
+  };
+  const card = (slot: number) => (
+    <button key={slot} type="button" {...slotProps(slot)}>
+      <span>{info.name(slot)}</span>
+      <kbd>{shortKeys(keysOf(slot)) || "なし"}</kbd>
+    </button>
+  );
+  const { sounds, actions } = KEY_SETS[playKind];
   return (
     <>
       <ScrollFrame>
-        <div className="keymap-piano" role="group" aria-label="音">
-          {KEY_PITCHES.map((pitch, slot) => {
-            const keys = keysOf(slot);
-            const full = keys.join("・");
-            const black = isBlackKey(pitch);
-            return (
-              <button
-                key={pitch}
-                type="button"
-                className={black ? "black" : "white"}
-                style={black ? blackStyle(pitch, KEY_PITCHES) : undefined}
-                data-empty={keys.length === 0}
-                aria-pressed={selectedSlot === slot}
-                aria-label={`${pitchName(pitch)}、${full ? `キー ${full}` : "キーなし"}`}
-                title={`${pitchName(pitch)}　${full || "キーなし"}`}
-                onPointerDown={start({ slot })}
-                onClick={() => pickSlot(slot)}
-              >
-                <kbd>{shortKeys(keys)}</kbd>
-                <span>{black ? "" : solfege(pitch)}<small>{pitch}</small></span>
-              </button>
-            );
-          })}
-        </div>
+        {playKind === "note" && (
+          <div className="keymap-piano" role="group" aria-label="音">
+            {KEY_PITCHES.map((pitch, slot) => {
+              const black = isBlackKey(pitch);
+              return (
+                <button
+                  key={pitch}
+                  type="button"
+                  className={black ? "black" : "white"}
+                  style={black ? blackStyle(pitch, KEY_PITCHES) : undefined}
+                  {...slotProps(slot)}
+                >
+                  <kbd>{shortKeys(keysOf(slot))}</kbd>
+                  <span>{black ? "" : solfege(pitch)}<small>{pitch}</small></span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {playKind === "chord" && (
+          <div className="keymap-chords">
+            <div className="keymap-cards" role="group" aria-label="自分のコード">
+              {sounds.filter((slot) => slot >= MY_CHORD_BASE).map(card)}
+            </div>
+            <div className="keymap-cards" role="group" aria-label="キーに合うコード">
+              {sounds.filter((slot) => slot < MY_CHORD_BASE).map(card)}
+            </div>
+          </div>
+        )}
+        {playKind === "drum" && (
+          <div className="keymap-cards" role="group" aria-label="ドラム">
+            {sounds.map(card)}
+          </div>
+        )}
       </ScrollFrame>
-      <div className="keymap-action-row">
-        <div className="keymap-actions" role="group" aria-label="高さを変える機能">
-          {ACTIONS.map((action, index) => {
-            const slot = NOTE_SLOTS + index;
-            const keys = keysOf(slot);
-            const full = keys.join("・");
-            return (
-              <button
-                key={action.name}
-                type="button"
-                data-empty={keys.length === 0}
-                aria-pressed={selectedSlot === slot}
-                aria-label={`${action.name}、${full ? `キー ${full}` : "キーなし"}`}
-                title={`${action.name}　${full || "キーなし"}`}
-                onPointerDown={start({ slot })}
-                onClick={() => pickSlot(slot)}
-              >
-                {action.name}
-                <kbd>{shortKeys(keys) || "なし"}</kbd>
+      {actions.length > 0 && (
+        <div className="keymap-action-row">
+          <div className="keymap-actions" role="group" aria-label="高さを変える機能">
+            {actions.map((slot, index) => (
+              <button key={slot} type="button" {...slotProps(slot)}>
+                {ACTIONS[index]!.name}
+                <kbd>{shortKeys(keysOf(slot)) || "なし"}</kbd>
               </button>
-            );
-          })}
+            ))}
+          </div>
+          {children}
         </div>
-        {children}
-      </div>
+      )}
     </>
   );
-}
-
-/** キーに置いてあるものの表示。 */
-function Placed({ slot }: { slot: number }) {
-  const pitch = KEY_PITCHES[slot];
-  if (!pitch) return <b>{ACTIONS[slot - NOTE_SLOTS]!.short}</b>;
-  return <b>{solfege(pitch)}<small>{pitch}</small></b>;
-}
-
-/** 置いてあるものによる色分け。 */
-function tone(slot: number | null) {
-  if (slot === null) return {};
-  const pitch = KEY_PITCHES[slot];
-  return pitch ? { "data-octave": pitch.at(-1), "data-black": isBlackKey(pitch) } : { "data-action": true };
 }
 
 const MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -120,7 +137,7 @@ const MAC_LABELS: Record<string, string> = { Win: "⌘", Alt: "⌥" };
 
 /** キーボードの絵と、絵にないキー。 */
 export function KeymapKeys(props: KeymapViewProps) {
-  const { keymap, kind, stagger, name, selectedCodes, lit, drag, start, pickKey, pickExtra } = props;
+  const { info, keymap, kind, stagger, name, selectedCodes, lit, drag, start, pickKey, pickExtra } = props;
   const caps = keyPositions(kind, stagger);
   const width = Math.max(...caps.map((cap) => cap.x + cap.width));
   const height = Math.max(...caps.map((cap) => cap.y + (cap.height ?? 1)));
@@ -151,15 +168,15 @@ export function KeymapKeys(props: KeymapViewProps) {
                 data-low={(cap.height ?? 1) < 1}
                 data-over={over === cap.code}
                 data-lit={lit.has(cap.code)}
-                {...tone(slot)}
+                {...(slot === null ? {} : info.tone(slot))}
                 tabIndex={blocked ? -1 : 0}
                 aria-pressed={blocked ? undefined : selectedCodes.has(cap.code)}
-                aria-label={`${legend}のキー${blocked ? "（置けません）" : slot === null ? "" : `、${SLOT_NAMES[slot]}`}`}
+                aria-label={`${legend}のキー${blocked ? "（置けません）" : slot === null ? "" : `、${info.name(slot)}`}`}
                 onPointerDown={slot === null ? undefined : start({ code: cap.code })}
                 onClick={() => pickKey(cap.code)}
               >
                 <i>{legend}</i>
-                {slot !== null && <Placed slot={slot} />}
+                {slot !== null && info.label(slot)}
               </button>
             );
           })}
@@ -174,14 +191,14 @@ export function KeymapKeys(props: KeymapViewProps) {
                   key={code}
                   type="button"
                   data-lit={lit.has(code)}
-                  {...tone(slot)}
+                  {...info.tone(slot)}
                   aria-pressed={selectedCodes.has(code)}
-                  aria-label={`${name(code)}のキー、${SLOT_NAMES[slot]}`}
+                  aria-label={`${name(code)}のキー、${info.name(slot)}`}
                   onPointerDown={start({ code })}
                   onClick={() => pickExtra(code)}
                 >
                   <i>{name(code)}</i>
-                  <Placed slot={slot} />
+                  {info.label(slot)}
                 </button>
               );
             })}

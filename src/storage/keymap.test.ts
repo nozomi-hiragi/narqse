@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEYMAP, fromList, NOTE_SLOTS, PAD_KEYMAPS, PIANO_KEYMAP, SLOT_NAMES, type Keymap } from "../live/keymap";
+import { KEY_SETS } from "../live/playKind";
 import { createKeyboardStore, createKeymapStore, KEYBOARD_KEY, KEYMAP_KEY } from "./keymap";
 
 function memory(initial?: string) {
@@ -66,6 +67,31 @@ describe("キー配置の保存", () => {
       store.set(PIANO_KEYMAP);
       expect(store.get()).toEqual(PIANO_KEYMAP);
     }
+  });
+});
+
+describe("コードとドラムのキー配置の保存", () => {
+  it("単音とは別の場所に覚える", () => {
+    const storage = memory();
+    const chord = createKeymapStore(storage, "chord");
+    expect(chord.get()).toEqual(KEY_SETS.chord.defaults);
+    chord.set({ KeyZ: 0, KeyX: 19, KeyC: 100 });
+    expect(createKeymapStore(storage, "chord").get()).toEqual({ KeyZ: 0, KeyX: 19, KeyC: 100 });
+    expect(storage.getItem("narqse:keymap:chord")).not.toBeNull();
+    expect(createKeymapStore(storage).get()).toEqual(DEFAULT_KEYMAP);
+    expect(createKeymapStore(storage, "drum").get()).toEqual(KEY_SETS.drum.defaults);
+  });
+  it("無い番号や置けないキーがあれば初期値にする。空の配置は残す", () => {
+    const load = (kind: "chord" | "drum", value: unknown) => {
+      const storage = memory();
+      storage.setItem(`${KEYMAP_KEY}:${kind}`, JSON.stringify(value));
+      return createKeymapStore(storage, kind).get();
+    };
+    for (const value of [{ KeyA: 7 }, { KeyA: 105 }, { Space: 0 }, ["KeyA"], null]) {
+      expect(load("chord", value)).toEqual(KEY_SETS.chord.defaults);
+    }
+    for (const value of [{ KeyA: 4 }, { KeyA: 100 }]) expect(load("drum", value)).toEqual(KEY_SETS.drum.defaults);
+    expect(load("drum", {})).toEqual({});
   });
 });
 
