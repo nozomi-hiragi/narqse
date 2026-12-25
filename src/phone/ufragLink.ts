@@ -20,6 +20,11 @@ const GATHER_TIMEOUT_MS = 3000;
 const BYTES = 32;
 const READ_TIMEOUT_MS = 30_000;
 const DELIVER_TIMEOUT_MS = 20_000;
+/**
+ * スマホが同時に開いておく probe の数。32本を一度に開くと、WebKit（iPhone）では
+ * 古い方の確認が進まないまま時間切れになることがある。
+ */
+export const MAX_OPEN_PROBES = 8;
 
 export const UNSUPPORTED_PC = "このブラウザではつなげません。PCは、ChromeかEdgeで開いてください。";
 /** PC側になれるブラウザか。usernameFragment を統計に出すのは、Chromium系だけ。 */
@@ -261,14 +266,14 @@ export function createGuestLink(): GuestLink {
     main?.pc.close();
   });
 
-  /** 指紋を1バイトずつ届ける。同時に作れる数に上限がある端末では、届いたものを閉じて次を出す。 */
+  /** 指紋を1バイトずつ届ける。少しずつ開き、届いたものを閉じて次を出す。 */
   async function deliver(offer: Description, pwd: string, bytes: Uint8Array, onProgress: (done: number) => void): Promise<void> {
     const done = new Set<number>();
     let next = 0;
-    let limited = false;
     const deadline = Date.now() + DELIVER_TIMEOUT_MS;
     while (done.size < BYTES && !isClosed() && main?.data.readyState !== "open") {
-      while (next < BYTES) {
+      // ブラウザの上限がもっと小さければ、作れた分だけで進める
+      while (next < BYTES && probes.size < MAX_OPEN_PROBES) {
         let rtc: Rtc | undefined;
         try {
           rtc = createRtc();
@@ -276,7 +281,6 @@ export function createGuestLink(): GuestLink {
         } catch (cause) {
           rtc?.pc.close();
           if (made === 0) throw cause;
-          limited = true;
           break;
         }
         probes.set(next++, rtc);
@@ -286,11 +290,8 @@ export function createGuestLink(): GuestLink {
       for (const [position, rtc] of probes) {
         if (!delivered(rtc)) continue;
         done.add(position);
-        // 上限がなければ、読み終わるまで開けておく
-        if (limited) {
-          rtc.pc.close();
-          probes.delete(position);
-        }
+        rtc.pc.close();
+        probes.delete(position);
       }
       sent = done.size;
       onProgress(done.size / BYTES);
