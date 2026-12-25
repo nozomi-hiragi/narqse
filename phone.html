@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#14161b" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Narqse スマホで弾く（ベータ）</title>
+  </head>
+  <body>
+    <main id="phone">
+      <header class="phone-head">
+        <p id="status" role="status">つないでいます…</p>
+        <p id="rtt" class="hint"></p>
+        <progress id="progress" value="0" hidden></progress>
+      </header>
+      <section id="play-box" hidden>
+        <div class="phone-row">
+          <button type="button" id="mode-keys" aria-pressed="true">鍵盤</button>
+          <button type="button" id="mode-drums" aria-pressed="false">ドラム</button>
+          <span class="phone-octave" id="octave">
+            <button type="button" id="low">◀ 低い音へ</button>
+            <button type="button" id="high">高い音へ ▶</button>
+          </span>
+        </div>
+        <div id="keys" role="group" aria-label="鍵盤"></div>
+        <div id="pads" role="group" aria-label="ドラム" hidden></div>
+      </section>
+      <section id="diagnostics-box" hidden>
+        <pre id="diagnostics"></pre>
+        <button type="button" id="copy">コピー</button> <span id="copied" role="status"></span>
+      </section>
+    </main>
+    <script type="module" src="/src/phone/page.ts"></script>
+  </body>
+</html>

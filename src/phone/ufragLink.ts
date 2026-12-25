@@ -1,0 +1,317 @@
+/**
+ * 外のサーバーも文字の入力も使わず、QRコードを読むだけでつなぐ方式。
+ *
+ * PCは offer を2つ（指紋を受け取る probe と、演奏の main）QRコードに入れる。スマホは決まった
+ * ufrag / pwd で main につなぎにいき、同時に自分の証明書の指紋32バイトを、1バイトずつ別の
+ * RTCPeerConnection の ufrag（n・位置・値）にして probe につなぎにいく。
+ * PCは probe に pranswer を位置×256通り当て、getStats の remote-candidate に
+ * usernameFragment が出たものから指紋を読み、その指紋で main の answer を組み立てる。
+ *
+ * ICEの合言葉はQRコードを見た端末しか知らず、指紋が正しいかは main のDTLSが確かめる。
+ * 規格の本来の使い方ではない（usernameFragment が統計に出るのはChromium系で確認）。
+ */
+import { connectionState, report } from "./diagnostics";
+import { RetryError, type Channel, type GuestLink, type HostLink } from "./link";
+import { buildSdp, createSeed, decodeOffer, encodeOffer, readSdp, type Description, type Ice } from "./sdp";
+
+const GATHER_TIMEOUT_MS = 3000;
+const BYTES = 32;
+const READ_TIMEOUT_MS = 30_000;
+const DELIVER_TIMEOUT_MS = 20_000;
+
+export const UNSUPPORTED_PC = "このブラウザではつなげません。PCは、ChromeかEdgeで開いてください。";
+const UNSUPPORTED_PHONE = "このスマホのブラウザではつなげません。ブラウザを最新にするか、Chromeで開いてください。";
+const UNREACHABLE =
+  "相手に届きませんでした。スマホとPCが同じWi-Fiにつながっているか確かめてください。来客用や会社のWi-Fiは端末どうしの通信を止めていることがあります。その場合はスマホのテザリングを試してください。";
+
+const byteHex = (value: number) => value.toString(16).padStart(2, "0");
+export const probeUfrag = (position: number, value: number) => `n${byteHex(position)}${byteHex(value)}`;
+
+export function parseProbeUfrag(ufrag: string): { position: number; value: number } | null {
+  const match = /^n([0-9a-f]{2})([0-9a-f]{2})$/.exec(ufrag);
+  if (!match) return null;
+  const position = Number.parseInt(match[1]!, 16);
+  return position < BYTES ? { position, value: Number.parseInt(match[2]!, 16) } : null;
+}
+
+const mainIce = (seed: string): Ice => ({ ufrag: `m${seed.slice(0, 8)}`, pwd: seed });
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export interface Prober {
+  /** その ufrag の相手を想定してみる。 */
+  apply(ufrag: string): Promise<void>;
+  /** 今、名前が分かっている相手の ufrag。 */
+  read(): Promise<string[]>;
+  alive(): boolean;
+  onProgress(done: number): void;
+  now?(): number;
+  wait?(ms: number): Promise<void>;
+}
+
+/** 届いている相手の名前を総当たりで当て、指紋の32バイトを読む。 */
+export async function readFingerprint({ apply, read, alive, onProgress, now = Date.now, wait = sleep }: Prober): Promise<Uint8Array> {
+  const found = new Map<number, number>();
+  const deadline = now() + READ_TIMEOUT_MS;
+  let emptySweeps = 0;
+  while (found.size < BYTES) {
+    for (let position = 0; position < BYTES; position++) {
+      if (found.has(position)) continue;
+      for (let value = 0; value < 256; value++) {
+        await apply(probeUfrag(position, value));
+        // 画面が固まらないように、区切って進める
+        if (value % 64 === 63) await wait(0);
+      }
+      if (!alive()) throw new Error("中止しました");
+      for (const ufrag of await read()) {
+        const byte = parseProbeUfrag(ufrag);
+        if (!byte) continue;
+        if (found.has(byte.position) && found.get(byte.position) !== byte.value) {
+          throw new RetryError("2台が同時に読んだようです。新しいQRコードにしました。1台で読んでください。");
+        }
+        found.set(byte.position, byte.value);
+      }
+      onProgress(found.size / BYTES);
+    }
+    if (found.size === 0 && ++emptySweeps >= 2) throw new Error(UNSUPPORTED_PC);
+    if (found.size < BYTES) {
+      if (now() > deadline) throw new Error(UNREACHABLE);
+      await wait(200);
+    }
+  }
+  return Uint8Array.from({ length: BYTES }, (_, i) => found.get(i)!);
+}
+
+/** STUNもTURNも使わない。演奏は順序なし、再送なし。 */
+function createRtc(certificate?: RTCCertificate) {
+  const pc = new RTCPeerConnection({ iceServers: [], ...(certificate && { certificates: [certificate] }) });
+  const data = pc.createDataChannel("narqse-play", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
+  return { pc, data };
+}
+type Rtc = ReturnType<typeof createRtc>;
+
+const createCertificate = () =>
+  RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+
+/** 演奏の道1本を、後から作る接続に結び付ける。 */
+function createChannel(closeAll: () => void) {
+  let data: RTCDataChannel | undefined;
+  let closed = false;
+  const listeners = { message: (_: unknown) => {}, open: () => {}, close: () => {} };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    // 診断を取れるように、知らせてから閉じる
+    listeners.close();
+    closeAll();
+  };
+  const channel = {
+    send(text: string) {
+      // 詰まっているときは捨てる。次の状態がすぐ届く
+      if (data?.readyState === "open" && data.bufferedAmount < 16_384) data.send(text);
+    },
+    onMessage: (listener: (data: unknown) => void) => void (listeners.message = listener),
+    onOpen: (listener: () => void) => void (listeners.open = listener),
+    onClose: (listener: () => void) => void (listeners.close = listener),
+    close,
+  } satisfies Omit<Channel, "diagnostics">;
+  function attach(rtc: Rtc): void {
+    data = rtc.data;
+    data.addEventListener("open", () => !closed && listeners.open());
+    data.addEventListener("message", (event) => !closed && listeners.message(event.data));
+    data.addEventListener("close", close);
+    rtc.pc.addEventListener("connectionstatechange", () => {
+      if (rtc.pc.connectionState === "failed" || rtc.pc.connectionState === "closed") close();
+    });
+  }
+  return { channel, attach, isClosed: () => closed };
+}
+
+async function gather({ pc }: Rtc): Promise<Description> {
+  await pc.setLocalDescription();
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      pc.removeEventListener("icegatheringstatechange", check);
+      resolve();
+    };
+    const check = () => {
+      if (pc.iceGatheringState === "complete") done();
+    };
+    const timer = setTimeout(done, GATHER_TIMEOUT_MS);
+    pc.addEventListener("icegatheringstatechange", check);
+    check();
+  });
+  const info = readSdp(pc.localDescription?.sdp ?? "");
+  if (info.candidates.length === 0) throw new Error("ネットワークが見つかりません。Wi-Fiにつながっているか確かめてください");
+  return info;
+}
+
+export function createHostLink(): HostLink {
+  const rtcs: Rtc[] = [];
+  const { channel, attach, isClosed } = createChannel(() => rtcs.forEach(({ pc }) => pc.close()));
+  let probe: Rtc | undefined;
+  let main: Rtc | undefined;
+  let seed = "";
+  let stage = "QRコードを作る";
+  let arrived = 0;
+  let read = 0;
+
+  return {
+    ...channel,
+    async prepare() {
+      const certificate = await createCertificate();
+      if (isClosed()) throw new Error("中止しました");
+      rtcs.push((probe = createRtc(certificate)), (main = createRtc(certificate)));
+      attach(main);
+      main.data.addEventListener("open", () => (stage = "つながった"));
+      seed = createSeed();
+      const [a, m] = await Promise.all([gather(probe), gather(main)]);
+      stage = "スマホが読むのを待つ";
+      return encodeOffer({ seed, fingerprint: a.fingerprint, probe: a, main: m });
+    },
+    async connect(onProgress) {
+      const rtc = probe!;
+      const remotes = async () => {
+        const stats: { type: string; usernameFragment?: string }[] = [];
+        (await rtc.pc.getStats()).forEach((item) => stats.push(item));
+        const found = stats.filter((item) => item.type === "remote-candidate");
+        arrived = Math.max(arrived, found.length);
+        return found;
+      };
+      // スマホが読むまで待つ
+      while ((await remotes()).length === 0) {
+        if (isClosed()) throw new Error("中止しました");
+        await sleep(100);
+      }
+      stage = "スマホの情報を読み取る";
+      onProgress(0);
+      const zero = new Uint8Array(BYTES);
+      const fingerprint = await readFingerprint({
+        async apply(ufrag) {
+          try {
+            const sdp = buildSdp({ ufrag, pwd: seed, fingerprint: zero, candidates: [] }, "active");
+            await rtc.pc.setRemoteDescription({ type: "pranswer", sdp });
+          } catch {
+            throw new Error(isClosed() ? "中止しました" : UNSUPPORTED_PC);
+          }
+        },
+        read: async () => (await remotes()).flatMap((item) => item.usernameFragment ?? []),
+        alive: () => !isClosed(),
+        onProgress(done) {
+          read = Math.round(done * BYTES);
+          onProgress(done);
+        },
+      });
+      rtc.pc.close();
+      stage = "演奏の道をつなぐ";
+      const sdp = buildSdp({ ...mainIce(seed), fingerprint, candidates: [] }, "active");
+      await main!.pc.setRemoteDescription({ type: "answer", sdp });
+    },
+    diagnostics: () =>
+      report("PC", [
+        `段階: ${stage}`,
+        `作った接続: ${rtcs.length}、届いた相手: ${arrived}、読めた: ${read}/${BYTES}`,
+        `演奏の道: ${connectionState(main?.pc)}`,
+      ]),
+  };
+}
+
+/** 行末の \r は残して、値だけを入れ替える。 */
+export const replaceIce = (sdp: string, { ufrag, pwd }: Ice) =>
+  sdp.replace(/a=ice-ufrag:[^\r\n]*/, `a=ice-ufrag:${ufrag}`).replace(/a=ice-pwd:[^\r\n]*/, `a=ice-pwd:${pwd}`);
+
+async function answer(rtc: Rtc, offer: Description, { ufrag, pwd }: Ice): Promise<void> {
+  await rtc.pc.setRemoteDescription({ type: "offer", sdp: buildSdp(offer, "actpass") });
+  const { sdp = "" } = await rtc.pc.createAnswer();
+  await rtc.pc.setLocalDescription({ type: "answer", sdp: replaceIce(sdp, { ufrag, pwd }) });
+}
+
+const delivered = ({ pc }: Rtc) => pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed";
+
+export function createGuestLink(): GuestLink {
+  const probes = new Map<number, Rtc>();
+  let main: Rtc | undefined;
+  let stage = "始める前";
+  let made = 0;
+  let sent = 0;
+  const closeProbes = () => {
+    probes.forEach(({ pc }) => pc.close());
+    probes.clear();
+  };
+  const { channel, attach, isClosed } = createChannel(() => {
+    closeProbes();
+    main?.pc.close();
+  });
+
+  /** 指紋を1バイトずつ届ける。同時に作れる数に上限がある端末では、届いたものを閉じて次を出す。 */
+  async function deliver(offer: Description, pwd: string, bytes: Uint8Array, onProgress: (done: number) => void): Promise<void> {
+    const done = new Set<number>();
+    let next = 0;
+    let limited = false;
+    const deadline = Date.now() + DELIVER_TIMEOUT_MS;
+    while (done.size < BYTES && !isClosed() && main?.data.readyState !== "open") {
+      while (next < BYTES) {
+        let rtc: Rtc | undefined;
+        try {
+          rtc = createRtc();
+          await answer(rtc, offer, { ufrag: probeUfrag(next, bytes[next]!), pwd });
+        } catch (cause) {
+          rtc?.pc.close();
+          if (made === 0) throw cause;
+          limited = true;
+          break;
+        }
+        probes.set(next++, rtc);
+        made++;
+      }
+      await sleep(50);
+      for (const [position, rtc] of probes) {
+        if (!delivered(rtc)) continue;
+        done.add(position);
+        // 上限がなければ、読み終わるまで開けておく
+        if (limited) {
+          rtc.pc.close();
+          probes.delete(position);
+        }
+      }
+      sent = done.size;
+      onProgress(done.size / BYTES);
+      if (Date.now() > deadline) throw new Error(UNREACHABLE);
+    }
+  }
+
+  return {
+    ...channel,
+    async connect(code, onProgress) {
+      stage = "QRコードを読む";
+      const offer = decodeOffer(code);
+      try {
+        stage = "証明書を作る";
+        const certificate = await createCertificate();
+        if (isClosed()) return;
+        stage = "演奏の道を作る";
+        main = createRtc(certificate);
+        attach(main);
+        main.data.addEventListener("open", () => {
+          stage = "つながった";
+          closeProbes();
+        });
+        const { fingerprint } = offer;
+        await answer(main, { ...offer.main, fingerprint }, mainIce(offer.seed));
+        const own = readSdp(main.pc.localDescription?.sdp ?? "").fingerprint;
+        stage = "PCへ知らせる";
+        await deliver({ ...offer.probe, fingerprint }, offer.seed, own, onProgress);
+        stage = main.data.readyState === "open" ? "つながった" : "PCの返事を待つ";
+      } catch (cause) {
+        if (cause instanceof Error && cause.message === UNREACHABLE) throw cause;
+        throw new Error(UNSUPPORTED_PHONE);
+      }
+    },
+    diagnostics: () =>
+      report("スマホ", [
+        `段階: ${stage}`,
+        `作れた接続: ${made}、届いた: ${sent}/${BYTES}`,
+        `演奏の道: ${connectionState(main?.pc)}`,
+      ]),
+  };
+}

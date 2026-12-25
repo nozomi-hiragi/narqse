@@ -1,0 +1,23 @@
+/* 画面の高さを取らないように、PCでは2行（約70px）に収める */
+.arrange-simple { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; }
+.panel.arrange { padding: 3px 8px; margin-bottom: 8px; }
+.arrange-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.arrange button, .arrange-simple button { flex: none; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
+.arrange-row h2 { flex: none; margin: 0; font-size: 13px; min-width: 4.8em; }
+.arrange-row input { width: 9em; min-width: 0; font-size: 13px; background: var(--bg); border: 1px solid var(--beat); border-radius: 6px; padding: 2px 8px; }
+/* 入り切らないチップは、行の中で横にスクロールする。padding はフォーカスの枠の分 */
+.arrange-chips { display: flex; gap: 4px; min-width: 3.5em; margin: 0; padding: 4px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.arrange .arrange-chip { min-width: 2.6em; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+.arrange-chip[aria-pressed="true"], .arrange-mode[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); font-weight: bold; }
+.arrange .arrange-chip[aria-current="true"] { background: var(--play); border-color: var(--play); color: var(--on-accent); }
+.arrange-edit, .arrange-modes { display: inline-flex; flex: none; gap: 4px; }
+.arrange-modes { margin-left: auto; }
+/* せまい画面では、ボタンを折り返して全部見えるようにする */
+@media (max-width: 800px) {
+  .arrange-row { flex-wrap: wrap; }
+  .arrange-chips { max-width: 100%; }
+  .arrange-modes { margin-left: 0; }
+}
+@media (pointer: coarse) {
+  .arrange button, .arrange-simple button { padding: 6px 10px; }
+}

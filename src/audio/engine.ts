@@ -1,7 +1,11 @@
-import { BEATS_PER_BAR, STEPS_PER_BEAT, songSteps, type DrumHit, type Note, type Song } from "../core/song";
-import { CommandError, type Engine } from "../core/types";
+import {
+  BEATS_PER_BAR, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
+  type DrumHit, type Note, type Pattern, type PatternId, type Song,
+} from "../core/song";
+import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
+import { CommandError, type Engine, type PlayMode } from "../core/types";
 import { createMixer, type Mixer } from "./graph";
-import { audiblePosition, audibleStep, dropPassed, planSteps, stepSeconds, TICK_MS, type ScheduledStep } from "./timing";
+import { audiblePosition, audibleStep, dropPassed, planSongSteps, stepSeconds, TICK_MS, type SongPosition } from "./timing";
 import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, toAudioBuffer, type Voice } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 
@@ -18,6 +22,8 @@ type Scheduled = {
   sources: Voice;
   /** 鳴り始める時刻。 */
   time: number;
+  /** どのパターンの音か。 */
+  pattern: PatternId;
   /** 止めるためのフェードを始める時刻。予定がなければInfinity。 */
   fadeStart: number;
 } & (
@@ -40,16 +46,17 @@ interface Session {
   recording: GainNode;
   /** 鳴らしている録音。次の周の頭で切る。 */
   voice?: { id: string; player: ReturnType<typeof playRecording> };
-  /** 録音中の1周。テンポを固定し、1周で予約をやめ、前の録音は鳴らさない。 */
-  take?: { tempo: number; end: number };
+  /** 録音中の1周。テンポとパターンを固定し、1周で予約をやめ、前の録音は鳴らさない。 */
+  take?: { tempo: number; end: number; pattern: PatternId };
   sources: Set<AudioScheduledSourceNode>;
   voices: Set<Scheduled>;
   /** 最初の音を鳴らす時刻。 */
   startTime: number;
   /** 予約に使っているテンポ。 */
   tempo: number;
-  cursor: ScheduledStep;
-  queue: ScheduledStep[];
+  /** 次に予約する位置。pattern は、そこにあるはずのパターン。 */
+  cursor: SongPosition & { pattern: PatternId };
+  queue: (SongPosition & { pattern: PatternId })[];
   timer: ReturnType<typeof setInterval> | undefined;
 }
 
@@ -60,6 +67,8 @@ export interface Take {
   songStart: number;
   tempo: number;
   loopSeconds: number;
+  /** 録るパターン。 */
+  pattern: PatternId;
 }
 
 /** 録音に使う分を足した再生機能。 */
@@ -84,6 +93,13 @@ export function createEngine(
   const listeners = new Set<() => void>();
 
   const notify = () => listeners.forEach((listener) => listener());
+  let preferred: PlayMode = "pattern";
+
+  /** 今の再生が、並びの通しか。録音の1周はいつもパターン1つ。 */
+  const throughSong = (current: Session, song: Song) => !current.take && effectiveMode(preferred, song) === "song";
+  /** くり返し再生で鳴らすパターン。 */
+  const loopPattern = (current: Session, song: Song): Pattern =>
+    (current.take && patternOf(song, current.take.pattern)) || selectedPattern(song);
 
   function getGraph(): Graph {
     if (graph) return graph;
@@ -134,14 +150,16 @@ export function createEngine(
     }
   }
 
-  function scheduleNote(ctx: AudioContext, target: Session, song: Song, note: Note, time: number, tempo: number): void {
+  function scheduleNote(
+    ctx: AudioContext, target: Session, song: Song, note: Note, time: number, tempo: number, pattern: PatternId,
+  ): void {
     const seconds = note.length * stepSeconds(tempo);
     const tail = noteTail(song.melodySound);
     const played = voice(ctx, target, target.melody, (out) =>
       playNote(ctx, out, note.pitch, time, seconds, song.melodySound),
     );
     const end = time + seconds;
-    remember(target, { ...played, note, time, end, tail, stopAt: end + tail, fadeStart: Infinity });
+    remember(target, { ...played, note, pattern, time, end, tail, stopAt: end + tail, fadeStart: Infinity });
   }
 
   /** まだ鳴り始めていない音を、鳴らさないことにする。 */
@@ -177,17 +195,22 @@ export function createEngine(
     current.tempo = tempo;
     // 新しいテンポは、まだ予約していないステップから効く。
     const pivot = current.cursor.time;
+    const through = throughSong(current, song);
+    const looped = loopPattern(current, song);
     for (const scheduled of [...current.voices]) {
+      // くり返し再生は開いたパターンに、通し再生は予約したときのパターンに合わせる
+      const content = through ? patternOf(song, scheduled.pattern) : looped;
+      if (content) scheduled.pattern = content.id;
       const waiting = scheduled.time > now;
       if (scheduled.hit) {
         const { sound, step } = scheduled.hit;
-        if (waiting && !song.drums.some((hit) => hit.sound === sound && hit.step === step)) {
+        if (waiting && !content?.drums.some((hit) => hit.sound === sound && hit.step === step)) {
           cancel(ctx, current, scheduled);
         }
         continue;
       }
       const old = scheduled.note;
-      const note = song.melody.find((n) => n.pitch === old.pitch && n.start === old.start);
+      const note = content?.melody.find((n) => n.pitch === old.pitch && n.start === old.start);
       if (!note) {
         if (waiting) cancel(ctx, current, scheduled);
         else fadeOut(ctx, scheduled, now + FADE_SEC);
@@ -195,7 +218,7 @@ export function createEngine(
       }
       if (waiting && note.length !== old.length) {
         cancel(ctx, current, scheduled);
-        scheduleNote(ctx, current, song, note, scheduled.time, tempo);
+        scheduleNote(ctx, current, song, note, scheduled.time, tempo, scheduled.pattern);
         continue;
       }
       let { end } = scheduled;
@@ -211,10 +234,11 @@ export function createEngine(
     }
   }
 
-  function scheduleRecording(ctx: AudioContext, current: Session, song: Song, time: number): void {
+  /** 前の録音を time で切り、play なら頭から鳴らす。 */
+  function scheduleRecording(ctx: AudioContext, current: Session, song: Song, time: number, play: boolean): void {
     current.voice?.player.endAt(time);
     current.voice = undefined;
-    const audio = song.recording && getRecording(song.recording.id);
+    const audio = play && song.recording && getRecording(song.recording.id);
     if (!audio) return;
     let buffer = buffers.get(audio);
     if (!buffer) buffers.set(audio, (buffer = toAudioBuffer(ctx, audio)));
@@ -225,23 +249,39 @@ export function createEngine(
 
   function tick(ctx: AudioContext, current: Session): void {
     const song = getSong();
-    const { take } = current;
+    const { take, cursor } = current;
     const tempo = take?.tempo ?? song.tempo;
-    const { steps, next } = planSteps(current.cursor, ctx.currentTime, tempo, songSteps(song));
-    current.cursor = next;
-    for (const { step, time } of steps) {
+    const through = throughSong(current, song);
+    const entries = through ? song.arrangement.map((id) => patternOf(song, id)!) : [loopPattern(current, song)];
+    let { index } = cursor;
+    // パターンの途中で並びが変わったら、鳴らしていたパターンの近い方へ移る
+    if (through && cursor.step > 0 && entries[index]?.id !== cursor.pattern) {
+      const found = entries
+        .map((entry, i) => (entry.id === cursor.pattern ? i : -1))
+        .filter((i) => i >= 0)
+        .sort((a, b) => Math.abs(a - cursor.index) - Math.abs(b - cursor.index))[0];
+      index = found ?? index;
+    }
+    const lengths = entries.map((entry) => entry.bars * STEPS_PER_BAR);
+    const { steps, next } = planSongSteps({ ...cursor, index }, ctx.currentTime, tempo, lengths);
+    current.cursor = { ...next, pattern: entries[next.index]!.id };
+    for (const planned of steps) {
+      const { step, time } = planned;
+      const pattern = entries[planned.index]!;
       // 浮動小数の誤差で2周目の頭が混ざらないように、半ステップの余裕を取る。
       if (take && time > take.end - stepSeconds(tempo) / 2) break;
-      if (step === 0 && !take) scheduleRecording(ctx, current, song, time);
-      for (const hit of song.drums) {
+      if (step === 0 && !take) {
+        scheduleRecording(ctx, current, song, time, !through || pattern.id === (song.recording?.pattern ?? "A"));
+      }
+      for (const hit of pattern.drums) {
         if (hit.step !== step) continue;
         const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time));
-        remember(current, { ...played, hit, time, fadeStart: Infinity });
+        remember(current, { ...played, hit, pattern: pattern.id, time, fadeStart: Infinity });
       }
-      for (const note of song.melody) {
-        if (note.start === step) scheduleNote(ctx, current, song, note, time, tempo);
+      for (const note of pattern.melody) {
+        if (note.start === step) scheduleNote(ctx, current, song, note, time, tempo, pattern.id);
       }
-      current.queue.push({ step, time });
+      current.queue.push({ ...planned, pattern: pattern.id });
     }
     dropPassed(current.queue, audibleTime(ctx));
   }
@@ -270,7 +310,14 @@ export function createEngine(
       voices: new Set(),
       startTime: time,
       tempo: take?.tempo ?? getSong().tempo,
-      cursor: { step: 0, time },
+      cursor: {
+        index: 0,
+        step: 0,
+        time,
+        pattern:
+          take?.pattern ??
+          (effectiveMode(preferred, getSong()) === "song" ? getSong().arrangement[0]! : getSong().patternId),
+      },
       queue: [],
       timer: undefined,
     };
@@ -297,15 +344,25 @@ export function createEngine(
     const countStart = ctx.currentTime + 0.1;
     const songStart = countStart + beat * BEATS_PER_BAR;
     const loopSeconds = songSteps(song) * stepSeconds(song.tempo);
-    const current = start(target, songStart, { tempo: song.tempo, end: songStart + loopSeconds });
+    const pattern = song.patternId;
+    const current = start(target, songStart, { tempo: song.tempo, end: songStart + loopSeconds, pattern });
     for (let i = 0; i < BEATS_PER_BAR; i++) {
       // クリックは全体の音量だけに従う。停止で一緒に消えるように覚えておく。
       track(current, playClick(ctx, master, countStart + i * beat, i === 0));
     }
-    return { ctx, countStart, songStart, tempo: song.tempo, loopSeconds };
+    return { ctx, countStart, songStart, tempo: song.tempo, loopSeconds, pattern };
   }
 
-  function play(): Promise<void> {
+  function play(mode?: PlayMode): Promise<void> {
+    if (mode && mode !== preferred) {
+      const song = getSong();
+      const restarts = effectiveMode(mode, song) !== effectiveMode(preferred, song);
+      if (restarts && session?.take) return Promise.reject(new CommandError("録音中は再生のしかたを変えられません"));
+      preferred = mode;
+      // 鳴っていれば、止めて頭から鳴らし直す
+      if (restarts && session) stop();
+      else notify();
+    }
     if (pending) return pending;
     const target = getGraph();
     if (session && target.ctx.state === "running") return Promise.resolve();
@@ -359,9 +416,32 @@ export function createEngine(
     });
   }
 
+  /** 通し再生で、選んでいるパターンではない所が聞こえているか。 */
+  function elsewhere(current: Session): boolean {
+    const song = getSong();
+    return throughSong(current, song) && current.queue[0]?.pattern !== song.patternId;
+  }
+
   return {
     play,
     stop,
+    playMode: () => preferred,
+    setPlayMode(mode) {
+      if (mode === preferred) return;
+      if (session || pending) {
+        play(mode).catch(() => {});
+        return;
+      }
+      preferred = mode;
+      notify();
+    },
+    playingEntry() {
+      if (!session || !graph || !throughSong(session, getSong())) return null;
+      const now = audibleTime(graph.ctx);
+      dropPassed(session.queue, now);
+      const first = session.queue[0];
+      return first && first.time <= now ? first.index : null;
+    },
     startTake,
     unlock() {
       const { ctx } = getGraph();
@@ -374,13 +454,21 @@ export function createEngine(
       return () => void listeners.delete(listener);
     },
     currentStep() {
-      return session && graph ? audibleStep(session.queue, audibleTime(graph.ctx)) : null;
+      if (!session || !graph) return null;
+      const step = audibleStep(session.queue, audibleTime(graph.ctx));
+      return elsewhere(session) ? null : step;
     },
     previewDrum(sound) {
       preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time));
     },
     previewNote(pitch) {
       preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3, getSong().melodySound));
+    },
+    hitDrum(sound) {
+      const { ctx, drums } = getGraph();
+      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime);
+      if (ctx.state === "running") begin();
+      else void resume(ctx).then((running) => running && begin());
     },
     noteOn(pitch) {
       const { ctx, melody } = getGraph();
@@ -402,6 +490,7 @@ export function createEngine(
       const now = audibleTime(graph.ctx);
       const tempo = session.take?.tempo ?? getSong().tempo;
       const position = audiblePosition(session.queue, now, tempo);
+      if (position !== null && elsewhere(session)) return null;
       if (position !== null || now >= session.startTime) return position;
       // 鳴り始める前。録音はカウント中なので、あと何ステップかを負の数で返す。
       // 普段の再生は、押してから音が出るまでの短い間なので、先頭とみなす。

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../qizu/app/client";
 import type { AppProps } from "../core/types";
 import type { SongLibrary } from "../storage/library";
+import { ArrangePanel } from "./ArrangePanel";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { KeyboardPanel } from "./KeyboardPanel";
@@ -92,10 +93,11 @@ export function App({ history, engine, autosave, recorder, run, client, songs }:
       )}
       <Tour />
       <main>
+        <ArrangePanel song={song} engine={engine} act={act} />
         <DrumGrid song={song} engine={engine} playing={playing} act={act} />
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />
         <KeyboardPanel song={song} engine={engine} act={act} />
-        <RecordingPanel song={song} recorder={recorder} act={act} />
+        <RecordingPanel song={song} engine={engine} recorder={recorder} act={act} />
         <MixerPanel song={song} act={act} />
       </main>
       <p className="hint">

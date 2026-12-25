@@ -49,12 +49,22 @@ export const noteSchema = z
   .strictObject({ pitch: pitchSchema, start: stepSchema, length: lengthSchema })
   .refine((note) => note.start + note.length <= MAX_STEPS, "音符が曲の終わりをはみ出しています");
 
+/** パターンの記号。最大8つ。 */
+export const PATTERN_IDS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
+export const patternIdSchema = z.enum(PATTERN_IDS);
+export type PatternId = z.infer<typeof patternIdSchema>;
+export const PATTERN_NAME_MAX = 20;
+/** 並びに置けるパターンの数。 */
+export const ARRANGEMENT_MAX = 32;
+
 /** 録音の情報。音の本体は大きいので曲には入れず、id で IndexedDB に置く。 */
 export const recordingSchema = z.strictObject({
   id: z.string().min(1).max(100),
   durationSec: z.number().positive().max(60),
   /** 録ったときのテンポ。 */
   tempo: tempoSchema,
+  /** 録ったときのパターン。パターンがなかった版の録音には無く、Aを指す。 */
+  pattern: patternIdSchema.optional(),
 });
 export const DEFAULT_RECORDING_VOLUME = 80;
 
@@ -66,6 +76,28 @@ export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
 export type DrumHit = Readonly<z.infer<typeof drumHitSchema>>;
 export type Note = Readonly<z.infer<typeof noteSchema>>;
+
+/** パターンの中身が、長さに収まっているか。 */
+function fitsBars(p: { bars: number; drums: readonly DrumHit[]; melody: readonly Note[] }): boolean {
+  return (
+    p.drums.every((hit) => hit.step < p.bars * STEPS_PER_BAR) &&
+    p.melody.every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
+  );
+}
+
+export const patternSchema = z
+  .strictObject({
+    id: patternIdSchema,
+    name: z.string().max(PATTERN_NAME_MAX),
+    bars: barsSchema,
+    drums: z.array(drumHitSchema).readonly(),
+    melody: z.array(noteSchema).readonly(),
+  })
+  .refine(fitsBars, "パターンの長さをはみ出しています")
+  .refine((p) => !hasDuplicateHits(p.drums), "同じドラムが重なっています")
+  .refine((p) => !hasOverlap(p.melody), "同じ高さの音符が重なっています");
+
+export type Pattern = Readonly<z.infer<typeof patternSchema>>;
 
 export const songSchema = z
   .strictObject({
@@ -83,13 +115,17 @@ export const songSchema = z
     melodySound: melodySoundSchema,
     drums: z.array(drumHitSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
+    // bars / drums / melody は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
+    patternId: patternIdSchema,
+    patternName: z.string().max(PATTERN_NAME_MAX),
+    otherPatterns: z.array(patternSchema).max(PATTERN_IDS.length - 1).readonly(),
+    arrangement: z.array(patternIdSchema).min(1).max(ARRANGEMENT_MAX).readonly(),
   })
-  .refine(
-    (song) =>
-      song.drums.every((hit) => hit.step < song.bars * STEPS_PER_BAR) &&
-      song.melody.every((n) => n.start + n.length <= song.bars * STEPS_PER_BAR),
-    "曲の長さをはみ出しています",
-  )
+  .refine(fitsBars, "曲の長さをはみ出しています")
+  .refine((song) => {
+    const ids = [song.patternId, ...song.otherPatterns.map((p) => p.id)];
+    return new Set(ids).size === ids.length && song.arrangement.every((id) => ids.includes(id));
+  }, "パターンか並びが正しくありません")
   .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
   .refine((song) => !hasOverlap(song.melody), "同じ高さの音符が重なっています");
 
@@ -99,7 +135,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択、ミキサーがなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサー、パターンがなかった版で保存した曲に、足りない項目を補う。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
 export function fillMissingSongFields(data: unknown): unknown {
@@ -108,6 +144,10 @@ export function fillMissingSongFields(data: unknown): unknown {
     recording: null,
     melodySound: "soft",
     mixer: DEFAULT_MIX,
+    patternId: "A",
+    patternName: "",
+    otherPatterns: [],
+    arrangement: ["A"],
     ...data,
     volumes: { recording: DEFAULT_RECORDING_VOLUME, ...data.volumes },
   };
@@ -185,4 +225,8 @@ export const EXAMPLE_SONG: Song = {
     note("E4", 0, 2), note("G4", 3, 2), note("A4", 6, 2), note("C5", 8, 4), note("A4", 13, 2),
     note("G4", 16, 3), note("D4", 20, 2), note("E4", 22, 2), note("C4", 24, 6),
   ]),
+  patternId: "A",
+  patternName: "",
+  otherPatterns: [],
+  arrangement: ["A"],
 };

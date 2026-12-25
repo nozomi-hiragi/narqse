@@ -22,9 +22,13 @@ export class CommandError extends Error {
 
 export type CommandErrorCode = "unknown_tool" | "invalid_input" | "failed";
 
+/** pattern は選んでいるパターンのくり返し、song は並びの通し再生。 */
+export type PlayMode = "pattern" | "song";
+
 /** 命令から見た再生機能。 */
 export interface Transport {
-  play(): Promise<void>;
+  /** mode を省くと、今の再生のしかたのまま。 */
+  play(mode?: PlayMode): Promise<void>;
   stop(): void;
 }
 
@@ -33,11 +37,22 @@ export interface Engine extends Transport {
   isPlaying(): boolean;
   /** 再生と停止が切り替わったときに呼ぶ。戻り値で購読をやめる。 */
   subscribe(listener: () => void): () => void;
-  /** 今聞こえているステップ。停止中はnull。画面がrequestAnimationFrameで読む。 */
+  /** 画面で選んでいる再生のしかた。パターンも並びも1つだけなら、songでもくり返しと同じ。 */
+  playMode(): PlayMode;
+  /** 再生中に変えると、頭から鳴らし直す。 */
+  setPlayMode(mode: PlayMode): void;
+  /** 通し再生で今聞こえている、並びの中の位置（0始まり）。それ以外はnull。 */
+  playingEntry(): number | null;
+  /**
+   * 今聞こえているステップ。停止中はnull。画面がrequestAnimationFrameで読む。
+   * 通し再生で、選んでいるパターン以外が鳴っている間もnull。
+   */
   currentStep(): number | null;
   /** 停止中だけ試聴音を鳴らす。再生中は何もしない。 */
   previewDrum(sound: DrumSound): void;
   previewNote(pitch: Pitch): void;
+  /** 外から叩いたドラム用。再生中も鳴る。 */
+  hitDrum(sound: DrumSound): void;
   /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
   noteOn(pitch: Pitch): () => void;
   /**
@@ -55,9 +70,11 @@ export interface History {
   getSong(): Song;
   /** mergeKeyが同じ変更が1秒以内に続いたら、履歴の1回分にまとめる。 */
   update(change: (song: Song) => Song, mergeKey?: string): void;
-  /** 戻せたらtrue。 */
-  undo(): boolean;
-  redo(): boolean;
+  /** 元に戻す対象にせずに変える（どのパターンを開くかなど）。 */
+  amend(change: (song: Song) => Song): void;
+  /** 戻せたらtrue。view で、戻したあとに開く所を選べる。 */
+  undo(view?: (restored: Song, current: Song) => Song): boolean;
+  redo(view?: (restored: Song, current: Song) => Song): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
   subscribe(listener: () => void): () => void;

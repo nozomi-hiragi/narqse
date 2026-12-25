@@ -1,0 +1,331 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DRUM_SOUNDS, isBlackKey, PITCHES } from "../core/song";
+import { createGuest, type GuestState } from "./guest";
+import { createHost, QR_LIFETIME_MS, type PhoneInput } from "./host";
+import { RetryError, type GuestLink, type HostLink } from "./link";
+import { isBlackNote, keyRange, whiteCount } from "./notes";
+import { DRUM_COUNT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
+import { createReceiver, TAP_MS } from "./receiver";
+import { createSender } from "./sender";
+import { buildSdp, createSeed, decodeOffer, encodeOffer, readSdp, type Offer } from "./sdp";
+import { parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
+
+const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0").toUpperCase()).join(":");
+
+/** ブラウザごとの書き方をまねた見本。 */
+const sample = (candidates: string[], extra: string[] = []) =>
+  [
+    "v=0",
+    "o=- 4611731400430051336 2 IN IP4 127.0.0.1",
+    "s=-",
+    "t=0 0",
+    "a=group:BUNDLE 0",
+    ...extra,
+    "m=application 9 UDP/DTLS/SCTP webrtc-datachannel",
+    "c=IN IP4 0.0.0.0",
+    ...candidates,
+    "a=ice-ufrag:aB3+",
+    "a=ice-pwd:abcdefghijklmnopqrstuv/+",
+    `a=fingerprint:sha-256 ${FINGERPRINT}`,
+    "a=setup:actpass",
+    "a=mid:0",
+    "a=sctp-port:5000",
+    "",
+  ].join("\r\n");
+
+const SAMPLES = {
+  chrome: sample(
+    [
+      "a=candidate:1 1 udp 2113937151 9b36f2f4-1d5a-4a3e-9c1b-0f6a2f6f7a10.local 54321 typ host generation 0 network-cost 999",
+      "a=candidate:2 1 tcp 1518280447 192.168.1.5 9 typ host tcptype active",
+    ],
+    ["a=extmap-allow-mixed", "a=msid-semantic: WMS"],
+  ),
+  safari: sample([
+    "a=candidate:1 1 udp 2113937151 192.168.1.5 60000 typ host generation 0",
+    "a=candidate:2 1 udp 2113939711 2001:db8::1234 60001 typ host generation 0",
+    "a=candidate:3 1 udp 2113932031 fe80::1 60002 typ host generation 0",
+  ]),
+  firefox: sample(
+    [
+      "a=candidate:0 1 UDP 2122252543 0f6a2f6f-1d5a-4a3e-9c1b-9b36f2f47a10.local 50000 typ host",
+      "a=candidate:1 1 TCP 2105524479 0f6a2f6f-1d5a-4a3e-9c1b-9b36f2f47a10.local 9 typ host tcptype active",
+      "a=candidate:2 1 UDP 1686052863 203.0.113.9 50001 typ srflx raddr 0.0.0.0 rport 0",
+    ],
+    ["a=sendrecv", "a=ice-options:trickle"],
+  ),
+};
+
+const offerOf = (sdp: string): Offer => {
+  const { ufrag, pwd, fingerprint, candidates } = readSdp(sdp);
+  const part = { ufrag, pwd, candidates };
+  return { seed: createSeed(), fingerprint, probe: part, main: part };
+};
+
+describe("QRコードに詰める形", () => {
+  it.each(Object.entries(SAMPLES))("%s の形を縮めて戻せる", (_, sdp) => {
+    const offer = offerOf(sdp);
+    const code = encodeOffer(offer);
+    expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(code.length).toBeLessThan(350);
+    const restored = decodeOffer(code);
+    expect(restored.seed).toBe(offer.seed);
+    expect(restored.fingerprint).toEqual(offer.fingerprint);
+    expect(restored.probe.candidates).toHaveLength(offer.probe.candidates.length);
+    // 組み立て直したSDPを読み直すと、同じ中身になる
+    const info = { ...restored.main, fingerprint: restored.fingerprint };
+    expect(readSdp(buildSdp(info, "actpass"))).toEqual(info);
+  });
+
+  it("UDPのhostだけを残し、fe80は使わない", () => {
+    const ports = (sdp: string) => readSdp(sdp).candidates.map((c) => c.port);
+    expect(ports(SAMPLES.chrome)).toEqual([54321]);
+    expect(ports(SAMPLES.safari)).toEqual([60000, 60001]);
+    expect(ports(SAMPLES.firefox)).toEqual([50000]);
+  });
+
+  it("壊れた文字列や、行を足そうとする値は断る", () => {
+    const offer = offerOf(SAMPLES.safari);
+    const code = encodeOffer(offer);
+    for (const bad of ["", "あ", code.slice(0, -3), `${code}AA`, "A".repeat(2000)]) expect(() => decodeOffer(bad)).toThrow();
+    for (const probe of [{ ...offer.probe, ufrag: "ab\r\na=x" }, { ...offer.probe, pwd: `${offer.probe.pwd}\n` }]) {
+      expect(() => decodeOffer(encodeOffer({ ...offer, probe }))).toThrow();
+    }
+  });
+
+  it("乱数は毎回違う128ビット", () => {
+    const seeds = new Set(Array.from({ length: 100 }, createSeed));
+    expect(seeds.size).toBe(100);
+    expect([...seeds][0]).toMatch(/^[0-9a-f]{32}$/);
+  });
+});
+
+describe("指紋を ufrag で渡す", () => {
+  const bytes = Uint8Array.from({ length: 32 }, (_, i) => (i * 37) % 256);
+  const ufrags = Array.from(bytes, (value, i) => probeUfrag(i, value));
+
+  function prober(known: readonly string[]) {
+    const applied = new Set<string>();
+    let time = 0;
+    return {
+      apply: async (ufrag: string) => void applied.add(ufrag),
+      read: async () => known.filter((ufrag) => applied.has(ufrag)),
+      alive: () => true,
+      onProgress: () => {},
+      now: () => time,
+      wait: async (ms: number) => void (time += ms * 50),
+    };
+  }
+
+  it("組み立てて読み取れる。形の違うものは読まない", () => {
+    expect(parseProbeUfrag(probeUfrag(31, 255))).toEqual({ position: 31, value: 255 });
+    for (const bad of ["n2000", "m0000", "n00", "n00000", "abcd"]) expect(parseProbeUfrag(bad)).toBeNull();
+  });
+
+  it("ICEの名前と合言葉を入れ替えても、行の区切りは変わらない", () => {
+    expect(replaceIce("a=ice-ufrag:x\r\na=ice-pwd:y\r\n", { ufrag: "n0000", pwd: "p" })).toBe("a=ice-ufrag:n0000\r\na=ice-pwd:p\r\n");
+  });
+
+  it("32バイトそろったら返す", async () => {
+    expect(await readFingerprint(prober(ufrags))).toEqual(bytes);
+  });
+
+  it("欠けていれば時間切れ", async () => {
+    await expect(readFingerprint(prober(ufrags.slice(1)))).rejects.toThrow("同じWi-Fi");
+  });
+
+  it("1つも読めないブラウザには、PCのブラウザを案内する", async () => {
+    await expect(readFingerprint(prober([]))).rejects.toThrow("ChromeかEdge");
+  });
+
+  it("同じ位置に違う値があれば、QRコードを作り直す", async () => {
+    await expect(readFingerprint(prober([...ufrags, probeUfrag(0, 99)]))).rejects.toThrow(RetryError);
+  });
+});
+
+describe("伝文", () => {
+  const play = { t: "play", seq: 1, held: [[1, 0]], taps: [], drums: [[1, 3]] };
+  it("正しい形だけを通す", () => {
+    expect(parseMessage(JSON.stringify(play))).toEqual(play);
+    for (const bad of [
+      { ...play, extra: 1 },
+      { ...play, seq: -1 },
+      { ...play, held: [[1, NOTE_COUNT]] },
+      { ...play, held: Array.from({ length: 11 }, (_, i) => [i, 0]) },
+      { ...play, drums: [[1, DRUM_COUNT]] },
+      { t: "call", name: "clear_song" },
+      null,
+    ]) {
+      expect(parseMessage(JSON.stringify(bad))).toBeNull();
+    }
+    expect(parseMessage("{")).toBeNull();
+    expect(parseMessage(new ArrayBuffer(8))).toBeNull();
+    expect(parseMessage(JSON.stringify(play) + " ".repeat(2000))).toBeNull();
+  });
+
+  it("番号は曲の側の数と合っている", () => {
+    expect(NOTE_COUNT).toBe(PITCHES.length);
+    expect(DRUM_COUNT).toBe(DRUM_SOUNDS.length);
+    expect(PITCHES.map((_, i) => isBlackNote(i))).toEqual(PITCHES.map(isBlackKey));
+  });
+
+  it("スマホの鍵盤は白鍵7〜11個で、範囲の中に収まる", () => {
+    expect([whiteCount(320), whiteCount(400), whiteCount(1000)]).toEqual([7, 7, 11]);
+    expect(keyRange(-7, 7).notes[0]).toBe(0);
+    expect(keyRange(99, 7).notes.at(-1)).toBe(36);
+  });
+});
+
+function pair() {
+  let time = 0;
+  const log: string[] = [];
+  const sent: Extract<Message, { t: "play" }>[] = [];
+  const now = () => time;
+  const sender = createSender((message) => sent.push(message as (typeof sent)[number]), now);
+  const receiver = createReceiver({
+    press: (id, note) => log.push(`+${id}:${note}`),
+    release: (id) => log.push(`-${id}`),
+    drum: (drum) => log.push(`d${drum}`),
+    now,
+  });
+  return { log, sent, sender, receiver, wait: (ms: number) => (time += ms) };
+}
+
+describe("連番と差分", () => {
+  it("押して離すと press / release になり、重複と順序の入れ替わりは無視する", () => {
+    const { log, sent, sender, receiver } = pair();
+    sender.press("a", 5);
+    sender.release("a");
+    const [down, up] = sent;
+    for (const message of [down, down, up, down]) receiver.handle(message!);
+    expect(log).toEqual(["+1:5", "-1"]);
+  });
+
+  it("押した知らせが抜けても、短い叩きは1回だけ鳴る", () => {
+    const { log, sent, sender, receiver, wait } = pair();
+    sender.press("a", 5);
+    sender.release("a");
+    sender.tick();
+    receiver.handle(sent[1]!);
+    receiver.handle(sent[2]!);
+    wait(TAP_MS);
+    receiver.tick();
+    expect(log).toEqual(["+1:5", "-1"]);
+  });
+
+  it("離した知らせが抜けても、次の知らせで離す。同じ音の打ち直しも分かる", () => {
+    const { log, sent, sender, receiver } = pair();
+    sender.press("a", 5);
+    sender.release("a");
+    sender.press("a", 5);
+    receiver.handle(sent[0]!);
+    receiver.handle(sent[2]!);
+    expect(log).toEqual(["+1:5", "-1", "+2:5"]);
+  });
+
+  it("ドラムはくり返し送っても二重に鳴らない", () => {
+    const { log, sent, sender, receiver, wait } = pair();
+    sender.drum(1);
+    for (let i = 0; i < 10; i++) {
+      wait(50);
+      sender.tick();
+    }
+    sent.forEach((message) => receiver.handle(message));
+    expect(sent).toHaveLength(5);
+    expect(log).toEqual(["d1"]);
+  });
+
+  it("届かなくなったら全部離し、また届けば押している音を鳴らし直す", () => {
+    const { log, sent, sender, receiver, wait } = pair();
+    sender.press("a", 5);
+    receiver.handle(sent[0]!);
+    wait(301);
+    receiver.tick();
+    sender.tick();
+    receiver.handle(sent[1]!);
+    receiver.releaseAll();
+    expect(log).toEqual(["+1:5", "-1", "+1:5", "-1"]);
+  });
+
+  it("多すぎる叩きは捨てる", () => {
+    const { log, receiver } = pair();
+    for (let seq = 1; seq <= 100; seq++) receiver.handle({ t: "play", seq, held: [], taps: [], drums: [[seq, 0]] });
+    expect(log).toHaveLength(20);
+  });
+});
+
+/** 2台をつないだふりをする道。 */
+function fakeLinks() {
+  const make = () => {
+    const events = { open: () => {}, close: () => {}, message: (_: unknown) => {} };
+    let closed = false;
+    return {
+      events,
+      channel: {
+        onMessage: (listener: (data: unknown) => void) => void (events.message = listener),
+        onOpen: (listener: () => void) => void (events.open = listener),
+        onClose: (listener: () => void) => void (events.close = listener),
+        close: () => {
+          if (closed) return;
+          closed = true;
+          events.close();
+        },
+        diagnostics: () => "診断",
+      },
+    };
+  };
+  const pc = make();
+  const phone = make();
+  const host: HostLink = {
+    ...pc.channel,
+    send: (text) => phone.events.message(text),
+    prepare: async () => "code",
+    connect: () => new Promise(() => {}),
+  };
+  const guest: GuestLink = { ...phone.channel, send: (text) => pc.events.message(text), connect: async () => {} };
+  return { pc, phone, host, guest };
+}
+
+describe("つながったあと", () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function setUp() {
+    vi.useFakeTimers();
+    const links = fakeLinks();
+    const log: string[] = [];
+    const input: PhoneInput = {
+      press: (_, note) => log.push(`+${note}`),
+      release: () => log.push("-"),
+      drum: (drum) => log.push(`d${drum}`),
+    };
+    const createLink = vi.fn(() => links.host);
+    const host = createHost({ createLink, input });
+    let state: GuestState | undefined;
+    const guest = createGuest(() => links.guest, (next) => (state = next));
+    void host.start();
+    await vi.advanceTimersByTimeAsync(0);
+    await guest.join("code");
+    return { ...links, createLink, host, guest, log, guestState: () => state! };
+  }
+
+  it("つながるまでの演奏は捨て、つながったら届き、切れたら離す", async () => {
+    const { pc, phone, host, guest, log, guestState } = await setUp();
+    pc.events.message(JSON.stringify({ t: "play", seq: 1, held: [[1, 3]], taps: [], drums: [] }));
+    expect(log).toEqual([]);
+    pc.events.open();
+    phone.events.open();
+    guest.sender.press("a", 7);
+    guest.sender.drum(2);
+    expect(log).toEqual(["+7", "d2"]);
+    expect(guestState().rtt).not.toBeNull();
+    host.disconnect();
+    expect(log).toEqual(["+7", "d2", "-"]);
+    expect(host.getState().phase).toBe("closed");
+  });
+
+  it("QRコードは5分で作り直す", async () => {
+    const { createLink } = await setUp();
+    await vi.advanceTimersByTimeAsync(QR_LIFETIME_MS);
+    expect(createLink).toHaveBeenCalledTimes(2);
+  });
+});

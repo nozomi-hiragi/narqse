@@ -1,4 +1,5 @@
-import { songSteps, type Song } from "../core/song";
+import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
+import { patternOf, selectedPattern } from "../core/patterns";
 import { createMixer, effectTailSec } from "./graph";
 import { stepSeconds } from "./timing";
 import { playDrum, playNote, playRecording, toAudioBuffer } from "./voices";
@@ -10,8 +11,17 @@ const CHANNELS = 2;
 /** 曲の終わりに足す余韻。一番長いキック（0.36秒）とコンプレッサーの遅れが収まる長さ。 */
 export const TAIL_SEC = 0.4;
 
+/** 書き出せる長さの上限。これより長いと、ブラウザのメモリが足りなくなることがある。 */
+export const MAX_EXPORT_SEC = 10 * 60;
+
+/** WAVにするパターンの列。並びが2つ以上あれば曲全体を1回、そうでなければ選んでいるパターンをloops回。 */
+export function exportSections(song: Song, loops: number): Pattern[] {
+  if (song.arrangement.length >= 2) return song.arrangement.map((id) => patternOf(song, id)!);
+  return Array.from({ length: loops }, () => selectedPattern(song));
+}
+
 /**
- * 曲をloops回くり返したWAVを作る。音色と音量の道筋は再生と同じ。
+ * 曲全体、またはパターンをloops回くり返したWAVを作る。音色と音量の道筋は再生と同じ。
  * 録音がある曲は、保存してある音を loadRecording で読む。
  */
 export async function renderSong(
@@ -22,29 +32,39 @@ export async function renderSong(
   if (!Number.isInteger(loops) || loops < 1) {
     throw new RangeError("くり返しの回数は1以上の整数にしてください");
   }
-  const audio = song.recording ? await loadRecording(song.recording.id) : undefined;
-  if (song.recording && !audio) {
+  const step = stepSeconds(song.tempo);
+  const sections = exportSections(song, loops);
+  const total = sections.reduce((sum, section) => sum + section.bars * STEPS_PER_BAR, 0) * step;
+  if (total > MAX_EXPORT_SEC) {
+    throw new Error(
+      `曲が長すぎます（約${Math.ceil(total / 60)}分）。書き出せるのは${MAX_EXPORT_SEC / 60}分までです。並びを短くするか、テンポを上げてください`,
+    );
+  }
+  // 並びを通すときは、録ったパターンの所だけで録音を鳴らす
+  const recorded = song.arrangement.length >= 2 ? (song.recording?.pattern ?? "A") : null;
+  const needed = song.recording && (recorded === null || sections.some((section) => section.id === recorded));
+  const audio = needed ? await loadRecording(song.recording!.id) : undefined;
+  if (needed && !audio) {
     throw new Error("録音の音が見つかりません。録音を消すか、録り直してください");
   }
-  const step = stepSeconds(song.tempo);
-  const totalSteps = songSteps(song);
-  const seconds = loops * totalSteps * step + TAIL_SEC + effectTailSec(song);
+  const seconds = total + TAIL_SEC + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
   const { drums, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
-  const loopSeconds = totalSteps * step;
 
-  for (let loop = 0; loop < loops; loop++) {
-    const first = loop * totalSteps;
-    if (buffer) {
-      playRecording(ctx, recording, buffer, loop * loopSeconds).endAt((loop + 1) * loopSeconds);
+  let first = 0;
+  for (const section of sections) {
+    const end = first + section.bars * STEPS_PER_BAR;
+    if (buffer && (recorded === null || section.id === recorded)) {
+      playRecording(ctx, recording, buffer, first * step).endAt(end * step);
     }
-    for (const hit of song.drums) {
+    for (const hit of section.drums) {
       playDrum(ctx, drums, hit.sound, (first + hit.step) * step);
     }
-    for (const note of song.melody) {
+    for (const note of section.melody) {
       playNote(ctx, melody, note.pitch, (first + note.start) * step, note.length * step, song.melodySound);
     }
+    first = end;
   }
 
   const rendered = await ctx.startRendering();

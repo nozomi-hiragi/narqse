@@ -19,7 +19,8 @@ describe("共通の命令", () => {
     const { commands } = setup();
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "clear_song", "remove_recording",
-      "set_tempo", "set_volume", "set_mixer", "set_bars", "set_melody_sound", "apply_drum_pattern", "apply_chords", "undo", "redo", "play", "stop",
+      "set_tempo", "set_volume", "set_mixer", "set_bars", "set_melody_sound", "apply_drum_pattern", "apply_chords",
+      "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
       expect(command.description).not.toBe("");
@@ -108,7 +109,8 @@ describe("共通の命令", () => {
     await call("set_tempo", { tempo: 90 });
     await call("clear_song");
     const { song } = (await call("get_song")) as { song: Song };
-    expect(song).toEqual({ ...EXAMPLE_SONG, tempo: 90, drums: [], melody: [] });
+    const { patternId: _, patternName: __, otherPatterns: ___, arrangement: ____, ...example } = EXAMPLE_SONG;
+    expect(song).toEqual({ ...example, tempo: 90, drums: [], melody: [] });
   });
 
   it("録音は get_song で長さだけが分かり、外しても undo で戻せる", async () => {

@@ -1,0 +1,22 @@
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { -webkit-text-size-adjust: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#phone { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); touch-action: none; }
+#phone [hidden] { display: none; }
+.phone-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.phone-head p { margin: 0; }
+.phone-head progress { width: 100%; }
+.phone-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.phone-row button { min-height: 40px; }
+.phone-row button[aria-pressed="true"] { background: var(--melody); border-color: var(--melody); color: var(--on-accent); font-weight: bold; }
+.phone-octave { display: flex; gap: 8px; margin-left: auto; }
+#play-box { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#diagnostics-box { margin-top: auto; }
+#diagnostics { margin: 0 0 4px; font-size: 11px; white-space: pre-wrap; color: var(--muted); user-select: text; -webkit-user-select: text; }
+#keys, #pads { flex: 1; min-height: 0; touch-action: none; }
+#keys { position: relative; display: flex; }
+#keys .key { flex: 1; min-width: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: center; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 8px 8px; }
+#keys .key.black { position: absolute; top: 0; height: 58%; z-index: 1; transform: translateX(-50%); background: #262a33; border-color: #000; color: var(--text); font-size: 11px; }
+#pads { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+#pads .pad { font-size: 20px; font-weight: bold; border: 2px solid var(--drum); border-radius: 12px; }
+#keys .key[data-held="true"] { background: var(--melody); color: var(--on-accent); }
+#pads .pad[data-held="true"] { background: var(--drum); color: var(--on-accent); }

@@ -271,3 +271,116 @@ describe("再生中に曲が変わる", () => {
     engine.stop();
   });
 });
+
+describe("並びの通し再生", () => {
+  // テンポ120では、2小節が4秒、4小節が8秒。再生は0.05秒後から。
+  const base: Song = {
+    ...EXAMPLE_SONG,
+    tempo: 120,
+    drums: [{ sound: "kick", step: 0 }],
+    melody: [],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: [{ sound: "kick", step: 0 }], melody: [] }],
+    arrangement: ["A", "B", "A"],
+  };
+
+  async function start(initial: Song = base, recording?: { sampleRate: number; samples: Float32Array<ArrayBuffer> }) {
+    let song = initial;
+    const engine = createEngine(() => song, () => recording);
+    await engine.play("song");
+    return {
+      engine,
+      change(next: Partial<Song>) {
+        song = { ...song, ...next };
+        engine.songChanged(song);
+      },
+    };
+  }
+
+  async function run(until: number) {
+    while (context.currentTime < until) {
+      context.currentTime += 0.025;
+      await vi.advanceTimersByTimeAsync(25);
+    }
+  }
+
+  const times = () => sources.map((source) => Math.round(source.startedAt * 1000) / 1000);
+
+  it("長さの違うパターンを、隙間なく順に鳴らして頭に戻る", async () => {
+    const { engine } = await start();
+    await run(20.1);
+    expect(times()).toEqual([0.05, 4.05, 12.05, 16.05, 20.05]);
+    engine.stop();
+  });
+
+  it("テンポを変えても、次の境目がつながる", async () => {
+    const { engine, change } = await start();
+    await run(2);
+    change({ tempo: 240 });
+    await run(9);
+    // 約2.2秒より先が倍の速さになる
+    expect(times()[1]).toBeGreaterThan(2.9);
+    expect(times()[1]).toBeLessThan(3.2);
+    expect(times()[2]! - times()[1]!).toBeCloseTo(4);
+    engine.stop();
+  });
+
+  it("開いているパターンが鳴っている間だけ位置を返し、並びの位置も分かる", async () => {
+    const { engine } = await start();
+    await run(1);
+    expect(engine.playingEntry()).toBe(0);
+    expect(engine.currentStep()).not.toBeNull();
+    await run(5);
+    expect(engine.playingEntry()).toBe(1);
+    expect(engine.currentStep()).toBeNull();
+    engine.stop();
+  });
+
+  it("途中で並びの前を足しても、鳴らしていたパターンを続ける", async () => {
+    const { engine, change } = await start();
+    await run(5);
+    change({ arrangement: ["A", "A", "B", "A"] });
+    await run(13);
+    // Bは4.05秒から8秒間。その次はA
+    expect(times()).toEqual([0.05, 4.05, 12.05]);
+    expect(engine.playingEntry()).toBe(3);
+    engine.stop();
+  });
+
+  it("鳴らしているパターンを消すと、予約ずみの音を止めて続ける", async () => {
+    const { engine, change } = await start({ ...base, drums: [], arrangement: ["B", "A"] });
+    change({ otherPatterns: [], arrangement: ["A"] });
+    expect(sources[0]!.stoppedAt).toBeLessThan(sources[0]!.startedAt);
+    await run(5);
+    expect(engine.isPlaying()).toBe(true);
+    engine.stop();
+  });
+
+  it("開くパターンを変えても、通し再生の音は変わらない", async () => {
+    const { engine, change } = await start();
+    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, melody: [] }] });
+    await run(4.1);
+    expect(times()).toEqual([0.05, 4.05]);
+    expect(sources[0]!.stoppedAt).not.toBeLessThan(sources[0]!.startedAt);
+    engine.stop();
+  });
+
+  it("録音は、録ったパターンの所だけで頭から鳴らす", async () => {
+    const recording = { id: "r", durationSec: 1, tempo: 120, pattern: "B" as const };
+    const audio = { sampleRate: 100, samples: new Float32Array(100) };
+    const { engine } = await start({ ...base, drums: [], otherPatterns: [{ ...base.otherPatterns[0]!, drums: [] }], recording }, audio);
+    await run(13);
+    expect(times()).toEqual([4.05]);
+    engine.stop();
+  });
+
+  it("再生のしかたを変えると頭から鳴らし直し、録音中は変えられない", async () => {
+    const { engine } = await start();
+    await run(5);
+    await engine.play("pattern");
+    expect(engine.playMode()).toBe("pattern");
+    expect(engine.playingEntry()).toBeNull();
+    await engine.startTake();
+    await expect(engine.play("song")).rejects.toThrow("録音中");
+    engine.stop();
+  });
+});
