@@ -7,7 +7,9 @@ import { KeyboardPanel } from "./KeyboardPanel";
 import { MelodyGrid } from "./MelodyGrid";
 import { MixerPanel } from "./MixerPanel";
 import { RecordingPanel } from "./RecordingPanel";
+import { Tour } from "./Tour";
 import "./app.css";
+import "./ease.css";
 
 /** 画面の操作用。成功したらtrue。失敗は画面に出すので、呼ぶ側で例外を扱わなくてよい。 */
 export type Act = (name: string, input?: unknown) => Promise<boolean>;
@@ -86,6 +88,7 @@ export function App({ history, engine, autosave, recorder, run, client }: Props)
           <button type="button" onClick={() => setError(null)}>閉じる</button>
         </div>
       )}
+      <Tour />
       <main>
         <DrumGrid song={song} engine={engine} playing={playing} act={act} />
         <MelodyGrid song={song} engine={engine} playing={playing} act={act} />

@@ -17,9 +17,9 @@
 .key small { font-size: 9px; }
 .keys .key.black span { font-size: 10px; }
 .keys .key.black small { display: none; }
-/* せまい画面では鍵が細いので、音名は縦書きにして、黒鍵はキーの文字だけにする */
+/* せまい画面では鍵の数を減らして出す。黒鍵はキーの文字だけにする */
 @media (max-width: 800px) {
-  .keys .key span { display: block; writing-mode: vertical-rl; font-size: 10px; }
-  .keys .key small, .keys .key.black span { display: none; }
+  .keys .key span { font-size: 11px; }
+  .keys .key.black span { display: none; }
   .key kbd { font-size: 10px; }
 }

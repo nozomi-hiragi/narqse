@@ -204,7 +204,7 @@ export function rovingCell(row: number, col: number, cursorCol: number, onCursor
 export function useRovingGrid(rows: number, cols: number) {
   const [cursor, setCursor] = useState({ row: 0, col: 0 });
   // 曲を短くしたときに、止まるマスがなくならないようにする
-  const current = { row: cursor.row, col: Math.min(cursor.col, cols - 1) };
+  const current = { row: Math.min(cursor.row, rows - 1), col: Math.min(cursor.col, cols - 1) };
   const onCursor = useCallback((row: number, col: number) => setCursor({ row, col }), []);
   /** その行でTabが止まる列。止まらない行は-1。 */
   const cursorCol = (row: number) => (current.row === row ? current.col : -1);

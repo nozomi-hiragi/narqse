@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   MELODY_SOUNDS, MELODY_SOUND_NAMES, PITCHES, isBlackKey, notesOverlap, pitchName, solfege, songSteps, type Note, type Pitch, type Song,
 } from "../core/song";
@@ -7,7 +7,12 @@ import type { Act } from "./App";
 import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
+import { useMajorOnly } from "./useMajorOnly";
 
+/** 指で長く押したと見なすまでの時間。 */
+const LONG_PRESS_MS = 350;
+/** これより指が動いたら、スクロールと見なす。 */
+const SLOP_PX = 10;
 /** 画面では高い音を上に置く。 */
 const ROWS = [...PITCHES].reverse();
 interface Drag {
@@ -17,6 +22,10 @@ interface Drag {
   end: number;
   /** 音符の上で押し始めたら、離したときに消す。 */
   removing: boolean;
+  /** 指で押した直後。タップかスクロールか、まだ分からないので、伸ばさず仮表示もしない。 */
+  waiting: boolean;
+  x: number;
+  y: number;
 }
 
 interface RowHandlers {
@@ -80,6 +89,8 @@ const MelodyRow = memo(function MelodyRow({
         onPointerUp={handlers.up}
         onPointerCancel={handlers.cancel}
         onLostPointerCapture={handlers.cancel}
+        // 長押しでメニューが出ると、伸ばせなくなる
+        onContextMenu={(event) => event.preventDefault()}
       >
         {Array.from({ length: steps }, (_, step) => {
           const note = noteAt(step);
@@ -128,14 +139,34 @@ export function MelodyGrid({ song, engine, playing, act }: {
 }) {
   const steps = songSteps(song);
   const scrollRef = useSyncedScroll();
-  const { cursorCol, onCursor, gridProps } = useRovingGrid(ROWS.length, steps);
+  const [majorOnly, setMajorOnly] = useMajorOnly();
+  // 黒鍵の行でも、音符があるものは隠さない
+  const rows = majorOnly
+    ? ROWS.filter((pitch) => !isBlackKey(pitch) || song.melody.some((note) => note.pitch === pitch))
+    : ROWS;
+  const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
   // 続けて届くポインターのイベントで古い値を読まないよう、refを正とする
   const dragRef = useRef<Drag | null>(null);
   const [drag, setDragState] = useState<Drag | null>(null);
+  const longPress = useRef<ReturnType<typeof setTimeout>>(undefined);
   const setDrag = useCallback((next: Drag | null) => {
+    if (!next) clearTimeout(longPress.current);
     dragRef.current = next;
     setDragState(next);
   }, []);
+
+  // 長押しで音符を伸ばしている間だけ、画面のスクロールを止める（passiveでは止められない）
+  useEffect(() => {
+    const element = scrollRef.current;
+    const onTouchMove = (event: TouchEvent) => {
+      if (dragRef.current && !dragRef.current.waiting) event.preventDefault();
+    };
+    element?.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      element?.removeEventListener("touchmove", onTouchMove);
+      clearTimeout(longPress.current);
+    };
+  }, [scrollRef]);
 
   const add = useCallback(
     async (note: Note) => {
@@ -152,12 +183,25 @@ export function MelodyGrid({ song, engine, playing, act }: {
       remove,
       down(pitch, step, removing, event) {
         if (event.button !== 0 || dragRef.current) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setDrag({ pointerId: event.pointerId, pitch, start: step, end: step, removing });
+        const { pointerId, clientX: x, clientY: y } = event;
+        const touch = event.pointerType !== "mouse";
+        // 指の場合は、ブラウザが自動でつかむ。つかみ直すと lostpointercapture が届いて取り消される
+        if (!touch) event.currentTarget.setPointerCapture(pointerId);
+        setDrag({ pointerId, pitch, start: step, end: step, removing, waiting: touch, x, y });
+        if (!touch || removing) return;
+        longPress.current = setTimeout(() => {
+          const current = dragRef.current;
+          if (current?.pointerId === pointerId) setDrag({ ...current, waiting: false });
+        }, LONG_PRESS_MS);
       },
       move(total, event) {
         const current = dragRef.current;
-        if (!current || current.pointerId !== event.pointerId || current.removing) return;
+        if (!current || current.pointerId !== event.pointerId) return;
+        if (current.waiting) {
+          if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > SLOP_PX) setDrag(null);
+          return;
+        }
+        if (current.removing) return;
         const end = Math.max(current.start, stepFromPointer(event, total));
         if (end !== current.end) setDrag({ ...current, end });
       },
@@ -192,15 +236,25 @@ export function MelodyGrid({ song, engine, playing, act }: {
             ))}
           </select>
         </label>
+        <label className="control">
+          <input type="checkbox" checked={majorOnly} onChange={(event) => setMajorOnly(event.target.checked)}
+            // マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない
+            onClick={(event) => { if (event.detail !== 0) event.currentTarget.blur(); }} />
+          <span>ドレミだけ表示</span>
+        </label>
         <VolumeSlider label="メロディの音量" target="melody" value={song.volumes.melody} act={act} />
-        <span className="hint">押すと音符、右へドラッグで長く。音符を押すと消えます。</span>
+        <span className="hint">
+          <span className="for-mouse">押すと音符、右へドラッグで長く。</span>
+          <span className="for-touch">押すと音符、長押ししてから右へ動かすと長く。</span>
+          音符を押すと消えます。
+        </span>
       </div>
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
           <Ruler steps={steps} />
           <div className="body" role="group" aria-label="メロディのマス目" {...gridProps}>
-            {ROWS.map((pitch, row) => {
-              const preview = drag && !drag.removing && drag.pitch === pitch ? drag : null;
+            {rows.map((pitch, row) => {
+              const preview = drag && !drag.removing && !drag.waiting && drag.pitch === pitch ? drag : null;
               return (
                 <MelodyRow
                   key={pitch}
