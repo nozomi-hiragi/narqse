@@ -22,6 +22,8 @@ const READ_TIMEOUT_MS = 30_000;
 const DELIVER_TIMEOUT_MS = 20_000;
 
 export const UNSUPPORTED_PC = "このブラウザではつなげません。PCは、ChromeかEdgeで開いてください。";
+/** PC側になれるブラウザか。usernameFragment を統計に出すのは、Chromium系だけ。 */
+export const canHost = (userAgent: string) => /\bChrom(e|ium)\//.test(userAgent);
 const UNSUPPORTED_PHONE = "このスマホのブラウザではつなげません。ブラウザを最新にするか、Chromeで開いてください。";
 const UNREACHABLE =
   "相手に届きませんでした。スマホとPCが同じWi-Fiにつながっているか確かめてください。それでもだめなら、PCの画面の「つながらないとき」にPCの住所を入れてください。";

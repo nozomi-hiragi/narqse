@@ -10,7 +10,7 @@ import { createSender } from "./sender";
 import {
   addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, parseAddresses, readSdp, type Offer,
 } from "./sdp";
-import { parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
+import { canHost, parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
 
 const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0").toUpperCase()).join(":");
 
@@ -352,4 +352,14 @@ describe("つながったあと", () => {
     await vi.advanceTimersByTimeAsync(QR_LIFETIME_MS);
     expect(createLink).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("PC側になれるブラウザ", () => {
+  it.each([
+    ["Chrome", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36", true],
+    ["Edge", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0", true],
+    ["Firefox", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:151.0) Gecko/20100101 Firefox/151.0", false],
+    ["Safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15", false],
+    ["iPhoneのChrome", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/156.0.0.0 Mobile/15E148 Safari/604.1", false],
+  ])("%s", (_, userAgent, expected) => expect(canHost(userAgent)).toBe(expected));
 });

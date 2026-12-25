@@ -3,7 +3,7 @@ import { DRUM_SOUNDS, PITCHES } from "../core/song";
 import { getLiveInput } from "../live/liveInput";
 import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
-import { createHostLink } from "../phone/ufragLink";
+import { canHost, createHostLink } from "../phone/ufragLink";
 import { useUiAction } from "./uiActions";
 import "./phone-dialog.css";
 
@@ -36,8 +36,7 @@ async function qrImage(text: string): Promise<string> {
   return `data:image/svg+xml,${encodeURIComponent(renderSVG(text, { ecc: "L", border: 4 }))}`;
 }
 
-/** つながらないときに伝えてもらう診断。 */
-function Diagnostics({ text }: { text: string }) {
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState("");
   const copy = async () => {
     try {
@@ -48,20 +47,46 @@ function Diagnostics({ text }: { text: string }) {
     }
   };
   return (
+    <>
+      <button type="button" onClick={() => void copy()}>{label}</button> <span role="status">{copied}</span>
+    </>
+  );
+}
+
+/** つながらないときに伝えてもらう診断。 */
+function Diagnostics({ text }: { text: string }) {
+  return (
     <details>
       <summary>つながらないときの診断</summary>
       <pre className="phone-diagnostics">{text}</pre>
-      <button type="button" onClick={() => void copy()}>コピー</button> <span role="status">{copied}</span>
+      <CopyButton text={text} label="コピー" />
     </details>
   );
 }
 
+/** QRコードを出しても必ず失敗するブラウザでは、先に伝える。 */
+function OtherBrowser() {
+  const url = new URL(".", document.baseURI).href;
+  return (
+    <>
+      <p role="alert">この機能は、PCのChromeかEdgeで開いてください。今のブラウザでは、スマホとつなげません。</p>
+      <p className="connect-row">
+        <input type="text" readOnly aria-label="NarqseのURL" value={url} onFocus={(event) => event.target.select()} />
+        <CopyButton text={url} label="URLをコピー" />
+      </p>
+      <p className="hint">
+        曲はブラウザごとに保存されます。今の曲を続けるときは、「ファイル」の「曲をファイルに書き出す」で保存し、ChromeかEdgeで読み込んでください。
+      </p>
+    </>
+  );
+}
+
 /** PCの住所を入れる欄。使うたびに打たなくてよいように覚える。 */
-function AddressForm({ value, onSave }: { value: string; onSave(address: string): void }) {
+function AddressForm({ value, open, onSave }: { value: string; open: boolean; onSave(address: string): void }) {
   const [draft, setDraft] = useState(value);
   const [message, setMessage] = useState("");
   return (
-    <details open={value !== ""}>
+    <details open={open}>
       <summary>つながらないとき（PCの住所を入れる）</summary>
       <form
         className="connect-row"
@@ -110,6 +135,7 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
   const [image, setImage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const connected = state.phase === "connected";
+  const supported = canHost(navigator.userAgent);
   const url = state.offer === null ? null : `${new URL("phone.html", document.baseURI).href}#${state.offer}`;
 
   useEffect(() => () => host.stop(), [host]);
@@ -131,7 +157,7 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
   useUiAction("phone", () => {
     // 音を出すには利用者の操作が要るので、ここで用意する
     getLiveInput()?.unlock();
-    if (!connected) void host.start();
+    if (supported && !connected) void host.start();
     dialogRef.current?.showModal();
   });
 
@@ -149,7 +175,9 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
         <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
       </div>
 
-      {connected ? (
+      {!supported ? (
+        <OtherBrowser />
+      ) : connected ? (
         <>
           <p role="status">
             スマホがつながりました。往復の遅延: {state.rtt === null ? "測っています" : `${state.rtt}ミリ秒`}
@@ -186,6 +214,7 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
           )}
           <AddressForm
             value={address}
+            open={address !== "" || state.phase === "closed"}
             onSave={(next) => {
               addressRef.current = next;
               setAddress(next);
@@ -201,9 +230,9 @@ export function PhoneDialog({ onConnected }: { onConnected?(connected: boolean):
           {state.diagnostics !== "" && <Diagnostics text={state.diagnostics} />}
         </>
       )}
-      <p className="hint">
+      {supported && <p className="hint">
         外のサーバーは使いません。QRコードには、つなぐための情報（このネットワークの中の住所など）が入っています。これを読んだ端末は演奏できるので、人に見せないでください。
-      </p>
+      </p>}
     </dialog>
   );
 }
