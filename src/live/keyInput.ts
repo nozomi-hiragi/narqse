@@ -1,5 +1,5 @@
 import { KEY_PITCHES, type Pitch } from "../core/song";
-import { actionOf, slotOf, type Keymap } from "./keymap";
+import { actionOf, NOTE_SLOTS, slotOf, type Keymap } from "./keymap";
 import { clampOffset, shiftPitch } from "./pitch";
 
 /*
@@ -22,7 +22,9 @@ export interface KeyStroke {
 export interface KeyResult {
   /** 音か機能のキーとして使った。ブラウザやほかの部品には渡さない。 */
   used: boolean;
-  /** 置いてある音（高さを変える前）。 */
+  /** 置いてある音、コード、ドラムの番号。機能ならnull。 */
+  slot: number | null;
+  /** 置いてある音（高さを変える前）。単音のときだけ使う。 */
   base: Pitch | null;
   /** 鳴らす音。範囲の外ならnull。 */
   pitch: Pitch | null;
@@ -68,9 +70,9 @@ export function createKeyInput() {
       offset = clampOffset(next);
       for (const code of shifts.keys()) shifts.set(code, 0);
     },
-    keydown(event: KeyStroke, keymap: Keymap, press: PressMode = "step"): KeyResult {
+    keydown(event: KeyStroke, keymap: Keymap, press: PressMode = "step", actionBase = NOTE_SLOTS): KeyResult {
       const { code } = event;
-      const result: KeyResult = { used: false, base: null, pitch: null, reset: false, released: [] };
+      const result: KeyResult = { used: false, slot: null, base: null, pitch: null, reset: false, released: [] };
       if (!event.shiftKey) result.released = releaseShifts();
       // 覚えているShiftがもう一度来ても、何もしない
       if (shifts.has(code)) return { ...result, used: true };
@@ -81,10 +83,11 @@ export function createKeyInput() {
       }
       result.used = true;
       if (isShift(code)) shifts.set(code, 0);
-      const action = actionOf(code, keymap);
+      const action = actionOf(code, keymap, actionBase);
       if (action === null) {
-        result.base = KEY_PITCHES[slot]!;
-        result.pitch = shiftPitch(result.base, actual());
+        result.slot = slot;
+        result.base = KEY_PITCHES[slot] ?? null;
+        result.pitch = result.base && shiftPitch(result.base, actual());
       } else if (!event.repeat) {
         if (action.type === "reset") result.reset = true;
         else if (press === "hold") holds.set(code, action.semitones);

@@ -137,10 +137,10 @@ export function slotOf(code: string, keymap: Keymap): number | null {
   return Object.hasOwn(keymap, code) ? keymap[code]! : null;
 }
 
-/** そのキーに置いた機能の働き。機能でなければnull。 */
-export function actionOf(code: string, keymap: Keymap): ActionEffect | null {
+/** そのキーに置いた機能の働き。機能でなければnull。actionBase は、その配置での機能の番号の始まり。 */
+export function actionOf(code: string, keymap: Keymap, actionBase = NOTE_SLOTS): ActionEffect | null {
   const slot = slotOf(code, keymap);
-  return slot === null ? null : (ACTIONS[slot - NOTE_SLOTS]?.effect ?? null);
+  return slot === null ? null : (ACTIONS[slot - actionBase]?.effect ?? null);
 }
 
 /** slot をキーに足す。ほかのキーの同じ番号は残す。キーにあった別の番号は replaced に返す。 */

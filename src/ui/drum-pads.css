@@ -1,0 +1,5 @@
+.drum-pads { --accent: var(--drum); height: var(--key-height); }
+.drum-pads .pad b { font-size: clamp(11px, 3vw, 20px); }
+/* 音色の組は左端に縦に積んで、パッドの幅を残す */
+.drum-pads .control { flex: none; flex-direction: column; align-self: flex-start; align-items: flex-start; gap: 2px; font-size: 13px; }
+.drum-pads .control select { max-width: 100%; padding: 2px 4px; }

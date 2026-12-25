@@ -1,6 +1,7 @@
 .panel.keyboard { --accent: var(--melody); }
 .keyboard { --key-height: clamp(80px, 12dvh, 170px); }
-.keyboard .panel-head { gap: 4px 10px; margin-bottom: 4px; }
+/* 弾き方の切り替えを足すと1行に入らない幅があるので、入らないときだけ折り返す */
+.keyboard .panel-head { flex-wrap: wrap; gap: 4px 10px; margin-bottom: 4px; }
 .keyboard .panel-head button { flex: none; padding: 2px 10px; font-size: 13px; white-space: nowrap; }
 .keyboard-status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .keyboard-status:empty { display: none; }
@@ -15,6 +16,9 @@
  */
 .keys-scroll { overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin-top: -3px; padding-top: 3px; }
 .keys-scroll::-webkit-scrollbar { display: none; }
+/* コードとドラムのパッドは、鍵盤と同じ高さに出す */
+.pads-area { height: var(--key-height); min-width: 0; display: flex; flex-direction: column; }
+.pads-area > * { flex: 1; min-height: 0; }
 
 /* 鍵の上を横へ滑らせて弾くので、スクロールや長押しの操作は止める */
 .keys { position: relative; display: flex; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -45,7 +49,6 @@
 .keys-range { width: 5.5em; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 説明は出し切れないので、せまい画面では隠して行を増やさない */
 @media (max-width: 800px) {
-  .keyboard .panel-head { flex-wrap: wrap; }
   /* MIDIはメニューからも呼べる */
   .keyboard .panel-head > .hint, .keyboard .panel-head > .midi { display: none; }
   .keyboard .panel-head { gap: 4px 6px; }

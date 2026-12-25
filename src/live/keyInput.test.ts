@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createKeyInput, offsetLabel, type KeyStroke } from "./keyInput";
+import { KEY_SETS } from "./playKind";
 import { DEFAULT_KEYMAP, NOTE_SLOTS, putSlot, removeSlot, type Keymap } from "./keymap";
 
 const stroke = (code: string, extra: Partial<KeyStroke> = {}): KeyStroke => ({
@@ -208,5 +209,21 @@ describe("ファンクションキー", () => {
     for (const extra of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
       expect(input.keydown(stroke("F4", extra), keymap).used).toBe(false);
     }
+  });
+});
+
+describe("コードとドラムの番号", () => {
+  it("番号を返し、機能の番号の始まりを変えられる", () => {
+    const input = createKeyInput();
+    const { defaults, actionBase } = KEY_SETS.chord;
+    expect(input.keydown(stroke("KeyQ"), defaults, "step", actionBase)).toMatchObject({ used: true, slot: 10 });
+    expect(input.keydown(stroke("ShiftRight"), defaults, "step", actionBase)).toMatchObject({ used: true, slot: null });
+    expect(input.offset()).toBe(12);
+    expect(input.keydown(stroke("Backspace"), defaults, "step", actionBase).reset).toBe(true);
+    expect(input.keydown(stroke("KeyZ"), defaults, "step", actionBase)).toMatchObject({ used: false, slot: null });
+  });
+  it("単音でも番号を返す", () => {
+    const input = createKeyInput();
+    expect(input.keydown(stroke("KeyZ"), DEFAULT_KEYMAP)).toMatchObject({ slot: 0, pitch: "C3" });
   });
 });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { NotePart } from "../core/song";
+import { PLAY_KINDS, type PlayKind } from "../live/playKind";
 import { createStore } from "./store";
 
 export const PANELS = ["keyboard", "recording", "mixer", "effects"] as const;
@@ -19,6 +20,9 @@ export type Editor = "drums" | "melody" | "bass";
 export const editorStore = createStore<Editor>("melody");
 /** 音符を置く列。ドラムを選んでいるときは、メロディ。 */
 export const notePart = (editor: Editor): NotePart => (editor === "bass" ? "bass" : "melody");
+
+/** 鍵盤の弾き方。単音、コード、ドラム。 */
+export const playKindStore = createStore<PlayKind>("note", "narqse:play-kind", (text) => PLAY_KINDS.find((kind) => kind === text) ?? null);
 
 /** パネルを隠していても、動いていることを知らせる短い文。空なら何も動いていない。 */
 export const activityStores = {

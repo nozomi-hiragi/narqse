@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { initialKind, type KeyboardKind, type Stagger } from "../live/keyboards";
 import type { PressMode } from "../live/keyInput";
+import { KEY_SETS, type PlayKind } from "../live/playKind";
 import {
   DEFAULT_KEYMAP, fromList, keymapSchema, NOTE_SLOTS, rejectReason, SLOT_NAMES, withDefaultActions, type Keymap,
 } from "../live/keymap";
@@ -51,8 +52,20 @@ const listSchema = z
     return new Set(used).size === used.length;
   });
 
-/** 今のキー配置。 */
-export function createKeymapStore(storage: SongStorage | null = defaultStorage()) {
+/** コードとドラムの配置の保存先。 */
+const padKeymapKey = (kind: PlayKind) => `${KEYMAP_KEY}:${kind}`;
+
+/** 今のキー配置。弾き方ごとに、別に覚える。 */
+export function createKeymapStore(storage: SongStorage | null = defaultStorage(), kind: PlayKind = "note") {
+  if (kind !== "note") {
+    const { sounds, actions, defaults } = KEY_SETS[kind];
+    const allowed = new Set([...sounds, ...actions]);
+    const schema = z.record(
+      z.string().refine((code) => rejectReason(code) === null),
+      z.number().refine((slot) => allowed.has(slot)),
+    );
+    return createStore<Keymap>(storage, padKeymapKey(kind), defaults, (value) => schema.safeParse(value).data);
+  }
   return createStore<Keymap>(storage, KEYMAP_KEY, DEFAULT_KEYMAP, (value) => {
     if (!Array.isArray(value)) return keymapSchema.safeParse(value).data;
     // 機能が増える前の配置には、足りない機能を補う

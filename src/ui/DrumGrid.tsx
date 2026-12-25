@@ -1,18 +1,11 @@
 import { memo, useCallback } from "react";
-import { DRUM_SOUNDS, songSteps, type DrumSound, type Song } from "../core/song";
+import { DRUM_NAMES, DRUM_SOUNDS, songSteps, type DrumSound, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { DrumKitSelect } from "./DrumKitSelect";
 import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
-
-const DRUM_NAMES: Record<DrumSound, string> = {
-  kick: "バスドラム",
-  snare: "スネア",
-  hihat: "ハイハット",
-  clap: "クラップ",
-};
 
 /** 中身が変わった行だけを描き直す。pattern は、付いているステップが"1"の文字列。 */
 const DrumRow = memo(function DrumRow({ sound, row, pattern, cursorCol, onCursor, toggle }: {

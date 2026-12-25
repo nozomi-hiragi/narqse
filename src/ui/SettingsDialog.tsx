@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Engine } from "../core/types";
 import { slotOf } from "../live/keymap";
+import { PLAY_KINDS } from "../live/playKind";
 import {
   assignStroke,
   defaultShortcuts,
@@ -17,7 +18,7 @@ import {
 } from "../live/shortcuts";
 import { KeymapEditor } from "./KeymapEditor";
 import { PagesDialog, type DialogPage } from "./PagesDialog";
-import { keymapStore } from "./useKeymap";
+import { keymapStores } from "./useKeymap";
 import { isMac, shortcutsStore, useShortcuts } from "./useShortcuts";
 import "./settings.css";
 
@@ -117,7 +118,7 @@ function useShortcutEditor() {
       return;
     }
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    const pressed = { ...waiting, stroke, performs: plain && waiting.id !== "typing" && slotOf(event.code, keymapStore.get()) !== null };
+    const pressed = { ...waiting, stroke, performs: plain && waiting.id !== "typing" && PLAY_KINDS.some((kind) => slotOf(event.code, keymapStores[kind].get()) !== null) };
     setWaiting(null);
     const other = ownerOf(shortcutsStore.get(), stroke);
     if (other === null || other === waiting.id) return assign(pressed);
