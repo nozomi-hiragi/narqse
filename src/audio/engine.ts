@@ -1,6 +1,6 @@
 import {
   BEATS_PER_BAR, NOTE_PARTS, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
-  type DrumHit, type Note, type NotePart, type Pattern, type PatternId, type Song,
+  type DrumHit, type Note, type NotePart, type Pattern, type PatternId, type Pitch, type Song,
 } from "../core/song";
 import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
 import { CommandError, type Engine, type PlayMode } from "../core/types";
@@ -9,6 +9,7 @@ import { createMixer, type Mixer } from "./graph";
 import { audiblePosition, audibleStep, dropPassed, planSongSteps, stepSeconds, TICK_MS, type SongPosition } from "./timing";
 import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, prepareSounds, toAudioBuffer, type Voice } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
+import { warmSounds } from "./warm";
 
 const RESUME_TIMEOUT_MS = 1000;
 const START_DELAY_SEC = 0.05;
@@ -82,6 +83,8 @@ export interface Take {
 export interface TakeEngine extends Engine {
   /** 利用者の操作の中で呼び、音を出せる状態にしておく。 */
   unlock(): AudioContext;
+  /** 鍵盤で弾きそうな音とドラムの波形を先に作る。前の分は取りやめる。戻り値でも取りやめる。 */
+  warm(part: NotePart, pitches: readonly Pitch[]): () => void;
   /** 1小節のカウントのあと、曲を先頭から1周だけ鳴らす。 */
   startTake(): Promise<Take>;
 }
@@ -115,6 +118,7 @@ export function createEngine(
 
   const notify = () => listeners.forEach((listener) => listener());
   let preferred: PlayMode = "pattern";
+  let cancelWarm: (() => void) | undefined;
 
   /** 今の再生が、並びの通しか。録音の1周はいつもパターン1つ。 */
   const throughSong = (current: Session, song: Song) => !current.take && effectiveMode(preferred, song) === "song";
@@ -483,6 +487,11 @@ export function createEngine(
       const { ctx } = getGraph();
       void resume(ctx);
       return ctx;
+    },
+    warm(part, pitches) {
+      cancelWarm?.();
+      const song = getSong();
+      return (cancelWarm = warmSounds(getGraph().ctx, soundOf(song, part), pitches, song.drumKit));
     },
     isPlaying: () => session !== undefined,
     subscribe(listener) {
