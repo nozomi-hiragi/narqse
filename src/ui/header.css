@@ -5,6 +5,7 @@
 .header .logo small { font-size: 10px; color: var(--muted); font-weight: normal; }
 .header-status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .header .header-song { flex: 0 1 auto; min-width: 0; max-width: 20em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 10px; font-size: 13px; }
+.header .header-update { padding: 2px 10px; border-color: var(--play); font-size: 12px; white-space: nowrap; }
 .header .save { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .header .save-failed { color: var(--danger); font-weight: bold; }
 

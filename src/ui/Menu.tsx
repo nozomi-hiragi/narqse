@@ -22,6 +22,8 @@ export interface Menu {
   /** 記号だけのメニュー名の読み上げ。 */
   name?: string;
   marked?: boolean;
+  /** 知らせがあるときの読み上げ。角に点を出す。 */
+  notice?: string;
   entries: readonly MenuEntry[];
 }
 
@@ -159,7 +161,7 @@ export function MenuBar({ menus, label }: { menus: readonly Menu[]; label: strin
           className="menu-title"
           aria-haspopup="menu"
           aria-expanded={open === at}
-          aria-label={menu.name ? `${menu.name}${menu.marked ? "（接続中）" : ""}` : undefined}
+          aria-label={menu.name ? `${menu.name}${menu.marked ? "（接続中）" : ""}${menu.notice ? `（${menu.notice}）` : ""}` : undefined}
           tabIndex={at === Math.min(current, menus.length - 1) ? 0 : -1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
@@ -171,6 +173,7 @@ export function MenuBar({ menus, label }: { menus: readonly Menu[]; label: strin
           }}
         >
           {menu.label}
+          {menu.notice && <span className="menu-notice" aria-hidden="true" />}
           {menu.marked && (
             <span className="menu-mark">
               <span aria-hidden="true">✓</span>
