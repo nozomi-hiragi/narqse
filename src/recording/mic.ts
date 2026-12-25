@@ -34,6 +34,26 @@ function loadWorklet(ctx: AudioContext): Promise<void> {
   return loaded;
 }
 
+/** マイクの音をWorkletにつなぐ。音は port に届く。close で外す（マイクは止めない）。 */
+export async function connectMic(ctx: AudioContext, stream: MediaStream): Promise<{ port: MessagePort; close(): void }> {
+  await loadWorklet(ctx);
+  const source = ctx.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(ctx, "narqse-capture", {
+    channelCount: 1,
+    channelCountMode: "explicit",
+  });
+  // 処理が回るように出口へつなぐ。Workletは何も出さないので、音は聞こえない。
+  source.connect(node).connect(ctx.destination);
+  return {
+    port: node.port,
+    close() {
+      node.port.onmessage = null;
+      source.disconnect();
+      node.disconnect();
+    },
+  };
+}
+
 /**
  * カウントから曲の1周が終わるまで、マイクの音を onChunk に渡す。中断されたら reject する。
  * 返す start は、曲の先頭の声が届く時刻（Contextの秒）。
@@ -55,25 +75,10 @@ export async function captureTake({ engine, stream, abort, what, options, extraS
   onBeat(beat: number): void;
 }): Promise<{ take: Take; start: number }> {
   const ctx = engine.unlock();
-  await loadWorklet(ctx);
-  abort.signal.throwIfAborted();
-
-  const source = ctx.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(ctx, "narqse-capture", {
-    channelCount: 1,
-    channelCountMode: "explicit",
-  });
-  // 処理が回るように出口へつなぐ。Workletは何も出さないので、音は聞こえない。
-  source.connect(node).connect(ctx.destination);
-
-  const cleanups: (() => void)[] = [
-    () => {
-      node.port.onmessage = null;
-      source.disconnect();
-      node.disconnect();
-    },
-  ];
+  const mic = await connectMic(ctx, stream);
+  const cleanups: (() => void)[] = [mic.close];
   try {
+    abort.signal.throwIfAborted();
     const take = await engine.startTake(options);
     // 待つ間にやめたときは、始まった再生も止める。
     if (abort.signal.aborted) engine.stop();
@@ -112,7 +117,7 @@ export async function captureTake({ engine, stream, abort, what, options, extraS
         abort.signal.removeEventListener("abort", onAbort);
         finish?.removeEventListener("abort", onFinish);
       });
-      node.port.onmessage = ({ data }: MessageEvent<Chunk>) => {
+      mic.port.onmessage = ({ data }: MessageEvent<Chunk>) => {
         onChunk(data);
         if (data.frame + data.samples.length >= endFrame) resolve();
       };

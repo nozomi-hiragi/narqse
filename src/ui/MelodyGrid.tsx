@@ -1,15 +1,19 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import {
   BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PARTS, NOTE_PART_NAMES, isBlackKey, notesOverlap, pitchName, solfege,
   songSteps, type Note, type NotePart, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
+import type { PitchListener } from "../hum/listener";
 import { countOutside, fitRange, MAX_LOW, MIN_LOW, rangePitches, revealAdded } from "../live/melodyRange";
+import { midiToPitch } from "../live/pitch";
 import type { Act } from "./App";
 import {
-  Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
+  Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { editorStore, useCompact } from "./layoutState";
+import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
+import { useStore } from "./store";
 import { runUiAction } from "./uiActions";
 import { useMajorOnly } from "./useMajorOnly";
 
@@ -19,7 +23,8 @@ const LONG_PRESS_MS = 350;
 const SLOP_PX = 10;
 interface Drag {
   pointerId: number;
-  pitch: Pitch;
+  /** 入れる高さ。音程モードでまだ何も拾っていなければnull。 */
+  pitch: Pitch | null;
   start: number;
   end: number;
   /** 音符の上で押し始めたら、離したときに消す。 */
@@ -51,7 +56,7 @@ function stepFromPointer(event: PointerEvent<HTMLElement>, steps: number): numbe
  * previewStart は、この行に仮表示がなければ-1。
  */
 const MelodyRow = memo(function MelodyRow({
-  pitch, row, steps, notes, other, previewStart, previewLength, cursorCol, onCursor, handlers,
+  pitch, row, steps, notes, other, previewStart, previewLength, cursorCol, onCursor, handlers, lit,
 }: {
   pitch: Pitch;
   row: number;
@@ -63,6 +68,8 @@ const MelodyRow = memo(function MelodyRow({
   cursorCol: number;
   onCursor(row: number, col: number): void;
   handlers: RowHandlers;
+  /** 音程モードで拾っている行は live、声が途切れた最後の行は last。 */
+  lit?: "live" | "last";
 }) {
   const parse = (joined: string): Note[] =>
     joined
@@ -80,7 +87,7 @@ const MelodyRow = memo(function MelodyRow({
   });
 
   return (
-    <div className={isBlackKey(pitch) ? "row black" : pitch.startsWith("C") ? "row octave" : "row"}>
+    <div className={isBlackKey(pitch) ? "row black" : pitch.startsWith("C") ? "row octave" : "row"} data-lit={lit}>
       <div className="label">
         {solfege(pitch)} <small>{pitch}</small>
       </div>
@@ -149,8 +156,7 @@ function reveal(scroller: HTMLElement, rows: readonly Pitch[], notes: readonly N
   const middle = rangePitches(low).filter((pitch) => pitch.startsWith("C") && !isBlackKey(pitch)).slice(1, 3);
   const at = found.length > 0 ? found : middle.map((pitch) => rows.indexOf(pitch));
   const center = ((Math.min(...at) + Math.max(...at) + 1) / 2) * (body.offsetHeight / rows.length);
-  // body.offsetTop は、上に残る目盛りの高さ
-  scroller.scrollTop = center - (scroller.clientHeight - body.offsetTop) / 2;
+  scroller.scrollTop = center - (scroller.clientHeight - bodyTop(scroller, body)) / 2;
 }
 
 /** その高さの音符を、行に渡す文字列にする。 */
@@ -162,7 +168,7 @@ function rowNotes(notes: readonly Note[], pitch: Pitch): string {
 }
 
 /** メロディとベースの打ち込み画面。part の列を打ち込み、もう一方は薄く出す。 */
-export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
+export function MelodyGrid({ song, part, engine, playing, act, songKey, listener }: {
   song: Song;
   part: NotePart;
   engine: Engine;
@@ -170,6 +176,7 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
   act: Act;
   /** 曲やパターンが替わると変わる値。 */
   songKey: string;
+  listener: PitchListener;
 }) {
   const steps = songSteps(song);
   const compact = useCompact();
@@ -191,11 +198,23 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
     setView({ key: viewKey, notes, low: dragRef.current ? view.low : revealAdded(view.low, view.notes, notes) });
   }
   const { low } = view;
-  // 黒鍵の行でも、音符があるものは隠さない
+  // 音程モード。光っている行と、タップで入る高さは同じ値を使う
+  const heard = useSyncExternalStore(listener.subscribe, listener.getState);
+  const octave = useStore(octaveStore);
+  const picking = heard.phase !== "off";
+  const lit = heard.note === null ? null : midiToPitch(heard.note + 12 * octave);
+  const pickRef = useRef({ picking, lit });
+  pickRef.current = { picking, lit };
+  const [missed, setMissed] = useState(0);
+  const endMissed = useCallback(() => setMissed(0), []);
+  const shownLit = usePickFollow(scrollRef, lit, low, Number(majorOnly), (move) =>
+    setView((current) => (move(current.low) === current.low ? current : { ...current, low: move(current.low) })),
+  );
+  // 黒鍵の行でも、音符があるものや光っているものは隠さない
   // 画面では高い音を上に置く
   const all = [...rangePitches(low)].reverse();
   const rows = majorOnly
-    ? all.filter((pitch) => !isBlackKey(pitch) || [...notes, ...others].some((note) => note.pitch === pitch))
+    ? all.filter((pitch) => !isBlackKey(pitch) || pitch === shownLit || [...notes, ...others].some((note) => note.pitch === pitch))
     : all;
   const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
   const [drag, setDragState] = useState<Drag | null>(null);
@@ -245,9 +264,12 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
   const add = useCallback(
     async (note: Note) => {
       const target = partRef.current;
-      if (await act("add_note", { ...note, part: target })) engine.previewNote(note.pitch, target);
+      // 音程モードでは、試聴の音もマイクが拾うので鳴らさない
+      if (await act("add_note", { ...note, part: target }) && listener.getState().phase === "off") {
+        engine.previewNote(note.pitch, target);
+      }
     },
-    [act, engine],
+    [act, engine, listener],
   );
 
   // 行を描き直さないように、中の関数は最初の1回だけ作る（act と engine は変わらない）
@@ -262,7 +284,9 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
         const touch = event.pointerType !== "mouse";
         // 指の場合は、ブラウザが自動でつかむ。つかみ直すと lostpointercapture が届いて取り消される
         if (!touch) event.currentTarget.setPointerCapture(pointerId);
-        setDrag({ pointerId, pitch, start: step, end: step, removing, waiting: touch, x, y });
+        // 音程モードで空いたマスを押したら、押した行ではなく、この瞬間に光っている高さ
+        const { picking, lit } = pickRef.current;
+        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, waiting: touch, x, y });
         if (!touch || removing) return;
         longPress.current = setTimeout(() => {
           const current = dragRef.current;
@@ -284,7 +308,8 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
         const current = dragRef.current;
         if (!current || current.pointerId !== event.pointerId) return;
         setDrag(null);
-        if (current.removing) remove(current.pitch, current.start);
+        if (current.pitch === null) setMissed((count) => count + 1);
+        else if (current.removing) remove(current.pitch, current.start);
         else void add({ pitch: current.pitch, start: current.start, length: current.end - current.start + 1 });
       },
       // スクロールに切り替わったときなどは、何も置かずに仮表示を消す
@@ -354,6 +379,21 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
           <span className="range-text">{range[0]}〜{range.at(-1)}</span>
           {rangeButton(1)}
         </div>
+        <button
+          type="button"
+          className="pick-toggle"
+          aria-pressed={picking}
+          aria-label="音程モード"
+          data-hint="声や楽器の高さの行が光ります。空いたマスを押すと、光っている高さで入ります。"
+          onClick={(event) => {
+            if (event.detail !== 0) event.currentTarget.blur();
+            // 待たずに呼ぶ（iPhoneは、操作の中でしかマイクと音を扱えない）
+            if (picking) listener.stop();
+            else void listener.start();
+          }}
+        >
+          音程<span className="wide">モード</span>
+        </button>
         <label className="control">
           <span>音色</span>
           <select value={part === "bass" ? song.bassSound : song.melodySound} onChange={(event) => void chooseSound(event.target.value)}>
@@ -387,6 +427,7 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
           音符を押すと消えます。
         </span>
       </div>
+      <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} />
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
           <Ruler steps={steps} />
@@ -412,6 +453,7 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
                   cursorCol={cursorCol(row)}
                   onCursor={onCursor}
                   handlers={handlers}
+                  lit={picking && pitch === lit ? (heard.live ? "live" : "last") : undefined}
                 />
               );
             })}

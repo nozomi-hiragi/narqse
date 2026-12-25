@@ -2,7 +2,7 @@
 import type { PitchFrame, SungNote } from "./model";
 
 /** スマホのマイクは小さく届くので、下限はごく低くする。 */
-const FLOOR = 0.0005;
+export const FLOOR = 0.0005;
 const HOP = 0.01;
 /** 以下の長さは、約10ミリ秒のフレームの数。 */
 const MAX_GAP = 2;

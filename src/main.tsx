@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "../qizu/app/client";
 import { openWebSocket } from "../qizu/app/websocket";
 import { audition } from "./hum/audition";
+import { createPitchListener } from "./hum/listener";
 import { createHumSession } from "./hum/session";
 import { openSongLibrary } from "./storage/library";
 import { cleanupRecordings, recordingLibrary } from "./storage/recordings";
@@ -21,6 +22,7 @@ const engine = createEngine(playing);
 history.subscribe(() => engine.songChanged(playing()));
 audition.subscribe(() => engine.songChanged(playing()));
 const hum = createHumSession({ engine });
+const pitch = createPitchListener({ engine });
 
 const commands = createCommands({ history, transport: engine });
 // AIからの変更は、1つずつ元に戻せるようにまとめない
@@ -33,11 +35,20 @@ const songs = library.connect({
     if (recorder.getState().phase === "saving") throw new Error("録音を保存しています。終わってからもう一度選んでください");
     recorder.cancel();
     hum.cancel();
+    pitch.stop();
     engine.stop();
   },
 });
 void cleanupRecordings(recordingLibrary, history.getSong(), library.storage);
 const recorder = createRecorder({ engine, history, library: recordingLibrary });
+// マイクを使う機能は1つずつ。声の録音か鼻歌の入力が始まったら、音程モードは切る
+recorder.subscribe(() => {
+  if (recorder.getState().phase !== "idle") pitch.stop();
+});
+hum.subscribe(() => {
+  const { phase } = hum.getState();
+  if (phase !== "idle" && phase !== "done") pitch.stop();
+});
 const client = createClient({ app: "narqse", tools: aiCommands, transport: openWebSocket });
 const pwa = startPwa({ autosave: songs, engine, recorder });
 
@@ -53,6 +64,7 @@ createRoot(root).render(
       songs={songs}
       recorder={recorder}
       hum={hum}
+      pitch={pitch}
       client={client}
       pwa={pwa}
       run={(name, input) => callCommand(commands, name, input)}

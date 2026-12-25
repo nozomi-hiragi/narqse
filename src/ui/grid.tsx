@@ -254,3 +254,8 @@ export function useRovingGrid(rows: number, cols: number) {
   };
   return { cursorCol, onCursor, gridProps: { onKeyDown, onMouseDown } };
 }
+
+/** 縦にスクロールしても上に残る、目盛りの高さ。offsetTop は、ドラムと並ぶ表示では基準が変わるので使わない。 */
+export function bodyTop(scroller: HTMLElement, body: HTMLElement): number {
+  return body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}

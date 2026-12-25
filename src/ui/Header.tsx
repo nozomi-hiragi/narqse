@@ -4,6 +4,7 @@ import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { Engine, SaveStatus } from "../core/types";
+import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
 import type { Pwa } from "../pwa/start";
 import type { SongLibrary } from "../storage/library";
@@ -14,7 +15,7 @@ import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
 import { HumDialog } from "./HumDialog";
 import { InstallDialog } from "./InstallDialog";
-import { PANEL_NAMES, PANELS, panelStore, useCompact, useTouchScreen } from "./layoutState";
+import { editorStore, PANEL_NAMES, PANELS, panelStore, SHORT_QUERY, useCompact, useTouchScreen } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
@@ -45,6 +46,7 @@ interface Props {
   songs: SongLibrary;
   pwa: Pwa;
   hum: HumSession;
+  pitch: PitchListener;
   onError(message: string | null): void;
 }
 
@@ -54,7 +56,7 @@ const blur = (event: MouseEvent<HTMLElement>) => {
 };
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
-export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, hum, onError }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, hum, pitch, onError }: Props) {
   const compact = useCompact();
   const touchScreen = useTouchScreen();
   const { name: songName } = useSyncExternalStore(
@@ -73,6 +75,14 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     () => pwa.installer.getWay(),
   );
   const panel = useStore(panelStore);
+  const picking = useSyncExternalStore(pitch.subscribe, () => pitch.getState().phase !== "off");
+  const togglePicking = () => {
+    if (picking) return pitch.stop();
+    // メロディのマス目を出してから使う
+    if (editorStore.get() === "drums") editorStore.set("melody");
+    if (window.matchMedia(SHORT_QUERY).matches) panelStore.set("none");
+    void pitch.start();
+  };
   const [majorOnly, setMajorOnly] = useMajorOnly();
   const exporting = useExportWav(song, onError);
   const settingsRef = useRef<HTMLDialogElement>(null);
@@ -100,6 +110,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     separator,
     call("お手本から選ぶ…", "presets"),
     call("鼻歌で入力…", "hum"),
+    { label: "音程モード", checked: picking, run: togglePicking },
     { label: "パターンを増やす", disabled: song.otherPatterns.length + 1 >= PATTERN_IDS.length, run: () => void act("add_pattern") },
     separator,
     {
