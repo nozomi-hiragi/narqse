@@ -111,3 +111,87 @@ describe("弾くときのキー", () => {
     ]);
   });
 });
+
+describe("押している間だけ", () => {
+  const down = (input: ReturnType<typeof createKeyInput>, code: string, extra: Partial<KeyStroke> = {}, keymap = KEYMAP) =>
+    input.keydown(stroke(code, extra), keymap, "hold");
+  const up = (input: ReturnType<typeof createKeyInput>, code: string, shiftKey = false) =>
+    input.keyup({ code, shiftKey });
+
+  it("押している間だけ効く。左右同時は足し合わせ、くり返しでは増えない", () => {
+    const input = createKeyInput();
+    down(input, "ShiftLeft");
+    down(input, "ShiftLeft", { repeat: true });
+    expect(input.offset()).toBe(-12);
+    down(input, "ShiftRight");
+    expect(input.offset()).toBe(0);
+    up(input, "ShiftLeft", true);
+    expect(input.offset()).toBe(12);
+    up(input, "ShiftRight");
+    expect(input.offset()).toBe(0);
+    // Shift以外のキーも同じ
+    down(input, "Period");
+    down(input, "Period", { repeat: true });
+    expect(input.offset()).toBe(1);
+    up(input, "Period");
+    expect(input.offset()).toBe(0);
+  });
+  it("鳴っている音は、高さを戻したあとも同じキーで離せる", () => {
+    const input = createKeyInput();
+    down(input, "ShiftRight");
+    expect(down(input, "KeyZ", SHIFT).pitch).toBe("C4");
+    expect(up(input, "ShiftRight")).toEqual(["ShiftRight"]);
+    expect(up(input, "KeyZ")).toEqual(["KeyZ"]);
+    expect(down(input, "KeyZ").pitch).toBe("C3");
+  });
+  it("Shiftを押したままの数字と記号も、同じキーの音に高さを足す", () => {
+    const keymap = assignKey(KEYMAP, 30, "Slash").keymap;
+    const input = createKeyInput();
+    down(input, "ShiftRight", {}, keymap);
+    expect(down(input, "Digit1", SHIFT, keymap)).toMatchObject({ used: true, base: "D5", pitch: "D6" });
+    expect(down(input, "Slash", SHIFT, keymap)).toMatchObject({ used: true, base: "F#5", pitch: "F#6" });
+  });
+  it("keyupが届かなくても、shiftKeyがfalseのイベントや解除で戻る", () => {
+    const input = createKeyInput();
+    down(input, "ShiftLeft");
+    down(input, "Period", SHIFT);
+    down(input, "KeyZ");
+    // Shiftだけ離れたとみなす
+    expect(input.offset()).toBe(1);
+    input.releaseHolds();
+    expect(input.offset()).toBe(0);
+    down(input, "ShiftLeft");
+    expect(input.releaseShifts()).toEqual(["ShiftLeft"]);
+    expect(input.offset()).toBe(0);
+    down(input, "Period");
+    down(input, "Period", { repeat: true });
+    input.releaseHolds();
+    down(input, "Period", { repeat: true });
+    expect(input.offset()).toBe(0);
+  });
+  it("もとの高さに足す。元の高さに戻すキーは、もとの高さだけを0にする", () => {
+    const input = createKeyInput();
+    input.setOffset(12);
+    down(input, "Period");
+    expect([input.offset(), input.base()]).toEqual([13, 12]);
+    input.setOffset(input.base() - 12);
+    expect(input.offset()).toBe(1);
+    input.setOffset(12);
+    expect(down(input, "Backspace").reset).toBe(true);
+    input.resetOffset("Backspace");
+    expect([input.offset(), input.base()]).toEqual([1, 0]);
+  });
+  it("±24の端でも、離すと正しく戻る", () => {
+    const input = createKeyInput();
+    input.setOffset(24);
+    down(input, "ShiftRight");
+    expect(input.offset()).toBe(24);
+    up(input, "ShiftRight");
+    expect(input.offset()).toBe(24);
+    input.setOffset(-18);
+    down(input, "ShiftLeft");
+    expect(input.offset()).toBe(-24);
+    up(input, "ShiftLeft");
+    expect(input.offset()).toBe(-18);
+  });
+});

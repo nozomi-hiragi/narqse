@@ -22,7 +22,7 @@ import { blackStyle } from "./blackKey";
 import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
 import { useStore } from "./store";
 import { runUiAction, useUiAction } from "./uiActions";
-import { keymapStore, useKeymap, useKeyName } from "./useKeymap";
+import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useThrough } from "./useThrough";
 import "./keyboard.css";
@@ -43,10 +43,18 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [input] = useState(createKeyInput);
   const [offset, setOffset] = useState(0);
   const shown = narrow ? windowPitches(start) : offsetPitches(offset);
-  const changeOffset = (next: number) => {
-    input.setOffset(next);
+  const { press } = useKeyboardView();
+  const changeOffset = (semitones: number) => {
+    input.setOffset(input.base() + semitones);
     setOffset(input.offset());
   };
+  // 押している間だけのキーを、離したことにする
+  const releaseHolds = () => {
+    input.releaseHolds();
+    setOffset(input.offset());
+  };
+  useEffect(releaseHolds, [input, keymap, press]);
+  useUiAction("keys-release", releaseHolds);
   // 「元の高さに戻す」はここにまとめる。キー、ボタン、モードの終了で使う
   const resetPitch = (code?: string) => {
     input.resetOffset(code);
@@ -98,6 +106,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     if (on) return;
     player.releasePrefix("key:");
     input.releaseShifts();
+    input.releaseHolds();
     resetPitch();
   };
 
@@ -105,7 +114,15 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     const onKeyDown = (event: KeyboardEvent) => {
       if (!latest.current.typing) return;
       // ⌘を押している間は他のキーのkeyupが届かないことがあるので、先に離す
-      if (event.key === "Meta") player.releasePrefix("key:");
+      if (event.key === "Meta") {
+        player.releasePrefix("key:");
+        releaseHolds();
+      }
+      // Shiftが押されていないなら、keyupを取りこぼしていても離したことにする
+      if (!event.shiftKey) {
+        for (const code of input.releaseShifts()) player.release(`key:${code}`);
+        setOffset(input.offset());
+      }
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(TYPING) || document.querySelector("dialog[open]")) return;
       // 日本語入力中でも弾けるように、isComposingは見ずに event.code で判定する
@@ -113,7 +130,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         changeTyping(false);
         return;
       }
-      const { used, pitch, reset, released } = input.keydown(event, keymapStore.get());
+      const { used, pitch, reset, released } = input.keydown(event, keymapStore.get(), keyboardStore.get().press);
       for (const code of released) player.release(`key:${code}`);
       if (reset) resetPitch(event.code);
       else setOffset(input.offset());
@@ -130,18 +147,20 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     };
     const onKeyUp = (event: KeyboardEvent) => {
       for (const code of input.keyup(event)) player.release(`key:${code}`);
+      setOffset(input.offset());
     };
     const releaseAll = () => player.releaseAll();
     // 画面を離れるとShiftのkeyupが届かないので、離したことにする
     const onBlur = () => {
       input.releaseShifts();
+      releaseHolds();
       releaseAll();
     };
     const onVisibility = () => {
       if (document.hidden) onBlur();
     };
     window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);
     const unsubscribe = engine.subscribe(() => {
@@ -151,7 +170,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
@@ -233,9 +252,9 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         {(typing || !narrow) && (
           <span className="keyboard-offset" role="group" aria-label="弾く高さ">
             高さ
-            <OffsetButton title="1オクターブ下げる" onPress={() => changeOffset(offset - 12)}>▼</OffsetButton>
+            <OffsetButton title="1オクターブ下げる" onPress={() => changeOffset(-12)}>▼</OffsetButton>
             <OffsetButton title="元の高さに戻す" onPress={() => resetPitch()}>{offsetLabel(offset)}</OffsetButton>
-            <OffsetButton title="1オクターブ上げる" onPress={() => changeOffset(offset + 12)}>▲</OffsetButton>
+            <OffsetButton title="1オクターブ上げる" onPress={() => changeOffset(12)}>▲</OffsetButton>
           </span>
         )}
         <BenderControl engine={engine} typing={typing} />

@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { isBlackKey, KEY_PITCHES, pitchName, solfege } from "../core/song";
 import { capRejectReason, keyPositions, offBoardCodes, type KeyboardKind, type Stagger } from "../live/keyboards";
 import { ACTIONS, NOTE_SLOTS, SLOT_NAMES, slotOf, type Keymap } from "../live/keymap";
@@ -23,7 +23,9 @@ export interface KeymapViewProps {
 }
 
 /** 音の鍵盤と、機能の札。 */
-export function KeymapNotes({ keymap, name, selectedSlot, start, pickSlot }: KeymapViewProps) {
+export function KeymapNotes({
+  keymap, name, selectedSlot, start, pickSlot, children,
+}: KeymapViewProps & { children?: ReactNode }) {
   return (
     <>
       <div className="keymap-scroll">
@@ -51,24 +53,27 @@ export function KeymapNotes({ keymap, name, selectedSlot, start, pickSlot }: Key
           })}
         </div>
       </div>
-      <div className="keymap-actions" role="group" aria-label="高さを変える機能">
-        {ACTIONS.map((action, index) => {
-          const slot = NOTE_SLOTS + index;
-          const code = keymap[slot]!;
-          return (
-            <button
-              key={action.name}
-              type="button"
-              data-empty={code === null}
-              aria-pressed={selectedSlot === slot}
-              onPointerDown={start({ slot })}
-              onClick={() => pickSlot(slot)}
-            >
-              {action.name}
-              <kbd>{code === null ? "なし" : name(code)}</kbd>
-            </button>
-          );
-        })}
+      <div className="keymap-action-row">
+        <div className="keymap-actions" role="group" aria-label="高さを変える機能">
+          {ACTIONS.map((action, index) => {
+            const slot = NOTE_SLOTS + index;
+            const code = keymap[slot]!;
+            return (
+              <button
+                key={action.name}
+                type="button"
+                data-empty={code === null}
+                aria-pressed={selectedSlot === slot}
+                onPointerDown={start({ slot })}
+                onClick={() => pickSlot(slot)}
+              >
+                {action.name}
+                <kbd>{code === null ? "なし" : name(code)}</kbd>
+              </button>
+            );
+          })}
+        </div>
+        {children}
       </div>
     </>
   );

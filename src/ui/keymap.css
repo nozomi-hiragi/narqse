@@ -24,7 +24,12 @@ dialog.keymap p { margin: 4px 0; font-size: 14px; }
 .keymap .keymap-piano button[data-empty="true"], .keymap .keymap-actions button[data-empty="true"] { border: 2px dashed var(--drum); }
 .keymap .keymap-piano button[aria-pressed="true"], .keymap .keymap-actions button[aria-pressed="true"] { border: 3px solid var(--play); background: var(--play); color: var(--on-accent); }
 
-.keymap-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+/* 機能の札の右に、上げ下げのキーの効き方。入らないときは下の行の右へ折り返す */
+.keymap-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0; }
+.keymap-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.keymap-press { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; margin-left: auto; font-size: 13px; }
+.keymap-press button { padding: 2px 10px; font-size: 13px; }
+.keymap-press button[aria-pressed="true"] { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
 .keymap-actions button { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-color: var(--recording); font-size: 13px; }
 .keymap-actions kbd { padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
+import type { PressMode } from "../live/keyInput";
 import { ACTIONS, keymapGuide, NOTE_SLOTS, type Keymap } from "../live/keymap";
-import { useKeymap, useKeyName } from "./useKeymap";
+import { useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { runUiAction, useUiAction } from "./uiActions";
 import "./help.css";
 
@@ -41,7 +42,7 @@ const USAGE: readonly { title: string; text: string }[] = [
   },
   {
     title: "鍵盤で弾いて記録する",
-    text: "下の「鍵盤」タブで「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。鍵盤の「高さ」の▼▲で、低い音や高い音の鍵盤に変えられます（せまい画面では右上の◀▶です）。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」（「ヘルプ」メニューにもあります）で変えられます。キーボードの絵（US（英字）かJIS（日本語）と、キーのずれ方（横ずれ、縦ずれ（左右分割）、ずれなし）を選べます）のキーへ音をドラッグするか、音を押してから置きたいキーを押します。音の高さを上げ下げする機能と元の高さに戻す機能も、同じように好きなキーに置けます（はじめは左Shiftで1オクターブ下げ、右Shiftで上げ、Backspaceで元に戻ります）。",
+    text: "下の「鍵盤」タブで「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。鍵盤の「高さ」の▼▲で、低い音や高い音の鍵盤に変えられます（せまい画面では右上の◀▶です）。パソコンのキーで弾くときは「キーボードで弾く」を押してモードをオンにします。使うキーは「キー配置を変える」（「ヘルプ」メニューにもあります）で変えられます。キーボードの絵（US（英字）かJIS（日本語）と、キーのずれ方（横ずれ、縦ずれ（左右分割）、ずれなし）を選べます）のキーへ音をドラッグするか、音を押してから置きたいキーを押します。音の高さを上げ下げする機能と元の高さに戻す機能も、同じように好きなキーに置けます（はじめは左Shiftで1オクターブ下げ、右Shiftで上げ、Backspaceで元に戻ります）。上げ下げのキーの効き方は、配置の画面で「押すたびに変える」か「押している間だけ」を選べます。Windowsでは、Shiftを5回続けて押すと「固定キー機能」、右Shiftを8秒押し続けると「フィルターキー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。",
   },
   {
     title: "弾きながら音を変える（ベンダー）",
@@ -85,6 +86,7 @@ function shortcutGroups(
   mac: boolean,
   keymap: Keymap,
   name: (code: string) => string,
+  press: PressMode,
 ): readonly { title: string; rows: readonly Shortcut[] }[] {
   const mod = mac ? "⌘" : "Ctrl";
   const shift = mac ? "⇧" : "Shift";
@@ -118,9 +120,10 @@ function shortcutGroups(
           action: `${sound}を弾く`,
           keys: keys.map((key) => [key]),
         })) ?? [{ action: "弾く", keys: [["画面の鍵盤に出ている文字のキー"]] }]),
-        ...ACTIONS.flatMap(({ name: action }, index) => {
+        ...ACTIONS.flatMap(({ name: action, effect }, index) => {
           const code = keymap[NOTE_SLOTS + index];
-          return code ? [{ action, keys: [[name(code)]] }] : [];
+          const held = press === "hold" && effect.type === "shift" ? "（押している間）" : "";
+          return code ? [{ action: `${action}${held}`, keys: [[name(code)]] }] : [];
         }),
         { action: "モードを終える", keys: [["Esc"]] },
       ],
@@ -149,7 +152,8 @@ export function HelpDialog() {
   const bodyRef = useRef<HTMLDivElement>(null);
   const keymap = useKeymap();
   const name = useKeyName();
-  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform), keymap, name);
+  const { press } = useKeyboardView();
+  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform), keymap, name, press);
 
   const open = () => {
     dialogRef.current?.showModal();

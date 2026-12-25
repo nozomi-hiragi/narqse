@@ -62,9 +62,9 @@ describe("キーボードの見せ方の保存", () => {
   it("選んでいなければ言語で決め、選んだら残る", () => {
     const storage = memory();
     const store = createKeyboardStore(storage, "ja-JP");
-    expect(store.get()).toEqual({ kind: "jis", stagger: "row" });
-    store.set({ kind: "us", stagger: "grid" });
-    expect(createKeyboardStore(storage, "ja").get()).toEqual({ kind: "us", stagger: "grid" });
+    expect(store.get()).toEqual({ kind: "jis", stagger: "row", press: "step" });
+    store.set({ kind: "us", stagger: "grid", press: "hold" });
+    expect(createKeyboardStore(storage, "ja").get()).toEqual({ kind: "us", stagger: "grid", press: "hold" });
   });
   it("無い項目や壊れた項目だけ、初期値にする", () => {
     const load = (raw: string) => {
@@ -72,8 +72,9 @@ describe("キーボードの見せ方の保存", () => {
       storage.setItem(KEYBOARD_KEY, raw);
       return createKeyboardStore(storage, "en-US").get();
     };
-    expect(load('{"stagger":"column"}')).toEqual({ kind: "us", stagger: "column" });
-    expect(load('{"kind":"jis","stagger":"wave"}')).toEqual({ kind: "jis", stagger: "row" });
-    for (const raw of ["{", '"jis"', "null"]) expect(load(raw)).toEqual({ kind: "us", stagger: "row" });
+    expect(load('{"stagger":"column"}')).toEqual({ kind: "us", stagger: "column", press: "step" });
+    expect(load('{"kind":"jis","stagger":"wave","press":"hold"}')).toEqual({ kind: "jis", stagger: "row", press: "hold" });
+    expect(load('{"press":"toggle"}')).toEqual({ kind: "us", stagger: "row", press: "step" });
+    for (const raw of ["{", '"jis"', "null"]) expect(load(raw)).toEqual({ kind: "us", stagger: "row", press: "step" });
   });
 });
