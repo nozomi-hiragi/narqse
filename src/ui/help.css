@@ -1,0 +1,21 @@
+/* 見た目は「AIとつなぐ」の画面にそろえる */
+.help { box-sizing: border-box; width: min(34rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overflow: hidden; overflow-wrap: anywhere; }
+/* 閉じている間まで表示されないよう、並べ方は開いているときだけ指定する */
+.help[open] { display: flex; flex-direction: column; }
+.help::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.help-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
+.help h2 { margin: 0; font-size: 18px; }
+.help-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; }
+.help-body:focus-visible { outline-offset: -3px; }
+.help h3 { margin: 16px 0 6px; font-size: 15px; }
+.help h3:first-child { margin-top: 4px; }
+.help h4 { margin: 10px 0 2px; font-size: 14px; }
+.help p { margin: 0; }
+.help ol { margin: 0; padding-left: 1.4em; }
+.help table { width: 100%; margin-bottom: 12px; border-collapse: collapse; font-size: 14px; }
+.help caption { padding: 4px 0; text-align: left; font-weight: bold; }
+.help th, .help td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: normal; }
+.help thead th { font-size: 12px; color: var(--muted); }
+.help td { width: 45%; line-height: 1.9; }
+.help-combo { white-space: nowrap; }
+.help kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1px solid var(--beat); border-radius: 4px; background: var(--bg); font: 12px/1.7 system-ui, sans-serif; text-align: center; }

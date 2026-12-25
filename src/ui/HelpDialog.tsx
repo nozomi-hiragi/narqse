@@ -1,0 +1,158 @@
+import { useEffect, useRef } from "react";
+import "./help.css";
+
+const USAGE: readonly { title: string; text: string }[] = [
+  { title: "音を鳴らす", text: "「再生」を押すと、曲がくり返し流れます。速さは「テンポ」、大きさは「音量」で変えます。" },
+  { title: "ドラムを置く", text: "ドラムのマスを押すと音が入ります。もう一度押すと消えます。" },
+  {
+    title: "メロディを置く・伸ばす・消す",
+    text: "空いたマスを押すと音符が置けます。そのまま右へドラッグすると長くなり、置いた音符を押すと消えます。",
+  },
+  {
+    title: "鍵盤で弾いて記録する",
+    text: "「弾いた音を記録」を押して鍵盤を弾くと、音がマス目に入ります。終わるときは、もう一度押します。",
+  },
+  {
+    title: "声を録音する",
+    text: "「録音する」を押してマイクを許可すると、4つ数えたあとに1周分を録ります。自分の声だけが入るように、イヤホンで聞きながら録るのがおすすめです。録った声は、このブラウザの外へは送りません。",
+  },
+  {
+    title: "間違えたとき",
+    text: "「元に戻す」で取り消せて、「やり直す」で元どおりになります。ページを開き直すと、それより前には戻せません。",
+  },
+  {
+    title: "保存",
+    text: "曲はこのブラウザの中に自動で保存され、別のブラウザやPCには移りません。サイトのデータを消すと、曲も消えます。",
+  },
+  { title: "WAVで書き出す", text: "「WAVで書き出す」を押すと、曲を2周分くり返した音のファイルができます。" },
+  { title: "AIとつなぐ", text: "「AIとつなぐ」を押して画面の手順どおりに進めると、AIに曲作りを手伝ってもらえます。" },
+  {
+    title: "画面がせまいとき",
+    text: "マス目は横に動かせます。上の目盛り（数字の列）を指でなぞってください。",
+  },
+];
+
+type Shortcut = { action: string; keys: readonly (readonly string[])[] };
+
+function shortcutGroups(mac: boolean): readonly { title: string; rows: readonly Shortcut[] }[] {
+  const mod = mac ? "⌘" : "Ctrl";
+  const shift = mac ? "⇧" : "Shift";
+  return [
+    {
+      title: "どこでも",
+      rows: [
+        { action: "再生・停止（ボタンや入力欄を選んでいないとき）", keys: [["Space"]] },
+        { action: "元に戻す", keys: [[mod, "Z"]] },
+        { action: "やり直す", keys: [mac ? [shift, mod, "Z"] : [mod, shift, "Z"], ["Ctrl", "Y"]] },
+        { action: "ヘルプを開く", keys: [["?"]] },
+        { action: "ヘルプなどの画面を閉じる", keys: [["Esc"]] },
+        { action: "テンポの数値を決める", keys: [["Enter"]] },
+        { action: "打ちかけのテンポの数値を取り消す", keys: [["Esc"]] },
+      ],
+    },
+    {
+      title: "マス目",
+      rows: [
+        { action: "次のマス目や部品へ移る", keys: [["Tab"]] },
+        { action: "マスを移動する", keys: [["↑"], ["↓"], ["←"], ["→"]] },
+        { action: "音を入れる・消す", keys: [["Enter"], ["Space"]] },
+        { action: "メロディの音符を長くする", keys: [[shift, "→"]] },
+        { action: "メロディの音符を短くする", keys: [[shift, "←"]] },
+      ],
+    },
+    {
+      title: "鍵盤",
+      rows: [
+        { action: "弾く（左からド〜高いド）", keys: [["A"], ["S"], ["D"], ["F"], ["G"], ["H"], ["J"], ["K"]] },
+        { action: "低いほうの音にする", keys: [["Z"]] },
+        { action: "高いほうの音にする", keys: [["X"]] },
+        { action: "Tabで選んだ鍵を鳴らす（押している間）", keys: [["Enter"], ["Space"]] },
+      ],
+    },
+  ];
+}
+
+/** 文字を打つ場所。ここでの「?」は文字として扱う。 */
+const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, select, [contenteditable]';
+
+/** 「ヘルプ」のボタンと画面。「?」キーでも開く。 */
+export function HelpDialog() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const groups = shortcutGroups(/Mac|iPhone|iPad|iPod/.test(navigator.platform));
+
+  const open = () => {
+    dialogRef.current?.showModal();
+    bodyRef.current?.scrollTo(0, 0);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "?" || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(TYPING) || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={open}>ヘルプ</button>
+      <dialog ref={dialogRef} className="help" aria-labelledby="help-title">
+        <div className="help-head">
+          <h2 id="help-title">ヘルプ</h2>
+          <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
+        </div>
+        {/* キーボードだけでもスクロールできるように、Tabで止まれるようにする */}
+        <div ref={bodyRef} className="help-body" tabIndex={0} role="region" aria-label="ヘルプの内容">
+          <h3>使い方</h3>
+          <ol>
+            {USAGE.map(({ title, text }) => (
+              <li key={title}>
+                <h4>{title}</h4>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+          <h3>ショートカットキー</h3>
+          {groups.map((group) => (
+            <table key={group.title}>
+              <caption>{group.title}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">操作</th>
+                  <th scope="col">キー</th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.rows.map((row) => (
+                  <tr key={row.action}>
+                    <th scope="row">{row.action}</th>
+                    <td>
+                      {row.keys.map((combo, index) => (
+                        <span key={combo.join("+")}>
+                          {index > 0 && " / "}
+                          <span className="help-combo">
+                            {combo.map((key, at) => (
+                              <span key={key}>
+                                {at > 0 && "+"}
+                                <kbd>{key}</kbd>
+                              </span>
+                            ))}
+                          </span>
+                        </span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+        </div>
+      </dialog>
+    </>
+  );
+}
