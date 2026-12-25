@@ -10,6 +10,7 @@ import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { editorStore, useCompact } from "./layoutState";
+import { runUiAction } from "./uiActions";
 import { useMajorOnly } from "./useMajorOnly";
 
 /** 指で長く押したと見なすまでの時間。 */
@@ -368,6 +369,18 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
           <span className="major-only">ドレミ<span className="wide">だけ表示</span></span>
         </label>
         <VolumeSlider label={`${name}の音量`} target={part} value={song.volumes[part]} act={act} />
+        <button
+          type="button"
+          className="hum-enter"
+          aria-haspopup="dialog"
+          data-hint={`マイクに歌うと、${name}の音符になります。`}
+          onClick={(event) => {
+            if (event.detail !== 0) event.currentTarget.blur();
+            runUiAction("hum");
+          }}
+        >
+          鼻歌で入力
+        </button>
         <span className="hint" title="押すと音符を置き、右へ伸ばすと長くなります。音符を押すと消えます。">
           <span className="for-mouse">押すと音符、右へドラッグで長く。</span>
           <span className="for-touch">押すと音符、長押ししてから右へ動かすと長く。</span>

@@ -4,6 +4,7 @@ import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
 import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
 import type { Engine, SaveStatus } from "../core/types";
+import type { HumSession } from "../hum/session";
 import type { Pwa } from "../pwa/start";
 import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
@@ -11,6 +12,7 @@ import { AboutDialog } from "./AboutDialog";
 import { ConnectDialog } from "./ConnectDialog";
 import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
+import { HumDialog } from "./HumDialog";
 import { InstallDialog } from "./InstallDialog";
 import { PANEL_NAMES, PANELS, panelStore, useCompact, useTouchScreen } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
@@ -42,6 +44,7 @@ interface Props {
   client: Client;
   songs: SongLibrary;
   pwa: Pwa;
+  hum: HumSession;
   onError(message: string | null): void;
 }
 
@@ -51,7 +54,7 @@ const blur = (event: MouseEvent<HTMLElement>) => {
 };
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
-export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, onError }: Props) {
+export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, hum, onError }: Props) {
   const compact = useCompact();
   const touchScreen = useTouchScreen();
   const { name: songName } = useSyncExternalStore(
@@ -96,6 +99,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     { label: "やり直す", shortcut: keyOf("redo"), disabled: !canRedo, run: () => void act("redo") },
     separator,
     call("お手本から選ぶ…", "presets"),
+    call("鼻歌で入力…", "hum"),
     { label: "パターンを増やす", disabled: song.otherPatterns.length + 1 >= PATTERN_IDS.length, run: () => void act("add_pattern") },
     separator,
     {
@@ -316,6 +320,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
       </dialog>
       <SongsDialog songs={songs} onError={onError} />
       <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
+      <HumDialog song={song} engine={engine} hum={hum} act={act} />
       <ConnectDialog client={client} />
       <PhoneDialog updates={pwa.updates} onConnected={setPhoneConnected} />
       <HelpDialog />
