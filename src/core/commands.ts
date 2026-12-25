@@ -59,11 +59,20 @@ const step = stepSchema.describe(
 );
 const none = z.strictObject({});
 
-export function createCommands({ history, transport }: { history: History; transport: Transport }): Command[] {
+export function createCommands({
+  history,
+  transport,
+  merge = true,
+}: {
+  history: History;
+  transport: Transport;
+  /** 続けた変更を元に戻す1回分にまとめるか。画面のつまみ用で、AIからの呼び出しではfalseにする。 */
+  merge?: boolean;
+}): Command[] {
   /** 変更して、実際に変わったかを返す */
   function apply(change: (song: Song) => Song, mergeKey?: string): boolean {
     const before = history.getSong();
-    history.update(change, mergeKey);
+    history.update(change, merge ? mergeKey : undefined);
     return history.getSong() !== before;
   }
 

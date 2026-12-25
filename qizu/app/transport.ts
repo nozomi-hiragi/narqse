@@ -12,6 +12,8 @@ export interface TransportEvents {
 }
 
 export interface Transport {
+  /** 実際につなぐ相手の「ホスト:ポート」。証明の計算に入れる。 */
+  readonly endpoint: string;
   send(text: string): void;
   close(): void;
 }

@@ -3,9 +3,7 @@ import { TransportError, type TransportFactory } from "./transport";
 
 export const DEFAULT_URL = "ws://127.0.0.1:47800/qizu";
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-
-/** このPCの中への ws: だけを通す。それ以外はTransportErrorを投げる。 */
+/** ws: の 127.0.0.1 だけを通す。それ以外はTransportErrorを投げる。 */
 export function checkUrl(url: string): string {
   let parsed: URL;
   try {
@@ -16,8 +14,9 @@ export function checkUrl(url: string): string {
   if (parsed.protocol !== "ws:") {
     throw new TransportError("接続先は ws: で始めてください");
   }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
-    throw new TransportError("接続先は 127.0.0.1、localhost、[::1] だけ指定できます");
+  // コントローラーは127.0.0.1でしか待ち受けない。localhostや[::1]は、別のプログラムにつながることがある。
+  if (parsed.hostname !== "127.0.0.1") {
+    throw new TransportError("接続先は 127.0.0.1 で指定してください（localhost と [::1] は使えません）");
   }
   // 合言葉などがURLに混ざらないよう、付け足しは認めない。
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
@@ -26,8 +25,15 @@ export function checkUrl(url: string): string {
   return parsed.href;
 }
 
+/** 証明に入れる接続先。ポートは省略されていても書く。 */
+export function endpointOf(url: string): string {
+  const { hostname, port } = new URL(checkUrl(url));
+  return `${hostname}:${port || "80"}`;
+}
+
 export const openWebSocket: TransportFactory = (url, events) => {
-  const socket = new WebSocket(checkUrl(url));
+  const href = checkUrl(url);
+  const socket = new WebSocket(href);
   socket.onopen = () => events.onOpen();
   socket.onmessage = (event: MessageEvent<unknown>) => {
     if (typeof event.data === "string") events.onMessage(event.data);
@@ -36,6 +42,7 @@ export const openWebSocket: TransportFactory = (url, events) => {
   // errorのあとには必ずcloseが来るので、closeだけを見る。
   socket.onclose = () => events.onClose();
   return {
+    endpoint: endpointOf(href),
     send: (text) => socket.send(text),
     close: () => socket.close(),
   };

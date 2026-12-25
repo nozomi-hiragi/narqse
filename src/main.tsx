@@ -16,6 +16,8 @@ const engine = createEngine(() => history.getSong());
 history.subscribe(() => engine.songChanged(history.getSong()));
 
 const commands = createCommands({ history, transport: engine });
+// AIからの変更は、1つずつ元に戻せるようにまとめない
+const aiCommands = createCommands({ history, transport: engine, merge: false });
 const songs = library.connect({
   history,
   recordings: recordingLibrary,
@@ -28,7 +30,7 @@ const songs = library.connect({
 });
 void cleanupRecordings(recordingLibrary, history.getSong(), library.storage);
 const recorder = createRecorder({ engine, history, library: recordingLibrary });
-const client = createClient({ app: "narqse", tools: commands, transport: openWebSocket });
+const client = createClient({ app: "narqse", tools: aiCommands, transport: openWebSocket });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root が見つかりません");
