@@ -5,7 +5,9 @@
 
 /** 形の版。詰め方を変えたら増やす。 */
 const FORMAT = 1;
-const MAX_CANDIDATES = 4;
+const MAX_CANDIDATES = 8;
+/** ブラウザが作った住所のうち、使う数。残りは、手で入れた住所の分。 */
+const MAX_FOUND = 4;
 const MAX_CODE_LENGTH = 800;
 
 export interface Candidate {
@@ -68,6 +70,36 @@ function parseIpv6(text: string): number[] | null {
   });
 }
 
+/** 手で入れたPCの住所（IPv4）。空白で区切って2つまで。使えない形があればnull。 */
+export function parseAddresses(text: string): string[] | null {
+  // 日本語入力のままでも打てるように、全角を半角にする
+  const words = text.normalize("NFKC").replaceAll("。", ".").split(/[\s,、]+/).filter(Boolean);
+  const usable = words.every((word) => {
+    const bytes = parseIpv4(word);
+    return bytes !== null && bytes[0] !== 0 && bytes[0] !== 127 && bytes[0]! < 224;
+  });
+  return usable && words.length <= 2 ? [...new Set(words)] : null;
+}
+
+/**
+ * ブラウザは自分の住所を .local の名前に隠す。名前は同じWi-Fiの中でしか引けないので、
+ * 手で入れた住所を、同じポートで足す（待ち受けは全部の口で行われている）。
+ */
+export function addAddresses(candidates: readonly Candidate[], addresses: readonly string[]): Candidate[] {
+  const ports = [...new Set(candidates.filter((c) => !c.address.includes(":")).map((c) => c.port))];
+  const added = addresses.flatMap((address) => ports.map((port) => ({ address, port })));
+  const isNew = (c: Candidate) => !added.some((a) => a.address === c.address && a.port === c.port);
+  return [...added, ...candidates.filter(isNew)].slice(0, MAX_CANDIDATES);
+}
+
+/** 診断に出す、住所の種類ごとの数。住所そのものは出さない。 */
+export function describeCandidates(candidates: readonly Candidate[]): string {
+  const count = (test: (address: string) => boolean) => candidates.filter((c) => test(c.address)).length;
+  const local = count((a) => a.endsWith(".local"));
+  const v6 = count((a) => a.includes(":"));
+  return `名前 ${local}、IPv4 ${candidates.length - local - v6}、IPv6 ${v6}`;
+}
+
 /** 住所の種類と中身。扱わない形はnull。 */
 function packAddress(address: string): number[] | null {
   const v4 = parseIpv4(address);
@@ -106,7 +138,7 @@ export function readSdp(sdp: string): Description {
   // IPv4、mDNS、IPv6の順に残す
   const rank = [0, 3, 1, 2];
   found.sort((a, b) => rank[a.type]! - rank[b.type]!);
-  const candidates = found.slice(0, MAX_CANDIDATES).map(({ address, port }) => ({ address, port }));
+  const candidates = found.slice(0, MAX_FOUND).map(({ address, port }) => ({ address, port }));
   return { ufrag, pwd, fingerprint, candidates };
 }
 

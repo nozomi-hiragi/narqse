@@ -7,7 +7,9 @@ import { isBlackNote, keyRange, whiteCount } from "./notes";
 import { DRUM_COUNT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
 import { createReceiver, TAP_MS } from "./receiver";
 import { createSender } from "./sender";
-import { buildSdp, createSeed, decodeOffer, encodeOffer, readSdp, type Offer } from "./sdp";
+import {
+  addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, parseAddresses, readSdp, type Offer,
+} from "./sdp";
 import { parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
 
 const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0").toUpperCase()).join(":");
@@ -97,6 +99,28 @@ describe("QRコードに詰める形", () => {
     const seeds = new Set(Array.from({ length: 100 }, createSeed));
     expect(seeds.size).toBe(100);
     expect([...seeds][0]).toMatch(/^[0-9a-f]{32}$/);
+  });
+});
+
+describe("手で入れたPCの住所", () => {
+  it("IPv4だけを2つまで受け付け、全角でも読める", () => {
+    expect(parseAddresses("１００.64。0.10")).toEqual(["100.64.0.10"]);
+    expect(parseAddresses(" 192.168.0.2, 100.64.0.10 ")).toEqual(["192.168.0.2", "100.64.0.10"]);
+    expect(parseAddresses("")).toEqual([]);
+    for (const bad of ["127.0.0.1", "0.0.0.0", "224.0.0.1", "1.2.3", "1.2.3.256", "pc.local", "10.0.0.1 10.0.0.2 10.0.0.3"]) {
+      expect(parseAddresses(bad)).toBeNull();
+    }
+  });
+
+  it("隠れた名前と同じポートで足し、QRコードを通っても残る", () => {
+    const local = "da512861-f3cc-4441-b124-688ace9c80d4.local";
+    const candidates = addAddresses([{ address: local, port: 5000 }, { address: "2001:db8::1", port: 6000 }], ["100.64.0.10"]);
+    expect(candidates[0]).toEqual({ address: "100.64.0.10", port: 5000 });
+    expect(candidates).toHaveLength(3);
+    expect(describeCandidates(candidates)).toBe("名前 1、IPv4 1、IPv6 1");
+    const part = { ufrag: "abcd", pwd: "a".repeat(24), candidates };
+    const code = encodeOffer({ seed: "0".repeat(32), fingerprint: new Uint8Array(32), probe: part, main: part });
+    expect(decodeOffer(code).main.candidates[0]).toEqual({ address: "100.64.0.10", port: 5000 });
   });
 });
 

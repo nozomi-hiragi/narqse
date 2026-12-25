@@ -38,7 +38,7 @@ export function createGuest(createLink: () => GuestLink, onChange: (state: Guest
       try {
         const current = (link = createLink());
         const timeout = setTimeout(
-          () => stop("つながりませんでした。同じWi-Fiにつないで、PCの新しいQRコードを読んでください。来客用や会社のWi-Fiでつながらないときは、テザリングを試してください。"),
+          () => stop("つながりませんでした。PCの画面の「つながらないとき」にPCの住所を入れて、新しいQRコードを読んでください。"),
           CONNECT_TIMEOUT_MS,
         );
         const watcher = setInterval(() => set({ diagnostics: current.diagnostics() }), 1000);
