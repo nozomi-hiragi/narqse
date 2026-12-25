@@ -3,16 +3,19 @@ import { createPortal } from "react-dom";
 import type { Engine } from "../core/types";
 import { benderState, HOME, createBenderMotion } from "../live/bender";
 import { slotKeys } from "../live/keyboards";
-import { ACTIONS, NOTE_SLOTS } from "../live/keymap";
+import { ACTIONS } from "../live/keymap";
+import { KEY_SETS } from "../live/playKind";
 import { BenderDialog } from "./BenderDialog";
 import { BenderMeter } from "./BenderMeter";
+import { playKindStore } from "./layoutState";
+import { useStore } from "./store";
 import { useUiAction } from "./uiActions";
 import { benderStore, useBenderSettings } from "./useBender";
 import { useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import "./bender.css";
 
-/** キー配置の中の「元の高さに戻す」の番号。 */
-const RESET_SLOT = NOTE_SLOTS + ACTIONS.findIndex(({ effect }) => effect.type === "reset");
+/** 機能の中の「元の高さに戻す」の位置。 */
+const RESET_ACTION = ACTIONS.findIndex(({ effect }) => effect.type === "reset");
 
 /** カーソルを止められて、マウスやトラックパッドがある環境だけで使える。 */
 const supported =
@@ -31,7 +34,17 @@ interface Props {
 
 /** ベンダー。弾いている音を、トラックパッドやマウスの縦と横の動きで変える。 */
 export function BenderControl(props: Props) {
-  return supported ? <Bender {...props} /> : null;
+  const kind = useStore(playKindStore);
+  if (!supported) return null;
+  // ドラムには高さがないので、場所だけ残す
+  if (kind === "drum") {
+    return (
+      <span className="bender">
+        <button type="button" disabled title="ドラムでは使えません">ベンダー</button>
+      </span>
+    );
+  }
+  return <Bender {...props} />;
 }
 
 function Bender({ engine, typing }: Props) {
@@ -45,10 +58,11 @@ function Bender({ engine, typing }: Props) {
   const [motion] = useState(createBenderMotion);
   const latestTyping = useRef(typing);
   latestTyping.current = typing;
-  const keymap = useKeymap();
+  const playKind = useStore(playKindStore);
+  const keymap = useKeymap(playKind);
   const keyName = useKeyName();
   const { kind } = useKeyboardView();
-  const resetCodes = typing ? slotKeys(keymap, RESET_SLOT, kind) : ["Backspace"];
+  const resetCodes = typing ? slotKeys(keymap, KEY_SETS[playKind].actionBase + RESET_ACTION, kind) : ["Backspace"];
 
   const apply = () => {
     setPosition(motion.position());

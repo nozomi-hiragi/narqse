@@ -15,6 +15,12 @@ export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
 
 export const DRUM_SOUNDS = ["kick", "snare", "hihat", "clap"] as const;
+export const DRUM_NAMES: Record<(typeof DRUM_SOUNDS)[number], string> = {
+  kick: "バスドラム",
+  snare: "スネア",
+  hihat: "ハイハット",
+  clap: "クラップ",
+};
 /** ドラムの音色の組。どれを選んでも、鳴らせる音の種類は DRUM_SOUNDS のまま。 */
 export const DRUM_KITS = ["standard", "electro", "live", "retro"] as const;
 export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {

@@ -1,12 +1,21 @@
 import { useSyncExternalStore } from "react";
 import { keyName } from "../live/keyboards";
+import type { PlayKind } from "../live/playKind";
 import { createKeyboardStore, createKeymapStore } from "../storage/keymap";
 
-/** 鍵盤とヘルプで共有する、今のキー配置。 */
-export const keymapStore = createKeymapStore();
+/** 鍵盤とキー配置の画面で共有する、弾き方ごとの今のキー配置。 */
+export const keymapStores: Record<PlayKind, ReturnType<typeof createKeymapStore>> = {
+  note: createKeymapStore(),
+  chord: createKeymapStore(undefined, "chord"),
+  drum: createKeymapStore(undefined, "drum"),
+};
 
-export function useKeymap() {
-  return useSyncExternalStore(keymapStore.subscribe, keymapStore.get);
+/** 単音の配置。ヘルプもこれを見る。 */
+export const keymapStore = keymapStores.note;
+
+export function useKeymap(kind: PlayKind = "note") {
+  const store = keymapStores[kind];
+  return useSyncExternalStore(store.subscribe, store.get);
 }
 
 export const keyboardStore = createKeyboardStore();

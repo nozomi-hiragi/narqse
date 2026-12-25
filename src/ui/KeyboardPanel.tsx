@@ -6,25 +6,31 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  isBlackKey, NOTE_PART_NAMES, pitchName, PITCHES, pitchSchema, solfege, type Pitch, type Song,
+  isBlackKey, NOTE_PART_NAMES, pitchName, PITCHES, pitchSchema, solfege, type Note, type NotePart, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
+import { chordAt, chordPitches } from "../live/chords";
+import { createChordPlayer } from "../live/chordPlayer";
 import { createKeyInput, offsetLabel } from "../live/keyInput";
-import { shortKeys } from "../live/keyboards";
+import { shortKeys, slotKeys } from "../live/keyboards";
 import { keymapGuide } from "../live/keymap";
 import { isShown, visibleWhites, WHITES } from "../live/keyWindow";
 import { listenMidi } from "../live/midi";
-import { createLiveInput, setLiveInput } from "../live/liveInput";
+import { createLiveInput, getLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodesFor, shiftPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
+import { drumOf, KEY_SETS, PLAY_KIND_NAMES, PLAY_KINDS, type PlayKind } from "../live/playKind";
 import type { Act } from "./App";
 import { BenderControl } from "./BenderControl";
 import { blackStyle } from "./blackKey";
-import { activityStores, editorStore, notePart, panelStore, recordingStore } from "./layoutState";
+import { ChordPads } from "./ChordPads";
+import { DrumPads } from "./DrumPads";
+import { activityStores, editorStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
 import { useStore } from "./store";
+import { chordStore, useChords } from "./useChords";
 import { useKeyScroll } from "./useKeyScroll";
 import { runUiAction, useUiAction } from "./uiActions";
-import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
+import { keyboardStore, keymapStores, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useShortcutLabel } from "./useShortcuts";
 import { useThrough } from "./useThrough";
@@ -33,6 +39,34 @@ import "./keyboard.css";
 /** 文字を打つ場所。ここにいる間は、キーで音を鳴らさない。 */
 const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, dialog, [contenteditable]';
 
+/**
+ * 弾いた音を曲に入れる。和音のように同じ処理の中で続けて届いた分は1回で書いて、
+ * 1回の「元に戻す」で全部消えるようにする。
+ */
+function createRecordBatch(act: (name: string, input: unknown) => unknown) {
+  let pending: { note: Note; part: NotePart }[] = [];
+  const flush = () => {
+    const list = pending;
+    pending = [];
+    if (list.length === 1) {
+      void act("add_note", { ...list[0]!.note, part: list[0]!.part });
+      return;
+    }
+    const rows = (part: NotePart) =>
+      list.filter((each) => each.part === part).map(({ note }) => [note.pitch, note.start, note.length]);
+    const melody = rows("melody");
+    const bass = rows("bass");
+    void act("write_pattern", {
+      mode: "add",
+      ...(melody.length > 0 && { melody }),
+      ...(bass.length > 0 && { bass }),
+    });
+  };
+  return (note: Note, part: NotePart): void => {
+    if (pending.push({ note, part }) === 1) queueMicrotask(flush);
+  };
+}
+
 export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engine; act: Act }) {
   const [held, setHeld] = useState<ReadonlySet<Pitch>>(new Set());
   const [recording, setRecording] = useState(false);
@@ -40,7 +74,13 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const narrow = useNarrow();
   const part = notePart(useStore(editorStore));
   const through = useThrough(engine, song);
-  const keymap = useKeymap();
+  const playKind = useStore(playKindStore);
+  const noteKeymap = useKeymap();
+  const keymap = useKeymap(playKind);
+  const [chordSlot, setChordSlot] = useState<number | null>(null);
+  const [drumHeld, setDrumHeld] = useState<ReadonlySet<number>>(new Set());
+  /** ドラムのパッドを押している指やキー。 */
+  const drumSources = useRef(new Map<string, number>());
   const name = useKeyName();
   const typingKey = useShortcutLabel()("typing");
   const [input] = useState(createKeyInput);
@@ -79,10 +119,54 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       getSong: () => latest.current.song,
       isRecording: () => latest.current.recording,
       getPart: () => notePart(editorStore.get()),
-      place: (note, part) => void latest.current.act("add_note", { ...note, part }),
+      place: createRecordBatch((name, input) => latest.current.act(name, input)),
       onChange: setHeld,
     }),
   );
+  const [chords] = useState(() => createChordPlayer(player, setChordSlot));
+
+  // 空のままなら描き直さない（停止中の操作のたびに releaseAll が呼ばれる）
+  const showDrums = () =>
+    setDrumHeld((now) => (now.size === 0 && drumSources.current.size === 0 ? now : new Set(drumSources.current.values())));
+  const padPress = (source: string, slot: number) => {
+    const current = playKindStore.get();
+    if (current === "drum") {
+      const sound = drumOf(slot);
+      if (!sound) return;
+      // 音の遅れを増やさないように、画面より先に鳴らす
+      getLiveInput()?.drum(sound);
+      drumSources.current.set(source, slot);
+      showDrums();
+    } else if (current === "chord") {
+      const chord = chordAt(chordStore.get(), slot);
+      if (!chord) return;
+      const pitches = chordPitches(chord).flatMap((pitch) => shiftPitch(pitch, input.offset()) ?? []);
+      chords.press(source, slot, pitches);
+    }
+  };
+  // 弾き方を切り替えた直後に離しても残らないように、どの弾き方の分も離す
+  const releaseSource = (source: string) => {
+    player.release(source);
+    chords.release(source);
+    if (drumSources.current.delete(source)) showDrums();
+  };
+  const releaseKeys = () => {
+    player.releasePrefix("key:");
+    chords.releasePrefix("key:");
+    for (const source of drumSources.current.keys()) {
+      if (source.startsWith("key:")) drumSources.current.delete(source);
+    }
+    showDrums();
+  };
+  const releaseAll = () => {
+    chords.releaseAll();
+    player.releaseAll();
+    drumSources.current.clear();
+    showDrums();
+  };
+  // キーやエンジンのイベントからは、今の描画の関数を呼ぶ
+  const pads = useRef({ padPress, releaseSource, releaseKeys, releaseAll });
+  pads.current = { padPress, releaseSource, releaseKeys, releaseAll };
 
   const changeRecording = (on: boolean) => {
     latest.current.recording = on;
@@ -111,8 +195,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const changeTyping = (on: boolean) => {
     latest.current.typing = on;
     setTyping(on);
-    if (on) return;
-    player.releasePrefix("key:");
+    if (on) {
+      warm();
+      return;
+    }
+    releaseKeys();
     input.releaseShifts();
     input.releaseHolds();
     resetPitch();
@@ -120,17 +207,53 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   // 始めたキーを押し続けても、くり返しのkeydownでは鳴らない
   useUiAction("typing-start", () => changeTyping(true));
 
+  /** 1打目から遅れないように、コードとドラムの波形を先に作る。 */
+  const warm = () => {
+    const current = playKindStore.get();
+    if (current === "note") return;
+    const book = chordStore.get();
+    const pitches = current === "drum" ? [] : KEY_SETS.chord.sounds.flatMap((slot) => {
+      const chord = chordAt(book, slot);
+      return chord ? chordPitches(chord) : [];
+    });
+    getLiveInput()?.warm([...new Set(pitches)]);
+  };
+  const changeKind = (next: PlayKind) => {
+    playKindStore.set(next);
+    getLiveInput()?.unlock();
+    warm();
+  };
+
+  // 音色やコードを変えたときも作り直す。開いたときは、まだ音を出せないので呼ばない
+  const opened = useRef(false);
+  const chordBook = useChords();
+  useEffect(() => {
+    if (opened.current) warm();
+    opened.current = true;
+  }, [song.drumKit, song.melodySound, song.bassSound, part, chordBook]);
+
+  // どこから切り替えても、鳴っている音と上げ下げを残さない
+  const onKindChange = useRef(() => {});
+  onKindChange.current = () => {
+    pointers.current.clear();
+    releaseAll();
+    input.releaseShifts();
+    input.releaseHolds();
+    resetPitch();
+  };
+  useEffect(() => playKindStore.subscribe(() => onKindChange.current()), []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!latest.current.typing) return;
       // ⌘を押している間は他のキーのkeyupが届かないことがあるので、先に離す
       if (event.key === "Meta") {
-        player.releasePrefix("key:");
+        pads.current.releaseKeys();
         releaseHolds();
       }
       // Shiftが押されていないなら、keyupを取りこぼしていても離したことにする
       if (!event.shiftKey) {
-        for (const code of input.releaseShifts()) player.release(`key:${code}`);
+        for (const code of input.releaseShifts()) pads.current.releaseSource(`key:${code}`);
         setOffset(input.offset());
       }
       const target = event.target instanceof Element ? event.target : null;
@@ -142,8 +265,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         changeTyping(false);
         return;
       }
-      const { used, pitch, reset, released } = input.keydown(event, keymapStore.get(), keyboardStore.get().press);
-      for (const code of released) player.release(`key:${code}`);
+      const current = playKindStore.get();
+      const { used, slot, pitch, reset, released } = input.keydown(
+        event, keymapStores[current].get(), keyboardStore.get().press, KEY_SETS[current].actionBase,
+      );
+      for (const code of released) pads.current.releaseSource(`key:${code}`);
       if (reset) resetPitch(event.code);
       else setOffset(input.offset());
       if (!used) return;
@@ -152,16 +278,20 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         event.preventDefault();
         event.stopPropagation();
       }
+      if (current !== "note") {
+        if (slot !== null && !event.repeat) pads.current.padPress(`key:${event.code}`, slot);
+        return;
+      }
       if (!pitch) return;
       // 見えていない音を弾いたら、そこへ動かす
       reveal.current(pitch);
       if (!event.repeat) player.press(`key:${event.code}`, pitch);
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      for (const code of input.keyup(event)) player.release(`key:${code}`);
+      for (const code of input.keyup(event)) pads.current.releaseSource(`key:${code}`);
       setOffset(input.offset());
     };
-    const releaseAll = () => player.releaseAll();
+    const releaseAll = () => pads.current.releaseAll();
     // 画面を離れるとShiftのkeyupが届かないので、離したことにする
     const onBlur = () => {
       input.releaseShifts();
@@ -187,8 +317,9 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
       player.silence();
+      chords.releaseAll();
     };
-  }, [engine, input, player]);
+  }, [engine, input, player, chords]);
 
   // スマホなど、画面の外から弾く口を置く
   useEffect(() => {
@@ -227,29 +358,61 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   /** 今の高さで、その鍵の音が鳴るキー。 */
   const keysFor = (pitch: Pitch) => {
     const source = shiftPitch(pitch, -offset);
-    return source ? keyCodesFor(source, keymap, kind) : [];
+    return source ? keyCodesFor(source, noteKeymap, kind) : [];
   };
 
   const keyLists = PITCHES.map(keysFor);
   const range = `${WHITES[scroll.first]}〜${WHITES[scroll.last]}`;
 
+  const drums = playKind === "drum";
+  const typingGuide = () => {
+    if (playKind === "chord") return "置いたキーを押すと、そのコードが鳴ります";
+    if (drums) return "置いたキーを押すと、ドラムが鳴ります";
+    return (
+      keymapGuide(noteKeymap, name)
+        ?.map(({ keys, sound }) => `${keys.join("・")} が ${sound}`)
+        .join("、") ?? "鍵盤に出ている文字のキーで弾けます"
+    );
+  };
   const hint = through
     ? "記録は「このパターンをくり返す」のときだけできます。"
     : typing && offset !== 0
       ? `高さは${offsetLabel(offset)}です。Escで終わります。`
-    : typing
-      ? `${
-          keymapGuide(keymap, name)
-            ?.map(({ keys, sound }) => `${keys.join("・")} が ${sound}`)
-            .join("、") ?? "鍵盤に出ている文字のキーで弾けます"
-        }。Escで終わります。`
-      : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。";
+      : typing
+        ? `${typingGuide()}。Escで終わります。`
+        : "「キーボードで弾く」を押すと、パソコンのキーでも弾けます。";
+
+  const padsProps = {
+    song,
+    engine,
+    act,
+    typing,
+    held: drums ? drumHeld : new Set(chordSlot === null ? [] : [chordSlot]),
+    keysOf: (slot: number) => slotKeys(keymap, slot, kind).map(name),
+    press: padPress,
+    release: releaseSource,
+  };
 
   return (
     <section className="panel keyboard" aria-labelledby="keyboard-title">
       <div className="panel-head">
         <h2 id="keyboard-title" className="sr-only">鍵盤</h2>
-        <button type="button" className="record" data-hint={`弾いた音が、そのまま${NOTE_PART_NAMES[part]}のマス目に入ります。`} aria-pressed={recording} disabled={through} onClick={(event) => {
+        <div className="part-switch" role="group" aria-label="弾き方">
+          {PLAY_KINDS.map((each) => (
+            <button
+              key={each}
+              type="button"
+              aria-pressed={playKind === each}
+              onClick={(event) => {
+                if (event.detail !== 0) event.currentTarget.blur();
+                changeKind(each);
+              }}
+            >
+              {PLAY_KIND_NAMES[each]}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="record" data-hint={`弾いた音が、そのまま${drums ? "ドラム" : NOTE_PART_NAMES[part]}のマス目に入ります。`} aria-pressed={recording} disabled={through} onClick={(event) => {
           if (event.detail !== 0) event.currentTarget.blur();
           void toggleRecording();
         }}>
@@ -270,27 +433,30 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         </button>
         {/* 広い画面では、マウスでも弾く高さを変えられるように、いつも出す。せまい画面は行を増やさないように隠す */}
         {(typing || !narrow) && (
-          <span className="keyboard-offset" role="group" aria-label="弾く高さ">
+          <span className="keyboard-offset" role="group" aria-label="弾く高さ" title={drums ? "ドラムでは使えません" : undefined}>
             高さ
-            <OffsetButton title="1オクターブ下げる" onPress={() => changeOffset(-12)}>▼</OffsetButton>
-            <OffsetButton title="元の高さに戻す" onPress={() => resetPitch()}>{offsetLabel(offset)}</OffsetButton>
-            <OffsetButton title="1オクターブ上げる" onPress={() => changeOffset(12)}>▲</OffsetButton>
+            <OffsetButton title="1オクターブ下げる" disabled={drums} onPress={() => changeOffset(-12)}>▼</OffsetButton>
+            <OffsetButton title="元の高さに戻す" disabled={drums} onPress={() => resetPitch()}>{offsetLabel(offset)}</OffsetButton>
+            <OffsetButton title="1オクターブ上げる" disabled={drums} onPress={() => changeOffset(12)}>▲</OffsetButton>
           </span>
         )}
         <BenderControl engine={engine} typing={typing} />
         <Midi player={player} />
         <span className="hint" title={hint}>{hint}</span>
-        <span className="keys-shift" role="group" aria-label="見える範囲">
-          <button type="button" title="低い音へ" disabled={scroll.atStart} onClick={() => scroll.step(-1)}>
-            <span aria-hidden="true">◀</span><span className="sr-only">低い音へ</span>
-          </button>
-          <span className="keys-range">{range}</span>
-          <button type="button" title="高い音へ" disabled={scroll.atEnd} onClick={() => scroll.step(1)}>
-            <span className="sr-only">高い音へ</span><span aria-hidden="true">▶</span>
-          </button>
-        </span>
+        {playKind === "note" && (
+          <span className="keys-shift" role="group" aria-label="見える範囲">
+            <button type="button" title="低い音へ" disabled={scroll.atStart} onClick={() => scroll.step(-1)}>
+              <span aria-hidden="true">◀</span><span className="sr-only">低い音へ</span>
+            </button>
+            <span className="keys-range">{range}</span>
+            <button type="button" title="高い音へ" disabled={scroll.atEnd} onClick={() => scroll.step(1)}>
+              <span className="sr-only">高い音へ</span><span aria-hidden="true">▶</span>
+            </button>
+          </span>
+        )}
       </div>
-      <div className="keys-scroll">
+      {/* 横の位置を覚えたまま戻れるように、鍵盤は隠すだけにする */}
+      <div className="keys-scroll" hidden={playKind !== "note"}>
         <div
           ref={scroll.keys}
           className="keys"
@@ -355,15 +521,26 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
           })}
         </div>
       </div>
+      {playKind !== "note" && (
+        <div className="pads-area">
+          {drums ? <DrumPads {...padsProps} /> : <ChordPads {...padsProps} />}
+        </div>
+      )}
     </section>
   );
 }
 
-function OffsetButton({ title, onPress, children }: { title: string; onPress(): void; children: string }) {
+function OffsetButton({ title, disabled, onPress, children }: {
+  title: string;
+  disabled: boolean;
+  onPress(): void;
+  children: string;
+}) {
   return (
     <button
       type="button"
-      title={title}
+      title={disabled ? "ドラムでは使えません" : title}
+      disabled={disabled}
       // 今の高さの表示は、読み上げでも分かるようにする
       aria-label={children === "▼" || children === "▲" ? title : `${children}。${title}`}
       onClick={(event) => {

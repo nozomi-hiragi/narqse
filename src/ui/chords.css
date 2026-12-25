@@ -1,0 +1,71 @@
+/* 上の段は自分のコード、下の段はキーに合うコード。渡された高さを2つに分ける */
+.chord-pads { display: flex; flex-direction: column; gap: 4px; height: 100%; min-width: 0; }
+.chord-row { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.chord-row > .pads { flex: 1; min-height: 0; }
+.chord-side { flex: none; width: 13rem; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-width: 0; overflow: hidden; }
+.chord-label { font-size: 11px; line-height: 13px; color: var(--muted); white-space: nowrap; }
+.chord-controls { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: 13px; white-space: nowrap; }
+.chord-controls label { display: flex; align-items: center; gap: 2px; }
+.chord-side select, .keyboard .chord-side button { min-height: 0; padding: 1px 6px; font-size: 13px; }
+.chord-side select { min-width: 0; max-width: 8rem; }
+
+/* 長い名前は、パッドの幅に合わせて小さくする */
+.chord-pads .pad { container-type: inline-size; }
+.chord-pads .pad b { font-size: clamp(11px, 24cqi, 16px); }
+
+/* 高さがないときは、鳴る音の名前を省く */
+@media (min-width: 801px) {
+  .chord-pads { container-type: size; }
+  @container (max-height: 105px) {
+    .chord-pads .pad { padding-top: 10px; }
+    .chord-pads .pad small { display: none; }
+  }
+}
+
+/* せまい画面では、操作を段の上の1行にする。入りきらない高さは、下のパネルの中でスクロールする */
+@media (max-width: 800px) {
+  .pads-area:has(.chord-pads) { height: auto; }
+  .chord-pads { height: auto; }
+  .chord-row { flex: none; flex-direction: column; gap: 2px; }
+  .chord-side { width: auto; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; }
+  .chord-row > .pads { flex: none; }
+  .chord-pads .pad { min-height: 52px; padding-top: 10px; }
+  /* 幅がないので、鳴る音の名前は折り返す */
+  .chord-pads .pad small { white-space: normal; text-align: center; font-size: 10px; line-height: 1.1; }
+  .chord-pads .pads.chord-mine { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* 「コードを登録」の画面。見た目は presets.css に足す */
+.presets.chord-dialog { width: min(44rem, calc(100vw - 24px)); }
+.chord-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.chord-slots button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px; font-weight: bold; }
+.chord-slots small { display: block; font-size: 11px; font-weight: normal; color: var(--muted); }
+.chord-slots button[data-empty="true"] { border-style: dashed; color: var(--muted); font-weight: normal; }
+.chord-slots button[aria-pressed="true"] { border: 2px solid var(--melody); background: var(--melody); color: var(--on-accent); }
+.chord-slots button[aria-pressed="true"] small { color: inherit; }
+.presets p.chord-note { margin: 4px 0 12px; font-size: 12px; color: var(--muted); }
+.chord-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 8px; }
+.chord-fields label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.chord-fields select { width: 100%; min-width: 0; }
+.chord-keys-scroll { position: relative; overflow: auto hidden; overscroll-behavior-x: contain; padding-block: 3px; }
+.chord-keys { position: relative; display: flex; }
+.chord-keys .chord-key { flex: 1; min-width: 0; height: 96px; padding: 0 0 2px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: #dfe2ea; color: var(--on-accent); border-radius: 3px 3px 6px 6px; font-size: 11px; }
+.chord-keys .chord-key span { display: flex; flex-direction: column; align-items: center; }
+.chord-keys .chord-key small { font-size: 9px; }
+.chord-keys .chord-key.black { position: absolute; top: 0; z-index: 1; height: 58px; transform: translateX(-50%); background: #262a33; border-color: #000; }
+.chord-keys .chord-key[aria-pressed="true"] { background: var(--melody); border-color: var(--melody); }
+.chord-keys .chord-key.black[aria-pressed="true"] { border: 2px solid #fff; }
+.presets p.chord-result { margin: 8px 0 0; min-height: 1.5em; }
+.chord-result b { margin-right: 8px; font-size: 20px; }
+.chord-copy { display: flex; flex-wrap: wrap; gap: 4px; }
+.chord-copy button { padding: 3px 10px; }
+.chord-name { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; }
+.chord-name input { flex: 1; min-width: 0; box-sizing: border-box; border: 1px solid var(--beat); border-radius: 6px; background: var(--control); padding: 5px 8px; }
+.chord-register:not(:disabled) { border-color: var(--melody); background: var(--melody); color: var(--on-accent); font-weight: bold; }
+@media (pointer: coarse) {
+  .chord-dialog button, .chord-dialog select { min-height: 32px; }
+  .chord-dialog .chord-keys .chord-key.black { min-height: 0; }
+}
+@media (max-width: 480px) {
+  .chord-slots button { font-size: 12px; padding-inline: 1px; }
+}

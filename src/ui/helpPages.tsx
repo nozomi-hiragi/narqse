@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { panelStore, playKindStore } from "./layoutState";
 import type { DialogPage } from "./PagesDialog";
 import { runUiAction, type UiAction } from "./uiActions";
 import "./help-pages.css";
@@ -41,20 +43,28 @@ function More({ title = "くわしく", items }: { title?: string; items: readon
   );
 }
 
-/** ヘルプを閉じて、その画面を開くボタン。 */
-function Go({ to, children }: { to: UiAction; children: ReactNode }) {
+/** ヘルプを閉じて、その画面を開くボタン。before は、開く画面の部品がまだないときに、先に出しておく。 */
+function Go({ to, before, children }: { to: UiAction; before?(): void; children: ReactNode }) {
   return (
     <button
       type="button"
       className="help-go"
       onClick={(event) => {
         event.currentTarget.closest("dialog")?.close();
+        // 部品を描いてから呼ぶ。待たずに呼べば、利用者の操作の中のまま
+        if (before) flushSync(before);
         runUiAction(to);
       }}
     >
       {children}
     </button>
   );
+}
+
+/** コードを登録する画面は、コードのパッドの中にある。 */
+function showChords() {
+  panelStore.set("keyboard");
+  playKindStore.set("chord");
 }
 
 /** 画面のどこに何があるか。 */
@@ -207,8 +217,27 @@ export function helpPages(compact: boolean): readonly DialogPage[] {
             同じ音は、いくつものキーに置けます。「パッドの並び（4度）」を選ぶと、右へ半音ずつ、上の段は半音5つ分高くなります。
           </p>
           <p><Go to="keymap">キー配置を変える</Go></p>
+          <How
+            title="1つのボタンで和音を弾く（コード）"
+            steps={[
+              <>鍵盤の <B>コード</B> を押します。</>,
+              <>曲のキーを選ぶと、よく合う7つのコードが並びます。</>,
+              <>パッドやキーを押している間、和音が鳴ります。</>,
+              <>自分のコードは <B>コードを登録</B> から、10個まで足せます。</>,
+            ]}
+          />
+          <p><Go to="chords" before={showChords}>コードを登録する</Go></p>
+          <How
+            title="ドラムを叩く"
+            steps={[
+              <>鍵盤の <B>ドラム</B> を押します。</>,
+              <>パッドかキーで叩きます。左右どちらの手でも、同じ音を叩けます。</>,
+              <><B>弾いた音を記録</B> を押すと、ドラムのマス目に入ります。高さとベンダーは効きません。</>,
+            ]}
+          />
           <More
             items={[
+              <>キーの置き方は、単音・コード・ドラムで別々に覚えます。</>,
               <>
                 低い音や高い音は、鍵盤の右上の ◀▶ で見える範囲を動かして出します。
                 {!compact && <>鍵盤の上の横スワイプや、Shiftを押しながらのホイールでも動きます。キーで弾く高さは <B>高さ</B> の ▼▲ で変えます。</>}

@@ -1,17 +1,23 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { EXAMPLE_SONG, KEY_PITCHES, pitchName } from "../core/song";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { DRUM_NAMES, EXAMPLE_SONG, isBlackKey, KEY_PITCHES, solfege } from "../core/song";
 import type { Engine } from "../core/types";
+import { createChordPlayer } from "../live/chordPlayer";
+import { chordAt, chordName, chordPitches } from "../live/chords";
+import { getLiveInput } from "../live/liveInput";
 import { capRejectReason, slotKeys, type KeyboardKind, type Stagger } from "../live/keyboards";
 import type { PressMode } from "../live/keyInput";
 import {
-  ACTIONS, applyPreset, DEFAULT_KEYMAP, isPreset, moveKey, NOTE_SLOTS, PRESETS, putSlot, removeKey, removeSlot,
+  ACTIONS, applyPreset, isPreset, moveKey, NOTE_SLOTS, PRESETS, putSlot, removeKey, removeSlot,
   sameKeymap, SLOT_NAMES, slotOf, type Keymap,
 } from "../live/keymap";
 import { createPlayer } from "../live/player";
-import { KeymapKeys, KeymapNotes, type KeymapViewProps } from "./KeymapBoard";
-import { editorStore, notePart } from "./layoutState";
+import { drumOf, KEY_SETS, MY_CHORD_BASE, PLAY_KIND_NAMES, PLAY_KINDS, type PlayKind } from "../live/playKind";
+import { KeymapKeys, KeymapNotes, type KeyInfo, type KeymapViewProps } from "./KeymapBoard";
+import { editorStore, notePart, playKindStore } from "./layoutState";
+import { useStore } from "./store";
 import { runUiAction } from "./uiActions";
-import { keyboardStore, keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
+import { chordStore, useChords } from "./useChords";
+import { keyboardStore, keymapStores, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useKeymapDrag, type DragSource, type DropTarget } from "./useKeymapDrag";
 import { isMac } from "./useShortcuts";
 import "./keymap.css";
@@ -39,16 +45,58 @@ const PRESSES: readonly { press: PressMode; label: string }[] = [
 
 const FUNCTION_KEY = /^F\d+$/;
 
+/** 弾き方ごとの言い方。what は置くものの呼び名。 */
+const TEXTS: Record<PlayKind, { intro: string; what: string }> = {
+  note: {
+    intro: "音をキーボードのキーへドラッグします。音を押してから、置きたいキーを押しても置けます。同じ音はいくつものキーに置けます。",
+    what: "音や機能",
+  },
+  chord: {
+    intro: "コードをキーボードのキーへドラッグします。コードを押してから、置きたいキーを押しても置けます。同じコードはいくつものキーに置けます。",
+    what: "コードや機能",
+  },
+  drum: {
+    intro: "ドラムの音をキーボードのキーへドラッグします。音を押してから、置きたいキーを押しても置けます。同じ音はいくつものキーに置けます。",
+    what: "音",
+  },
+};
+
 /** 選んでいるもの。音や機能か、キー（空のキーも選べる）。 */
 type Selection = { slot: number } | { code: string } | null;
 
-/** キー配置を変える部品。画面に出ている間は、押したキーを配置に使う。 */
-export function KeymapEditor({ engine, cancelRef }: {
+interface EditorProps {
   engine: Engine;
   /** Escで先に取りやめるものがあれば、取りやめてtrueを返す関数を入れておく。 */
   cancelRef: RefObject<(() => boolean) | null>;
-}) {
-  const keymap = useKeymap();
+}
+
+/** キー配置を変える部品。画面に出ている間は、押したキーを配置に使う。 */
+export function KeymapEditor(props: EditorProps) {
+  const current = useStore(playKindStore);
+  // ここでの切り替えは、鍵盤の弾き方を変えない
+  const [kind, setKind] = useState(current);
+  useEffect(() => {
+    if (kind === "drum") getLiveInput()?.warm([]);
+  }, [kind]);
+  return (
+    <div className="keymap" onContextMenu={(event) => event.preventDefault()}>
+      <div className="part-switch" role="group" aria-label="弾き方">
+        {PLAY_KINDS.map((each) => (
+          <button key={each} type="button" aria-pressed={kind === each} onClick={() => setKind(each)}>
+            {PLAY_KIND_NAMES[each]}
+          </button>
+        ))}
+      </div>
+      <KindEditor key={kind} playKind={kind} {...props} />
+    </div>
+  );
+}
+
+function KindEditor({ engine, cancelRef, playKind }: EditorProps & { playKind: PlayKind }) {
+  const keys = KEY_SETS[playKind];
+  const store = keymapStores[playKind];
+  const book = useChords();
+  const keymap = useKeymap(playKind);
   const { kind, stagger, press } = useKeyboardView();
   const name = useKeyName();
   const [selection, setSelection] = useState<Selection>(null);
@@ -67,12 +115,59 @@ export function KeymapEditor({ engine, cancelRef }: {
       onChange: () => {},
     }),
   );
+  const [chords] = useState(() => createChordPlayer(player, () => {}));
+  /** その番号のコード。 */
+  const chordOf = (slot: number) => chordAt(chordStore.get(), slot);
+  const actionOfSlot = (slot: number) => ACTIONS[slot - keys.actionBase];
+
+  const slotName = (slot: number): string => {
+    if (playKind === "note") return SLOT_NAMES[slot]!;
+    const action = actionOfSlot(slot);
+    if (action) return action.name;
+    if (playKind === "drum") return DRUM_NAMES[drumOf(slot)!];
+    const chord = chordAt(book, slot);
+    return chord ? chordName(chord, book.key) : `空き${slot - MY_CHORD_BASE + 1}`;
+  };
+
+  const info: KeyInfo = {
+    actionBase: keys.actionBase,
+    name: slotName,
+    label(slot): ReactNode {
+      const action = actionOfSlot(slot);
+      if (action) return <b>{action.short}</b>;
+      const pitch = KEY_PITCHES[slot];
+      if (playKind === "note") return <b>{solfege(pitch!)}<small>{pitch}</small></b>;
+      return <b data-word="">{slotName(slot)}</b>;
+    },
+    tone(slot) {
+      if (actionOfSlot(slot)) return { "data-action": true };
+      if (playKind === "note") {
+        const pitch = KEY_PITCHES[slot]!;
+        return { "data-octave": pitch.at(-1), "data-black": isBlackKey(pitch) };
+      }
+      // data-octave は色の番号として使い回す。コードは上の段と下の段、ドラムは音ごとに分ける
+      return { "data-octave": String(playKind === "drum" ? 3 + slot : slot < MY_CHORD_BASE ? 3 : 4) };
+    },
+  };
+
+  /** 選んだ音を1回鳴らす。 */
+  const preview = (slot: number) => {
+    if (actionOfSlot(slot)) return;
+    if (playKind === "drum") {
+      engine.hitDrum(drumOf(slot)!);
+      return;
+    }
+    const chord = playKind === "chord" ? chordOf(slot) : null;
+    const pitches = playKind === "note" ? [KEY_PITCHES[slot]!] : chord ? chordPitches(chord) : [];
+    for (const pitch of pitches) engine.previewNote(pitch, notePart(editorStore.get()));
+  };
+
   /** 選んでいるときに押したShift。Shift+Tabに使うことがあるので、単独で離したときに置く。 */
   const loneShift = useRef<string | null>(null);
 
   const selectedSlot = selection === null ? null : "slot" in selection ? selection.slot : slotOf(selection.code, keymap);
   const selectedCode = selection !== null && "code" in selection ? selection.code : null;
-  const keysOf = (slot: number, map: Keymap = keymapStore.get()) => slotKeys(map, slot, keyboardStore.get().kind);
+  const keysOf = (slot: number, map: Keymap = store.get()) => slotKeys(map, slot, keyboardStore.get().kind);
   const selectedCodes = new Set(
     selection === null ? [] : "code" in selection ? [selection.code] : keysOf(selection.slot, keymap),
   );
@@ -80,24 +175,19 @@ export function KeymapEditor({ engine, cancelRef }: {
   const functionKeys = [...Object.keys(keymap), ...selectedCodes].some((code) => FUNCTION_KEY.test(code));
 
   const commit = (next: Keymap) => {
-    const previous = keymapStore.get();
+    const previous = store.get();
     if (sameKeymap(previous, next)) return;
     setHistory((list) => [...list, previous]);
-    keymapStore.set(next);
+    store.set(next);
   };
 
   const undo = () => {
     const previous = history.at(-1);
     if (!previous) return;
     setHistory(history.slice(0, -1));
-    keymapStore.set(previous);
+    store.set(previous);
     setSelection(null);
     setMessage("1つ前の配置に戻しました。");
-  };
-
-  const preview = (slot: number) => {
-    const pitch = KEY_PITCHES[slot];
-    if (pitch) engine.previewNote(pitch, notePart(editorStore.get()));
   };
 
   /** 置けないキーなら、理由を知らせてtrue。 */
@@ -107,12 +197,12 @@ export function KeymapEditor({ engine, cancelRef }: {
     return reason !== null;
   };
 
-  const already = (slot: number, code: string) => `「${SLOT_NAMES[slot]}」は ${name(code)} のキーにもう置いてあります。`;
+  const already = (slot: number, code: string) => `「${slotName(slot)}」は ${name(code)} のキーにもう置いてあります。`;
 
   /** 音や機能をキーに足す。 */
   const place = (slot: number, code: string, on: KeyboardKind = keyboardStore.get().kind) => {
     if (rejected(code, on)) return;
-    const before = keymapStore.get();
+    const before = store.get();
     if (slotOf(code, before) === slot) {
       setMessage(already(slot, code));
       return;
@@ -120,9 +210,9 @@ export function KeymapEditor({ engine, cancelRef }: {
     const { keymap: next, replaced } = putSlot(before, slot, code);
     commit(next);
     setSelection(null);
-    let text = `「${SLOT_NAMES[slot]}」を ${name(code)} に${keysOf(slot, before).length > 0 ? "足しました" : "置きました"}。`;
+    let text = `「${slotName(slot)}」を ${name(code)} に${keysOf(slot, before).length > 0 ? "足しました" : "置きました"}。`;
     if (replaced !== null) {
-      const old = `「${SLOT_NAMES[replaced]}」`;
+      const old = `「${slotName(replaced)}」`;
       text += keysOf(replaced, next).length > 0
         ? `${old}と置き換えました（ほかのキーに残っています）。`
         : `${old}と置き換えたので、${old}のキーはなくなりました。`;
@@ -132,7 +222,7 @@ export function KeymapEditor({ engine, cancelRef }: {
 
   /** 置いてあるキーから、ほかのキーへ移す。 */
   const move = (from: string, to: string, on: KeyboardKind = keyboardStore.get().kind) => {
-    const before = keymapStore.get();
+    const before = store.get();
     const slot = slotOf(from, before);
     if (slot === null || from === to || rejected(to, on)) return;
     if (slotOf(to, before) === slot) {
@@ -144,26 +234,26 @@ export function KeymapEditor({ engine, cancelRef }: {
     setSelection(null);
     setMessage(
       swapped === null
-        ? `「${SLOT_NAMES[slot]}」を ${name(from)} から ${name(to)} へ移しました。`
-        : `入れ替えました。${name(to)} が「${SLOT_NAMES[slot]}」、${name(from)} が「${SLOT_NAMES[swapped]}」です。`,
+        ? `「${slotName(slot)}」を ${name(from)} から ${name(to)} へ移しました。`
+        : `入れ替えました。${name(to)} が「${slotName(slot)}」、${name(from)} が「${slotName(swapped)}」です。`,
     );
   };
 
   const removeFromKey = (code: string) => {
-    const slot = slotOf(code, keymapStore.get());
+    const slot = slotOf(code, store.get());
     if (slot === null) return;
-    const next = removeKey(keymapStore.get(), code);
+    const next = removeKey(store.get(), code);
     commit(next);
     setSelection(null);
     const rest = keysOf(slot, next).length > 0 ? "ほかのキーには残っています。" : "";
-    setMessage(`${name(code)} のキーから「${SLOT_NAMES[slot]}」を外しました。${rest}`);
+    setMessage(`${name(code)} のキーから「${slotName(slot)}」を外しました。${rest}`);
   };
 
   const removeFromAll = (slot: number) => {
     const count = keysOf(slot).length;
-    commit(removeSlot(keymapStore.get(), slot));
+    commit(removeSlot(store.get(), slot));
     setSelection(null);
-    setMessage(`「${SLOT_NAMES[slot]}」を${count > 1 ? "全部の" : ""}キーから外しました。`);
+    setMessage(`「${slotName(slot)}」を${count > 1 ? "全部の" : ""}キーから外しました。`);
   };
 
   const cancelSelection = () => {
@@ -176,18 +266,18 @@ export function KeymapEditor({ engine, cancelRef }: {
     preview(slot);
     const count = keysOf(slot).length;
     const hint = count === 0 ? "" : `外すには「${count > 1 ? "全部の" : ""}キーから外す」を押します。`;
-    setMessage(`「${SLOT_NAMES[slot]}」を選びました。置きたいキーを押してください。${hint}`);
+    setMessage(`「${slotName(slot)}」を選びました。置きたいキーを押してください。${hint}`);
   };
 
   const selectKey = (code: string) => {
-    const slot = slotOf(code, keymapStore.get());
+    const slot = slotOf(code, store.get());
     setSelection({ code });
     if (slot === null) {
-      setMessage(`${name(code)} のキーを選びました。置きたい音や機能を押してください。`);
+      setMessage(`${name(code)} のキーを選びました。置きたい${TEXTS[playKind].what}を押してください。`);
       return;
     }
     preview(slot);
-    setMessage(`${name(code)} の「${SLOT_NAMES[slot]}」を選びました。移す先のキーを押すか、「キーから外す」を押します。`);
+    setMessage(`${name(code)} の「${slotName(slot)}」を選びました。移す先のキーを押すか、「キーから外す」を押します。`);
   };
 
   const pickSlot = (slot: number) => {
@@ -227,12 +317,16 @@ export function KeymapEditor({ engine, cancelRef }: {
   const drag = useKeymapDrag(onDrop);
 
   const stopAll = () => {
+    chords.releaseAll();
     player.releaseAll();
     setLit(new Set());
   };
 
   const stop = (codes: readonly string[]) => {
-    for (const code of codes) player.release(code);
+    for (const code of codes) {
+      player.release(code);
+      chords.release(code);
+    }
     setLit((current) => new Set([...current].filter((code) => !codes.includes(code))));
   };
 
@@ -278,7 +372,7 @@ export function KeymapEditor({ engine, cancelRef }: {
       light(code);
       return;
     }
-    const slot = slotOf(code, keymapStore.get());
+    const slot = slotOf(code, store.get());
     // 選んでいないときは、置いてあるキーだけを受け取る（F5などはそのまま使える）
     if (selection || slot !== null) handled();
     if (event.repeat) return;
@@ -303,11 +397,18 @@ export function KeymapEditor({ engine, cancelRef }: {
     else putOn(code, on);
   };
 
+  /** 試し弾き。機能のキーは鳴らさない。 */
   const sound = (code: string, slot: number | null) => {
-    const pitch = slot === null ? undefined : KEY_PITCHES[slot];
-    if (!pitch) return;
-    player.release(code);
-    player.press(code, pitch);
+    if (slot === null || actionOfSlot(slot)) return;
+    if (playKind === "drum") {
+      engine.hitDrum(drumOf(slot)!);
+    } else if (playKind === "chord") {
+      const chord = chordOf(slot);
+      if (chord) chords.press(code, slot, chordPitches(chord));
+    } else {
+      player.release(code);
+      player.press(code, KEY_PITCHES[slot]!);
+    }
   };
 
   const onKeyUp = (event: KeyboardEvent) => {
@@ -352,18 +453,17 @@ export function KeymapEditor({ engine, cancelRef }: {
   });
 
   const view: KeymapViewProps = {
-    keymap, kind, stagger, name, selectedSlot, selectedCodes, lit,
+    info, keymap, kind, stagger, name, selectedSlot, selectedCodes, lit,
     drag: drag.drag, start: drag.start, pickSlot, pickKey, pickExtra,
   };
   const carried = drag.drag?.source;
   const carriedSlot = carried === undefined ? null : "slot" in carried ? carried.slot : slotOf(carried.code, keymap);
-  const carriedPitch = carriedSlot === null ? undefined : KEY_PITCHES[carriedSlot];
   /** 「キーから外す」で外れる数。キーを選んでいればそのキーだけ、音を選んでいれば全部のキー。 */
   const removeCount = selectedSlot === null ? 0 : selectedCode !== null ? 1 : keysOf(selectedSlot, keymap).length;
 
   return (
-    <div className="keymap" onContextMenu={(event) => event.preventDefault()}>
-      <p>音をキーボードのキーへドラッグします。音を押してから、置きたいキーを押しても置けます。同じ音はいくつものキーに置けます。</p>
+    <>
+      <p>{TEXTS[playKind].intro}</p>
 
       <div className="keymap-tools">
         <span role="group" aria-label="キーボードの種類">
@@ -390,36 +490,38 @@ export function KeymapEditor({ engine, cancelRef }: {
             </button>
           ))}
         </span>
-        <span role="group" aria-label="よくある配置">
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              title={preset.detail}
-              aria-pressed={isPreset(keymap, preset.keymaps[kind])}
-              onClick={() => {
-                const before = keymapStore.get();
-                const next = applyPreset(before, preset.keymaps[kind]);
-                commit(next);
-                setSelection(null);
-                const lost = ACTIONS.filter((_, index) => {
-                  const slot = NOTE_SLOTS + index;
-                  return keysOf(slot, before).length > 0 && keysOf(slot, next).length === 0;
-                }).map((action) => `「${action.name}」`);
-                const note = lost.length > 0 ? `${lost.join("")}のキーはなくなりました。` : "";
-                setMessage(`配置を切り替えました。${preset.detail}。${note}`);
-              }}
-            >
-              {preset.name}
-            </button>
-          ))}
-        </span>
+        {playKind === "note" && (
+          <span role="group" aria-label="よくある配置">
+            {PRESETS.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                title={preset.detail}
+                aria-pressed={isPreset(keymap, preset.keymaps[kind])}
+                onClick={() => {
+                  const before = store.get();
+                  const next = applyPreset(before, preset.keymaps[kind]);
+                  commit(next);
+                  setSelection(null);
+                  const lost = ACTIONS.filter((_, index) => {
+                    const slot = NOTE_SLOTS + index;
+                    return keysOf(slot, before).length > 0 && keysOf(slot, next).length === 0;
+                  }).map((action) => `「${action.name}」`);
+                  const note = lost.length > 0 ? `${lost.join("")}のキーはなくなりました。` : "";
+                  setMessage(`配置を切り替えました。${preset.detail}。${note}`);
+                }}
+              >
+                {preset.name}
+              </button>
+            ))}
+          </span>
+        )}
         <span>
           <button type="button" disabled={history.length === 0} onClick={undo}>元に戻す</button>
           <button
             type="button"
             onClick={() => {
-              commit(DEFAULT_KEYMAP);
+              commit(keys.defaults);
               setSelection(null);
               setMessage("初期配置に戻しました。");
             }}
@@ -429,20 +531,23 @@ export function KeymapEditor({ engine, cancelRef }: {
         </span>
       </div>
 
-      <KeymapNotes {...view}>
-        <div className="keymap-press" role="group" aria-label="上げ下げのキー">
-          <span aria-hidden="true">上げ下げのキー</span>
-          {PRESSES.map((each) => (
-            <button
-              key={each.press}
-              type="button"
-              aria-pressed={press === each.press}
-              onClick={() => keyboardStore.set({ ...keyboardStore.get(), press: each.press })}
-            >
-              {each.label}
-            </button>
-          ))}
-        </div>
+      {/* ドラムには高さがないので、上げ下げのキーの効き方は出さない */}
+      <KeymapNotes {...view} playKind={playKind}>
+        {playKind !== "drum" && (
+          <div className="keymap-press" role="group" aria-label="上げ下げのキー">
+            <span aria-hidden="true">上げ下げのキー</span>
+            {PRESSES.map((each) => (
+              <button
+                key={each.press}
+                type="button"
+                aria-pressed={press === each.press}
+                onClick={() => keyboardStore.set({ ...keyboardStore.get(), press: each.press })}
+              >
+                {each.label}
+              </button>
+            ))}
+          </div>
+        )}
       </KeymapNotes>
       <KeymapKeys {...view} />
 
@@ -459,7 +564,7 @@ export function KeymapEditor({ engine, cancelRef }: {
           {removeCount > 1 ? "全部のキーから外す" : "キーから外す"}
         </button>
       </div>
-      {/Win/.test(navigator.platform) && (
+      {playKind !== "drum" && /Win/.test(navigator.platform) && (
         <p className="keymap-note">
           WindowsでShiftを5回続けて押すと「固定キー機能」、右Shiftを8秒押し続けると「フィルターキー機能」の確認が出ます。出るときは、上げ下げを別のキーに置くか、Windowsの設定で切ってください。
           {functionKeys && "F11とF12は、ブラウザによっては全画面表示や開発者ツールが開きます。"}
@@ -475,9 +580,9 @@ export function KeymapEditor({ engine, cancelRef }: {
       {/* 指やマウスの下に出す名札。置き先の判定の邪魔をしない */}
       {drag.drag && carriedSlot !== null && (
         <div className="keymap-ghost" aria-hidden="true" style={{ left: drag.drag.x, top: drag.drag.y }}>
-          {carriedPitch ? pitchName(carriedPitch) : SLOT_NAMES[carriedSlot]}
+          {slotName(carriedSlot)}
         </div>
       )}
-    </div>
+    </>
   );
 }
