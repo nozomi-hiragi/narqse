@@ -10,6 +10,7 @@
 .surface-pads .pad[data-held="true"] { background: var(--drum); color: var(--on-accent); }
 .surface-grid { display: grid; gap: 4px; }
 .surface-grid .grid-key { min-width: 0; min-height: 0; padding: 0; overflow: hidden; border-radius: 8px; font-size: 14px; }
+.surface-grid[data-dense="true"] .grid-key { font-size: 10px; letter-spacing: -0.05em; }
 .surface-grid .grid-key.root { border: 2px solid var(--melody); color: var(--melody); font-weight: bold; }
 .surface-grid .grid-key.sharp { background: var(--bg); border-color: var(--line); color: var(--muted); }
 .surface-grid .grid-key[data-held="true"] { background: var(--melody); border-color: var(--melody); color: var(--on-accent); }

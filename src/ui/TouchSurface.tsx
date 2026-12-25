@@ -16,8 +16,8 @@ const WIDE_WHITES = 14;
 const WIDE_START = 14;
 const NARROW_START = 21;
 const WHITE_TOTAL = PITCHES.filter((pitch) => !pitch.includes("#")).length;
-/** 格子のマスの数の下限と上限。 */
-const GRID = { minCols: 5, maxCols: 16, minRows: 3, maxRows: 10 };
+/** 格子の段の数の下限と上限。 */
+const GRID_ROWS = { min: 3, max: 10 };
 
 /** 今出している音の様子。 */
 export interface Drawn {
@@ -38,12 +38,14 @@ interface Props {
   /** nullは、幅に合わせた最初の位置。 */
   keyStart: number | null;
   gridStart: number;
+  /** パッドの列の数。 */
+  cols: number;
   onDrawn(drawn: Drawn): void;
   onMeasure(box: Box): void;
 }
 
 /** 演奏面。中のボタンは命令的に作り、Reactの再描画で作り直して音が切れないようにする。 */
-export function TouchSurface({ engine, layout, size, slide, turn, keyStart, gridStart, onDrawn, onMeasure }: Props) {
+export function TouchSurface({ engine, layout, size, slide, turn, keyStart, gridStart, cols, onDrawn, onMeasure }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const drums = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -119,20 +121,20 @@ export function TouchSurface({ engine, layout, size, slide, turn, keyStart, grid
       onDrawn({ notes, start: low.start, atLow: low.start === 0, atHigh });
     }
     if (grid.current) {
-      const cell = SIZES[size].cell;
-      const count = (length: number, min: number, max: number) => whiteCount(length, { keyWidth: cell, min, max });
       const { start, max, cells } = gridCells(
         gridStart,
-        count(grid.current.clientWidth, GRID.minCols, GRID.maxCols),
-        count(grid.current.clientHeight, GRID.minRows, GRID.maxRows),
+        cols,
+        whiteCount(grid.current.clientHeight, { keyWidth: SIZES[size].cell, ...GRID_ROWS }),
         PITCHES.length,
       );
       drawGrid(grid.current, cells, options);
+      // せまい列でも「ファ#」が切れないようにする
+      grid.current.dataset.dense = String(grid.current.clientWidth / cols < 48);
       const notes = [...new Set(cells.flat().filter((note) => note !== null))].sort((a, b) => a - b);
       onDrawn({ notes, start, atLow: start === 0, atHigh: start === max });
     }
     if (!lower.current && !grid.current) onDrawn({ notes: [], start: 0, atLow: true, atHigh: true });
-  }, [shown, box.width, box.height, size, keyStart, gridStart, turn]);
+  }, [shown, box.width, box.height, size, keyStart, gridStart, cols, turn]);
 
   // 上下の動きを使う間だけ、ベンダーを有効にしておく
   useEffect(() => {

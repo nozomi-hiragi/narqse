@@ -8,7 +8,9 @@ import { editorStore, notePart, recordingStore } from "./layoutState";
 import { useStore } from "./store";
 import { TouchSettings } from "./TouchSettings";
 import { TouchSurface, type Drawn } from "./TouchSurface";
-import { hasKeys, layoutStore, shownLayout, sizeStore, slideStore, turnStore, type Box, type Layout } from "./touchState";
+import {
+  colsRange, colsStore, hasKeys, layoutStore, shownCols, shownLayout, sizeStore, slideStore, turnStore, type Box, type Layout,
+} from "./touchState";
 import { runUiAction } from "./uiActions";
 import { useThrough } from "./useThrough";
 import "../touch/turn.css";
@@ -83,6 +85,9 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
   }, [settings, onClose]);
 
   const shown = shownLayout(layout, box);
+  const chosenCols = colsStore(box);
+  const cols = shownCols(useStore(chosenCols), size, box.width);
+  const colsLimit = colsRange(box.width);
   const move = (direction: 1 | -1) => {
     if (shown === "pads") setGridStart(drawn.start + 12 * direction);
     else setKeyStart(drawn.start + 7 * direction);
@@ -106,6 +111,13 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
                 <button key={name} type="button" aria-pressed={pressed} onClick={() => layoutStore.set(next)}>{name}</button>
               ))}
             </span>
+            {shown === "pads" && (
+              <span className="touch-group" role="group" aria-label="パッドの列の数">
+                <button type="button" aria-label="列を減らす" disabled={cols <= colsLimit.min} onClick={() => chosenCols.set(cols - 1)}>−</button>
+                <span className="touch-cols">{cols}列</span>
+                <button type="button" aria-label="列を増やす" disabled={cols >= colsLimit.max} onClick={() => chosenCols.set(cols + 1)}>＋</button>
+              </span>
+            )}
             {shown !== "drums" && (
               <span className="touch-group" role="group" aria-label="音域">
                 <button type="button" aria-label="低い音へ" disabled={drawn.atLow} onClick={() => move(-1)}>◀</button>
@@ -128,6 +140,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
           turn={turn}
           keyStart={keyStart}
           gridStart={gridStart}
+          cols={cols}
           onDrawn={setDrawn}
           onMeasure={setBox}
         />
