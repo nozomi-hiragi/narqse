@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Engine } from "../core/types";
-import { ACTIONS, keymapGuide, NOTE_SLOTS, slotOf, type Keymap } from "../live/keymap";
-import type { PressMode } from "../live/keyInput";
+import { slotOf } from "../live/keymap";
 import {
   assignStroke,
   defaultShortcuts,
@@ -18,7 +17,7 @@ import {
 } from "../live/shortcuts";
 import { KeymapEditor } from "./KeymapEditor";
 import { PagesDialog, type DialogPage } from "./PagesDialog";
-import { keymapStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
+import { keymapStore } from "./useKeymap";
 import { isMac, shortcutsStore, useShortcuts } from "./useShortcuts";
 import "./settings.css";
 
@@ -260,11 +259,8 @@ function ShortcutsPage({ editor }: { editor: Editor }) {
 
 type Fixed = { action: string; keys: readonly (readonly string[])[] };
 
-function fixedGroups(
-  keymap: Keymap,
-  name: (code: string) => string,
-  press: PressMode,
-): readonly { title: string; rows: readonly Fixed[] }[] {
+/** 「キーボードで弾く」とベンダーのキーは、それぞれの画面とヘルプに出ているので、ここには並べない。 */
+function fixedGroups(): readonly { title: string; rows: readonly Fixed[] }[] {
   const shift = isMac ? "⇧" : "Shift";
   return [
     {
@@ -286,29 +282,6 @@ function fixedGroups(
       ],
     },
     {
-      title: "キーボードで弾く（キーボードで弾くモードがオンのとき）",
-      rows: [
-        ...(keymapGuide(keymap, name)?.map(({ keys, sound }) => ({
-          action: `${sound}を弾く`,
-          keys: keys.map((key) => [key]),
-        })) ?? [{ action: "弾く", keys: [["画面の鍵盤に出ている文字のキー"]] }]),
-        ...ACTIONS.flatMap(({ name: action, effect }, index) => {
-          const code = keymap[NOTE_SLOTS + index];
-          const held = press === "hold" && effect.type === "shift" ? "（押している間）" : "";
-          return code ? [{ action: `${action}${held}`, keys: [[name(code)]] }] : [];
-        }),
-        { action: "モードを終える", keys: [["Esc"]] },
-      ],
-    },
-    {
-      title: "ベンダー（ベンダーがオンのとき）",
-      rows: [
-        { action: "音を変える", keys: [["マウスを上下左右へ"]] },
-        { action: "元の音に戻す", keys: [["左クリック"], [isMac ? "⌫ delete" : "Backspace"]] },
-        { action: "ベンダーを終える", keys: [["右クリック"], ["Esc"]] },
-      ],
-    },
-    {
       title: "画面の鍵盤",
       rows: [{ action: "Tabで選んだ鍵を鳴らす（押している間）", keys: [["Enter"], ["Space"]] }],
     },
@@ -316,13 +289,10 @@ function fixedGroups(
 }
 
 function FixedKeys() {
-  const keymap = useKeymap();
-  const name = useKeyName();
-  const { press } = useKeyboardView();
   return (
     <details className="settings-fixed">
       <summary>変えられないキー</summary>
-      {fixedGroups(keymap, name, press).map((group) => (
+      {fixedGroups().map((group) => (
         <table key={group.title}>
           <caption>{group.title}</caption>
           <thead>
