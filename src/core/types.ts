@@ -56,6 +56,8 @@ export interface Engine extends Transport {
   hitDrum(sound: DrumSound): void;
   /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
   noteOn(pitch: Pitch, part?: NotePart): () => void;
+  /** noteOn で鳴らした音の高さを、半音いくつ分かずらす（小数も可）。鳴っている音にも、これから鳴らす音にも効く。 */
+  setBend(semitones: number): void;
   /**
    * 今聞こえている位置を小数のステップで返す（3.5なら4つ目のマスの真ん中）。停止中はnull。
    * 録音のカウント中は、曲の先頭までの残りを負の数で返す。

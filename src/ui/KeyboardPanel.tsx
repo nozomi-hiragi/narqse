@@ -17,10 +17,11 @@ import { createLiveInput, setLiveInput } from "../live/liveInput";
 import { keyCodeFor, shiftPitch } from "../live/pitch";
 import { createPlayer } from "../live/player";
 import type { Act } from "./App";
+import { BendControl } from "./BendControl";
 import { blackStyle } from "./blackKey";
 import { activityStores, editorStore, notePart, panelStore } from "./layoutState";
 import { useStore } from "./store";
-import { useUiAction } from "./uiActions";
+import { runUiAction, useUiAction } from "./uiActions";
 import { keymapStore, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useThrough } from "./useThrough";
@@ -50,6 +51,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const resetPitch = (code?: string) => {
     input.resetOffset(code);
     setOffset(input.offset());
+    runUiAction("bend-reset");
   };
   // イベントは描画を待たずに届くので、refを正とする
   const latest = useRef({ song, act, recording: false, typing: false });
@@ -232,6 +234,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
             <OffsetButton title="1オクターブ上げる" onPress={() => changeOffset(offset + 12)}>▲</OffsetButton>
           </span>
         )}
+        <BendControl engine={engine} typing={typing} />
         <Midi player={player} />
         <span className="hint" title={hint}>{hint}</span>
         {narrow && (
