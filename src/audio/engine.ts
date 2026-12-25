@@ -6,7 +6,7 @@ import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
 import { CommandError, type Engine, type PlayMode } from "../core/types";
 import { createMixer, type Mixer } from "./graph";
 import { audiblePosition, audibleStep, dropPassed, planSongSteps, stepSeconds, TICK_MS, type SongPosition } from "./timing";
-import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, toAudioBuffer, type Voice } from "./voices";
+import { holdNote, noteTail, playClick, playDrum, playNote, playRecording, prepareSounds, toAudioBuffer, type Voice } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 
 const RESUME_TIMEOUT_MS = 1000;
@@ -275,7 +275,7 @@ export function createEngine(
       }
       for (const hit of pattern.drums) {
         if (hit.step !== step) continue;
-        const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time));
+        const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time, song.drumKit));
         remember(current, { ...played, hit, pattern: pattern.id, time, fadeStart: Infinity });
       }
       for (const note of pattern.melody) {
@@ -341,6 +341,7 @@ export function createEngine(
 
     const song = getSong();
     const beat = stepSeconds(song.tempo) * STEPS_PER_BEAT;
+    prepareSounds(ctx, song);
     const countStart = ctx.currentTime + 0.1;
     const songStart = countStart + beat * BEATS_PER_BAR;
     const loopSeconds = songSteps(song) * stepSeconds(song.tempo);
@@ -373,7 +374,9 @@ export function createEngine(
       .then((running) => {
         if (startedAt !== generation) return;
         if (!running) throw new CommandError("画面を一度クリックしてから再生してください");
-        if (!session) start(target);
+        if (session) return;
+        prepareSounds(target.ctx, getSong());
+        start(target);
       })
       .finally(() => {
         if (pending === attempt) pending = undefined;
@@ -459,14 +462,14 @@ export function createEngine(
       return elsewhere(session) ? null : step;
     },
     previewDrum(sound) {
-      preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time));
+      preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time, getSong().drumKit));
     },
     previewNote(pitch) {
       preview(({ ctx, melody }, time) => void playNote(ctx, melody, pitch, time, 0.3, getSong().melodySound));
     },
     hitDrum(sound) {
       const { ctx, drums } = getGraph();
-      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime);
+      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime, getSong().drumKit);
       if (ctx.state === "running") begin();
       else void resume(ctx).then((running) => running && begin());
     },

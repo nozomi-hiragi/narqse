@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { exportSections, MAX_EXPORT_SEC, renderSong, TAIL_SEC } from "../audio/render";
+import { exportSections, MAX_EXPORT_SEC, PRE_ROLL_SEC, renderSong, TAIL_SEC } from "../audio/render";
 import { parseSong } from "../storage/autosave";
 import { readSongFile } from "../storage/songfile";
 import { callCommand, createCommands } from "./commands";
@@ -166,7 +166,7 @@ describe("書き出しの長さ", () => {
     );
     await expect(renderSong(arranged, 2)).rejects.toThrow("長さだけ");
     // テンポ120の8小節は16秒
-    expect(lengths).toEqual([Math.ceil((16 + TAIL_SEC) * 44100)]);
+    expect(lengths).toEqual([Math.ceil((PRE_ROLL_SEC + 16 + TAIL_SEC) * 44100)]);
   });
 
   it("長すぎる曲は断る", async () => {

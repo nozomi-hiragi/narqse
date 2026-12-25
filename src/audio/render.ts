@@ -2,14 +2,20 @@ import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
 import { patternOf, selectedPattern } from "../core/patterns";
 import { createMixer, effectTailSec } from "./graph";
 import { stepSeconds } from "./timing";
-import { playDrum, playNote, playRecording, toAudioBuffer } from "./voices";
+import { DRUM_MAX_SEC, playDrum, playNote, playRecording, toAudioBuffer } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 import { encodeWav } from "./wav";
 
 const SAMPLE_RATE = 44100;
 const CHANNELS = 2;
-/** 曲の終わりに足す余韻。一番長いキック（0.36秒）とコンプレッサーの遅れが収まる長さ。 */
-export const TAIL_SEC = 0.4;
+/** 曲の終わりに足す余韻。一番長いドラムと、コンプレッサーの遅れが収まる長さ。 */
+export const TAIL_SEC = DRUM_MAX_SEC + 0.05;
+
+/**
+ * 曲の前に入れておき、WAVからは切り落とす無音。コンプレッサーは動き始めだけ音を小さくするので、
+ * 落ち着かせてから鳴らす。再生では、鳴らす前から動いているので起きない。
+ */
+export const PRE_ROLL_SEC = 0.5;
 
 /** 書き出せる長さの上限。これより長いと、ブラウザのメモリが足りなくなることがある。 */
 export const MAX_EXPORT_SEC = 10 * 60;
@@ -48,26 +54,29 @@ export async function renderSong(
     throw new Error("録音の音が見つかりません。録音を消すか、録り直してください");
   }
   const seconds = total + TAIL_SEC + effectTailSec(song);
-  const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
+  const ctx = new OfflineAudioContext(CHANNELS, Math.ceil((PRE_ROLL_SEC + seconds) * SAMPLE_RATE), SAMPLE_RATE);
   const { drums, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
 
+  const at = (steps: number) => PRE_ROLL_SEC + steps * step;
   let first = 0;
   for (const section of sections) {
     const end = first + section.bars * STEPS_PER_BAR;
     if (buffer && (recorded === null || section.id === recorded)) {
-      playRecording(ctx, recording, buffer, first * step).endAt(end * step);
+      playRecording(ctx, recording, buffer, at(first)).endAt(at(end));
     }
     for (const hit of section.drums) {
-      playDrum(ctx, drums, hit.sound, (first + hit.step) * step);
+      playDrum(ctx, drums, hit.sound, at(first + hit.step), song.drumKit);
     }
     for (const note of section.melody) {
-      playNote(ctx, melody, note.pitch, (first + note.start) * step, note.length * step, song.melodySound);
+      playNote(ctx, melody, note.pitch, at(first + note.start), note.length * step, song.melodySound);
     }
     first = end;
   }
 
   const rendered = await ctx.startRendering();
-  const channels = Array.from({ length: rendered.numberOfChannels }, (_, i) => rendered.getChannelData(i));
+  const channels = Array.from({ length: rendered.numberOfChannels }, (_, i) =>
+    rendered.getChannelData(i).subarray(Math.round(PRE_ROLL_SEC * SAMPLE_RATE)),
+  );
   return new Blob([encodeWav({ sampleRate: rendered.sampleRate, channels })], { type: "audio/wav" });
 }

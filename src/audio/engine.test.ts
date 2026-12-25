@@ -27,6 +27,11 @@ function fakeNode() {
     frequency: param,
     pan: param,
     delayTime: param,
+    detune: param,
+    threshold: param,
+    knee: param,
+    ratio: param,
+    release: param,
     connect(to: unknown) {
       this.to = to;
       return to;
@@ -74,6 +79,8 @@ class FakeAudioContext {
   createStereoPanner = fakeNode;
   createConvolver = fakeNode;
   createDelay = fakeNode;
+  createWaveShaper = fakeNode;
+  createChannelMerger = fakeNode;
   createOscillator = () => Object.assign(fakeSource(), { setPeriodicWave() {} });
   createPeriodicWave = () => ({});
   createBufferSource = fakeSource;
@@ -108,10 +115,14 @@ describe("createEngine", () => {
   it.each(MELODY_SOUNDS)("音色 %s でも再生と鍵盤の音が鳴り、止められる", async (melodySound) => {
     const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: [], melodySound }));
     await engine.play();
+    const scheduled = sources.length;
     const release = engine.noteOn("C4");
     release();
-    // ベルだけは音源を2つ使う
-    expect(sources).toHaveLength(melodySound === "bell" ? 4 : 2);
+    // 1音あたりの音源は1〜4（音色の層とビブラート）
+    for (const count of [scheduled, sources.length - scheduled]) {
+      expect(count).toBeGreaterThanOrEqual(1);
+      expect(count).toBeLessThanOrEqual(4);
+    }
     expect(sources.every((source) => source.stoppedAt > 0)).toBe(true);
     engine.stop();
   });
