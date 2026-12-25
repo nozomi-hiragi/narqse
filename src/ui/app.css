@@ -59,6 +59,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .part-switch { flex: none; display: flex; gap: 2px; }
 .part-switch button { padding: 1px 10px; font-size: 13px; white-space: nowrap; }
 .part-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: bold; }
+/* 出す3オクターブを動かす。行の高さは増やさない */
+.range-switch { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.range-switch button { padding: 1px 8px; font-size: 13px; white-space: nowrap; }
+.range-switch button[data-outside="true"] { border-color: var(--accent); color: var(--accent); font-weight: bold; }
 .panel-head .control { flex: none; flex-wrap: nowrap; gap: 6px; font-size: 13px; white-space: nowrap; }
 .panel-head select { padding: 1px 4px; }
 .panel-head input[type="range"] { margin-block: 0; }
@@ -121,21 +125,29 @@ button:disabled { opacity: 0.45; cursor: default; }
 .editor-tabs button[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 -3px 0 var(--text); font-weight: bold; }
 .editors[data-compact] .panel-head { min-height: 34px; padding-left: 180px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .editors[data-compact] .panel-head h2, .editors[data-compact] .panel-head > .hint { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-.editors[data-compact] .panel-head select { min-height: 32px; }
+.editors[data-compact] .panel-head select, .editors[data-compact] .range-switch button { min-height: 32px; }
 .editors[data-compact] .drums { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editors[data-compact] .drums .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .editors[data-compact] .drums .sheet { flex: 1 0 auto; display: flex; flex-direction: column; }
 .editors[data-compact] .drums .body { flex: 1 0 auto; display: grid; grid-auto-rows: minmax(28px, 1fr); max-height: 224px; }
 .editors[data-compact] .drums .cell { height: auto; }
 .editors[data-compact] .drums .ruler .cell { height: 18px; }
+/* 見出しの行を折り返さないように、言葉と音量のつまみを縮める */
+@media (max-width: 1100px) {
+  .panel.melody .panel-head .wide, .range-name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .panel.melody .panel-head input[type="range"] { width: 80px; }
+}
 @media (max-width: 600px) {
   :root { --label: 64px; }
+  /* 音域の文字は、マス目の左の音名で分かる */
+  .range-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .range-switch button { padding-inline: 5px; }
   .editors[data-compact] .panel-head .control > span:not(.value, .major-only), .editors[data-compact] .panel-head .value, .editors[data-compact] .wide { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   .editors[data-compact] .panel-head input[type="range"] { width: 44px; }
   /* 3つのタブと、音色、ドレミ、音量を375pxに収める */
   .editor-tabs button { width: auto; padding: 0 2px; font-size: 11px; }
   .editors[data-compact] .panel-head { padding-left: 128px; gap: 4px; }
-  .editors[data-compact] .panel-head select { max-width: 96px; }
+  .editors[data-compact] .panel-head select { max-width: 80px; }
 }
 
 .connect-open.connected { border: 2px solid var(--text); font-weight: bold; }

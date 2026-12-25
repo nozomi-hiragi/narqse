@@ -1,7 +1,7 @@
 /** スマホで鳴らす。PCと同じ声を使い、遅れを増やさないようにエフェクトとミキサーは通さない。 */
 import { LIMIT_RANGE, limitCurve } from "../audio/curves";
 import { holdNote, playDrum, prepareDrum, prepareNote } from "../audio/voices";
-import { DRUM_KITS, DRUM_SOUNDS, MELODY_SOUNDS, PITCHES, type DrumKit, type MelodySound } from "../core/song";
+import { DRUM_KITS, DRUM_SOUNDS, MELODY_SOUNDS, KEY_PITCHES, type DrumKit, type MelodySound } from "../core/song";
 import type { Speaker } from "./output";
 import { MAX_HELD } from "./protocol";
 
@@ -36,7 +36,7 @@ export function createSpeaker(ctx: AudioContext): Speaker {
     clearTimeout(warming);
     const tasks = [
       ...DRUM_SOUNDS.map((drum) => () => prepareDrum(ctx, kit, drum)),
-      ...PITCHES.map((pitch) => () => prepareNote(ctx, sound, pitch)),
+      ...KEY_PITCHES.map((pitch) => () => prepareNote(ctx, sound, pitch)),
     ];
     const next = () => {
       tasks.shift()?.();
@@ -54,7 +54,7 @@ export function createSpeaker(ctx: AudioContext): Speaker {
   return {
     press(finger, note) {
       release(finger);
-      const pitch = PITCHES[note];
+      const pitch = KEY_PITCHES[note];
       if (!pitch || notes.size >= MAX_HELD) return;
       const entry: { stop?: () => void } = {};
       notes.set(finger, entry);

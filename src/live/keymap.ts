@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { isBlackKey, PITCHES, pitchName } from "../core/song";
+import { isBlackKey, KEY_PITCHES, pitchName } from "../core/song";
 
 /*
  * パソコンのキー配置の規則。キーは event.code（刻印や日本語入力に左右されない位置の名前）で持つ。
- * PITCHESと同じ順に音ごとのキーを並べ、その後ろにACTIONSのキーを並べる。nullはキーなし。
+ * KEY_PITCHES（C3〜C6）と同じ順に音ごとのキーを並べ、その後ろにACTIONSのキーを並べる。nullはキーなし。
  */
 
 /** 機能の働き。今の高さに半音数を足すか、元の高さに戻す。 */
@@ -19,9 +19,9 @@ export const ACTIONS: readonly { name: string; short: string; effect: ActionEffe
 ];
 
 /** 配置の先頭から、この数までが音。 */
-export const NOTE_SLOTS = PITCHES.length;
+export const NOTE_SLOTS = KEY_PITCHES.length;
 
-export const SLOT_NAMES: readonly string[] = [...PITCHES.map(pitchName), ...ACTIONS.map(({ name }) => name)];
+export const SLOT_NAMES: readonly string[] = [...KEY_PITCHES.map(pitchName), ...ACTIONS.map(({ name }) => name)];
 
 export type Keymap = readonly (string | null)[];
 
@@ -43,20 +43,20 @@ export function withDefaultActions<T>(list: readonly T[]): (T | string | null)[]
 /** A〜Zと数字の36キーを、下の段から半音ずつ。 */
 export const DEFAULT_KEYMAP: Keymap = (() => {
   const all = codes("ZXCVBNMASDFGHJKLQWERTYUIOP1234567890");
-  return [...PITCHES.map((_, index) => all[index] ?? null), ...DEFAULT_ACTION_KEYS];
+  return [...KEY_PITCHES.map((_, index) => all[index] ?? null), ...DEFAULT_ACTION_KEYS];
 })();
 
 /** ピアノのように、下の段が白鍵、その上の段が黒鍵。 */
 export const PIANO_KEYMAP: Keymap = (() => {
   const white = codes("ZXCVBNMQWERTYUIOP");
   const black = codes("SDGHJ2356790");
-  return [...PITCHES.map((pitch) => (isBlackKey(pitch) ? black : white).shift() ?? null), ...DEFAULT_ACTION_KEYS];
+  return [...KEY_PITCHES.map((pitch) => (isBlackKey(pitch) ? black : white).shift() ?? null), ...DEFAULT_ACTION_KEYS];
 })();
 
 /** ピアノの並びに記号のキーを足して、G5まで。 */
 export const SYMBOL_KEYMAP: Keymap = (() => {
   const extra: Partial<Record<string, string>> = { F5: "BracketLeft", "F#5": "Equal", G5: "BracketRight" };
-  return PIANO_KEYMAP.map((code, slot) => extra[PITCHES[slot] ?? ""] ?? code);
+  return PIANO_KEYMAP.map((code, slot) => extra[KEY_PITCHES[slot] ?? ""] ?? code);
 })();
 
 export const PRESETS: readonly { name: string; detail: string; keymap: Keymap }[] = [

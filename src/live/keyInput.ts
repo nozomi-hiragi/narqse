@@ -1,4 +1,4 @@
-import { PITCHES, type Pitch } from "../core/song";
+import { KEY_PITCHES, type Pitch } from "../core/song";
 import { actionOf, slotOf, type Keymap } from "./keymap";
 import { clampOffset, shiftPitch } from "./pitch";
 
@@ -70,7 +70,7 @@ export function createKeyInput() {
       if (isShift(code)) shifts.set(code, 0);
       const action = actionOf(code, keymap);
       if (action === null) {
-        result.base = PITCHES[slot]!;
+        result.base = KEY_PITCHES[slot]!;
         result.pitch = shiftPitch(result.base, offset);
       } else if (!event.repeat) {
         if (action.type === "reset") result.reset = true;

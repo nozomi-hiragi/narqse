@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { DRUM_SOUNDS, PITCHES } from "../core/song";
+import { DRUM_SOUNDS, KEY_PITCHES } from "../core/song";
 import { getLiveInput } from "../live/liveInput";
 import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
@@ -25,7 +25,7 @@ const createPhoneHost = (getAddress: () => string) =>
   createHost({
     createLink: () => createHostLink(parseAddresses(getAddress()) ?? []),
     input: {
-      press: (id, note, how) => getLiveInput()?.press(source(id), PITCHES[note]!, how),
+      press: (id, note, how) => getLiveInput()?.press(source(id), KEY_PITCHES[note]!, how),
       release: (id) => getLiveInput()?.release(source(id)),
       drum: (drum, how) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!, how),
       sounds: () => getLiveInput()?.sounds() ?? { sound: "soft", kit: "standard" },

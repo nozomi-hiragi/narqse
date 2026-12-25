@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { EXAMPLE_SONG, PITCHES, pitchName, songSchema } from "./song";
+import { EXAMPLE_SONG, KEY_PITCHES, PITCHES, pitchName, songSchema } from "./song";
 
 describe("音の範囲", () => {
-  it("C3〜C6の半音37音", () => {
-    expect(PITCHES).toHaveLength(37);
-    expect([PITCHES[0], PITCHES[1], PITCHES.at(-1)]).toEqual(["C3", "C#3", "C6"]);
+  it("C1〜C8の半音85音。キー配置と画面の鍵盤の基準はC3〜C6の37音", () => {
+    expect(PITCHES).toHaveLength(85);
+    expect([PITCHES[0], PITCHES[1], PITCHES.at(-1)]).toEqual(["C1", "C#1", "C8"]);
+    expect(KEY_PITCHES).toHaveLength(37);
+    expect([KEY_PITCHES[0], KEY_PITCHES.at(-1)]).toEqual(["C3", "C6"]);
     expect(pitchName("C#4")).toBe("ド#（C#4）");
   });
   it("白鍵だけのころに保存した曲は、そのまま開ける", () => {

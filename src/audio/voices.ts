@@ -112,7 +112,7 @@ const plucked = (sound: PluckedSound, peak: number, release: number, tail: numbe
   plucked: sound, peak, attack: 0.002, sustain: 1, release, tail,
 });
 
-const TONES: Record<MelodySound, Tone> = {
+export const TONES: Record<MelodySound, Tone> = {
   soft: {
     layers: [{ wave: "triangle" }], cutoff: { times: 8, min: 2500, max: 4000 },
     peak: 0.35, attack: 0.012, sustain: 1, release: 0.06, tail: 0, fadeTo: 0.25,
@@ -170,12 +170,16 @@ function periodicWave(ctx: BaseAudioContext, harmonics: readonly number[]): Peri
   return wave;
 }
 
+/** ローパスの周波数。高い音が削れて消えないように、基音の1.2倍より下げない。 */
+export function cutoffFrequency({ times, min, max }: Synth["cutoff"], frequency: number): number {
+  return Math.max(frequency * 1.2, Math.min(max, Math.max(min, frequency * times)));
+}
+
 /** 層を重ねたオシレーターの音源。start は鳴り始める時刻。 */
 function synthTone(ctx: BaseAudioContext, out: AudioNode, frequency: number, tone: Synth, start: number) {
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  const { times, min, max } = tone.cutoff;
-  const cutoff = Math.min(max, Math.max(min, frequency * times));
+  const cutoff = cutoffFrequency(tone.cutoff, frequency);
   if (tone.sweep) {
     filter.frequency.setValueAtTime(cutoff * tone.sweep.from, start);
     filter.frequency.setTargetAtTime(cutoff, start, tone.sweep.decay);

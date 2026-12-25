@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
-  BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PARTS, NOTE_PART_NAMES, PITCHES, isBlackKey, notesOverlap, pitchName, solfege,
+  BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PARTS, NOTE_PART_NAMES, isBlackKey, notesOverlap, pitchName, solfege,
   songSteps, type Note, type NotePart, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
+import { countOutside, fitRange, MAX_LOW, MIN_LOW, rangePitches, revealAdded } from "../live/melodyRange";
 import type { Act } from "./App";
 import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
@@ -15,8 +16,6 @@ import { useMajorOnly } from "./useMajorOnly";
 const LONG_PRESS_MS = 350;
 /** これより指が動いたら、スクロールと見なす。 */
 const SLOP_PX = 10;
-/** 画面では高い音を上に置く。 */
-const ROWS = [...PITCHES].reverse();
 interface Drag {
   pointerId: number;
   pitch: Pitch;
@@ -140,12 +139,14 @@ const MelodyRow = memo(function MelodyRow({
   );
 });
 
-/** 縦にスクロールが要るとき、音符のある高さ（なければC4〜C5）を真ん中に出す。 */
-function reveal(scroller: HTMLElement, rows: readonly Pitch[], notes: readonly Note[]): void {
+/** 縦にスクロールが要るとき、音符のある高さ（なければ真ん中の1オクターブ）を真ん中に出す。 */
+function reveal(scroller: HTMLElement, rows: readonly Pitch[], notes: readonly Note[], low: number): void {
   const body = scroller.querySelector<HTMLElement>(".body");
   if (!body || scroller.scrollHeight <= scroller.clientHeight) return;
-  const found = notes.map((note) => rows.indexOf(note.pitch));
-  const at = found.length > 0 ? found : [rows.indexOf("C5"), rows.indexOf("C4")];
+  const found = notes.map((note) => rows.indexOf(note.pitch)).filter((index) => index >= 0);
+  // 範囲の中の2つめと3つめのド（C3〜C6ならC4とC5）。ドの行は「ドレミだけ表示」でも出ている
+  const middle = rangePitches(low).filter((pitch) => pitch.startsWith("C") && !isBlackKey(pitch)).slice(1, 3);
+  const at = found.length > 0 ? found : middle.map((pitch) => rows.indexOf(pitch));
   const center = ((Math.min(...at) + Math.max(...at) + 1) / 2) * (body.offsetHeight / rows.length);
   // body.offsetTop は、上に残る目盛りの高さ
   scroller.scrollTop = center - (scroller.clientHeight - body.offsetTop) / 2;
@@ -179,13 +180,23 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
   partRef.current = part;
   const scrollRef = useSyncedScroll();
   const [majorOnly, setMajorOnly] = useMajorOnly();
-  // 黒鍵の行でも、音符があるものは隠さない
-  const rows = majorOnly
-    ? ROWS.filter((pitch) => !isBlackKey(pitch) || [...notes, ...others].some((note) => note.pitch === pitch))
-    : ROWS;
-  const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
+  // 出す3オクターブ。曲、パターン、列が替わったら音符に合わせ、範囲の外に音符が足されたら見える所まで動かす
+  const viewKey = `${songKey}:${part}`;
+  const [view, setView] = useState(() => ({ key: viewKey, notes, low: fitRange(notes) }));
   // 続けて届くポインターのイベントで古い値を読まないよう、refを正とする
   const dragRef = useRef<Drag | null>(null);
+  if (view.key !== viewKey) setView({ key: viewKey, notes, low: fitRange(notes) });
+  else if (view.notes !== notes) {
+    setView({ key: viewKey, notes, low: dragRef.current ? view.low : revealAdded(view.low, view.notes, notes) });
+  }
+  const { low } = view;
+  // 黒鍵の行でも、音符があるものは隠さない
+  // 画面では高い音を上に置く
+  const all = [...rangePitches(low)].reverse();
+  const rows = majorOnly
+    ? all.filter((pitch) => !isBlackKey(pitch) || [...notes, ...others].some((note) => note.pitch === pitch))
+    : all;
+  const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
   const [drag, setDragState] = useState<Drag | null>(null);
   const longPress = useRef<ReturnType<typeof setTimeout>>(undefined);
   const setDrag = useCallback((next: Drag | null) => {
@@ -197,10 +208,25 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
   // 別の列に仮表示を持ち越さない
   useLayoutEffect(() => setDrag(null), [part, setDrag]);
 
-  // 利用者が動かしたあとは戻さないので、曲やパターン、列が替わったときだけ合わせる
+  // 利用者が動かしたあとは戻さないので、曲やパターン、列、音域が替わったときだけ合わせる
   useLayoutEffect(() => {
-    if (scrollRef.current) reveal(scrollRef.current, rows, notes);
-  }, [songKey, part]);
+    if (scrollRef.current) reveal(scrollRef.current, rows, notes, low);
+  }, [songKey, part, low]);
+
+  // フォーカスのあるマスの行が音域の外へ出たら、Tabで止まるマスへ移す（移さないと、次のSpaceが再生になる）
+  const focused = useRef<Element | null>(null);
+  const shownLow = useRef(low);
+  if (shownLow.current !== low) {
+    shownLow.current = low;
+    const active = document.activeElement;
+    focused.current = active && scrollRef.current?.querySelector(".body")?.contains(active) ? active : null;
+  }
+  useLayoutEffect(() => {
+    if (focused.current && !focused.current.isConnected) {
+      scrollRef.current?.querySelector<HTMLElement>('.body [tabindex="0"]')?.focus();
+    }
+    focused.current = null;
+  }, [low]);
 
   // 長押しで音符を伸ばしている間だけ、画面のスクロールを止める（passiveでは止められない）
   useEffect(() => {
@@ -267,6 +293,29 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
     };
   });
 
+  const outside = countOutside(notes, low);
+  const range = rangePitches(low);
+  const rangeButton = (direction: -1 | 1) => {
+    const count = direction < 0 ? outside.below : outside.above;
+    const label = `${direction < 0 ? "低い" : "高い"}音域へ`;
+    return (
+      <button
+        type="button"
+        title={label}
+        aria-label={count > 0 ? `${label}（この${direction < 0 ? "下" : "上"}に音符が${count}個）` : label}
+        data-outside={count > 0}
+        disabled={direction < 0 ? low <= MIN_LOW : low >= MAX_LOW}
+        onClick={(event) => {
+          if (event.detail !== 0) event.currentTarget.blur();
+          setDrag(null);
+          setView({ ...view, low: low + direction });
+        }}
+      >
+        {direction < 0 ? "▼" : "▲"}{count > 0 && ` ${count}`}
+      </button>
+    );
+  };
+
   const sounds = part === "bass" ? BASS_SOUNDS : MELODY_SOUNDS;
   const chooseSound = async (sound: string) => {
     // 再生中の試聴は、engine側で鳴らさない
@@ -298,6 +347,12 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey }: {
             ))}
           </div>
         )}
+        <div className="range-switch" role="group" aria-label="音域">
+          <span className="range-name">音域</span>
+          {rangeButton(-1)}
+          <span className="range-text">{range[0]}〜{range.at(-1)}</span>
+          {rangeButton(1)}
+        </div>
         <label className="control">
           <span>音色</span>
           <select value={part === "bass" ? song.bassSound : song.melodySound} onChange={(event) => void chooseSound(event.target.value)}>
