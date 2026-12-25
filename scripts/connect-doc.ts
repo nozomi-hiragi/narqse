@@ -20,13 +20,24 @@ function nest(markdown: string): string {
     .join("\n");
 }
 
-function toolList(): string {
-  // 名前、説明、入力の型を読むだけで、実行はしない。
-  const commands = createCommands({
+// 文書を作るためだけの命令。見本の曲を相手にする。
+const commands = () =>
+  createCommands({
     history: createHistory(EXAMPLE_SONG),
     transport: { play: async () => {}, stop: () => {} },
   });
-  return commands
+
+function songExample(): string {
+  const result = commands().find((command) => command.name === "get_song")?.execute({});
+  return JSON.stringify(
+    result,
+    (key, value) => ((key === "drums" || key === "melody") && Array.isArray(value) ? value.slice(0, 3) : value),
+    2,
+  );
+}
+
+function toolList(): string {
+  return commands()
     .map(({ name, description, inputSchema }) => {
       const { $schema: _, ...schema } = inputSchema;
       return `### ${name}\n\n${description}\n\n\`\`\`json\n${JSON.stringify(schema, null, 2)}\n\`\`\``;
@@ -38,6 +49,7 @@ function toolList(): string {
 export function buildConnectDoc(): string {
   const parts: Record<string, string> = {
     TOOLS: toolList(),
+    SONG: songExample(),
     SPEC: nest(read("qizu/SPEC.md")),
     CONTROLLER: nest(read("qizu/controller.md")),
   };
@@ -47,7 +59,7 @@ export function buildConnectDoc(): string {
       if (part === undefined) throw new Error(`docs/connect.md に知らない差し込みがあります: ${key}`);
       return part;
     })
-    .replace(/\[(SPEC|controller)\.md\]\([^)]*\)/g, "$1.md（この文書の中にあります）")}\n`;
+    .replace(/（?\[(SPEC|controller)\.md\]\([^)]*\)）?/g, "（この文書の中にあります）")}\n`;
 }
 
 export function connectDoc(): Plugin {
