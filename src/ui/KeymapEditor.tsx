@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { DRUM_NAMES, EXAMPLE_SONG, isBlackKey, KEY_PITCHES, solfege } from "../core/song";
+import { DRUM_SHORT_NAMES, EXAMPLE_SONG, isBlackKey, KEY_PITCHES, solfege } from "../core/song";
 import type { Engine } from "../core/types";
 import { createChordPlayer } from "../live/chordPlayer";
 import { chordAt, chordName, chordPitches } from "../live/chords";
@@ -124,7 +124,7 @@ function KindEditor({ engine, cancelRef, playKind }: EditorProps & { playKind: P
     if (playKind === "note") return SLOT_NAMES[slot]!;
     const action = actionOfSlot(slot);
     if (action) return action.name;
-    if (playKind === "drum") return DRUM_NAMES[drumOf(slot)!];
+    if (playKind === "drum") return DRUM_SHORT_NAMES[drumOf(slot)!];
     const chord = chordAt(book, slot);
     return chord ? chordName(chord, book.key) : `空き${slot - MY_CHORD_BASE + 1}`;
   };
@@ -146,7 +146,7 @@ function KindEditor({ engine, cancelRef, playKind }: EditorProps & { playKind: P
         return { "data-octave": pitch.at(-1), "data-black": isBlackKey(pitch) };
       }
       // data-octave は色の番号として使い回す。コードは上の段と下の段、ドラムは音ごとに分ける
-      return { "data-octave": String(playKind === "drum" ? 3 + slot : slot < MY_CHORD_BASE ? 3 : 4) };
+      return { "data-octave": String(playKind === "drum" ? 3 + (slot % 4) : slot < MY_CHORD_BASE ? 3 : 4) };
     },
   };
 

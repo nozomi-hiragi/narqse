@@ -9,8 +9,8 @@ import {
   isBlackKey, NOTE_PART_NAMES, pitchName, PITCHES, pitchSchema, solfege, type Note, type NotePart, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
-import { chordAt, chordPitches } from "../live/chords";
-import { createChordPlayer } from "../live/chordPlayer";
+import { createChordPicker, pickedChord } from "../live/chordPicker";
+import { chordAt, chordPitches, COMMON_TYPES, MORE_TYPES } from "../live/chords";
 import { createKeyInput, offsetLabel } from "../live/keyInput";
 import { shortKeys, slotKeys } from "../live/keyboards";
 import { keymapGuide } from "../live/keymap";
@@ -27,7 +27,7 @@ import { ChordPads } from "./ChordPads";
 import { DrumPads } from "./DrumPads";
 import { activityStores, editorStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
 import { useStore } from "./store";
-import { chordStore, useChords } from "./useChords";
+import { chordStore, chordViewStore, pickStore, useChords, useChordView, usePick } from "./useChords";
 import { useKeyScroll } from "./useKeyScroll";
 import { runUiAction, useUiAction } from "./uiActions";
 import { keyboardStore, keymapStores, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
@@ -123,7 +123,15 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       onChange: setHeld,
     }),
   );
-  const [chords] = useState(() => createChordPlayer(player, setChordSlot));
+  const [chords] = useState(() =>
+    createChordPicker({
+      player,
+      book: chordStore.get,
+      pick: pickStore,
+      onChange: setChordSlot,
+      transform: (pitches) => pitches.flatMap((pitch) => shiftPitch(pitch, input.offset()) ?? []),
+    }),
+  );
 
   // 空のままなら描き直さない（停止中の操作のたびに releaseAll が呼ばれる）
   const showDrums = () =>
@@ -137,12 +145,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       getLiveInput()?.drum(sound);
       drumSources.current.set(source, slot);
       showDrums();
-    } else if (current === "chord") {
-      const chord = chordAt(chordStore.get(), slot);
-      if (!chord) return;
-      const pitches = chordPitches(chord).flatMap((pitch) => shiftPitch(pitch, input.offset()) ?? []);
-      chords.press(source, slot, pitches);
-    }
+    } else if (current === "chord") chords.press(source, slot);
   };
   // 弾き方を切り替えた直後に離しても残らないように、どの弾き方の分も離す
   const releaseSource = (source: string) => {
@@ -212,10 +215,14 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     const current = playKindStore.get();
     if (current === "note") return;
     const book = chordStore.get();
-    const pitches = current === "drum" ? [] : KEY_SETS.chord.sounds.flatMap((slot) => {
-      const chord = chordAt(book, slot);
-      return chord ? chordPitches(chord) : [];
-    });
+    // キーは全部のコードの表示でも、番号のコードを鳴らす
+    const pick = pickStore.get();
+    const shown = chordViewStore.get() === "all" ? (pick.more ? MORE_TYPES : COMMON_TYPES) : [];
+    const list = [
+      ...KEY_SETS.chord.sounds.map((slot) => chordAt(book, slot)),
+      ...shown.map((type) => pickedChord(pick, type)),
+    ];
+    const pitches = current === "drum" ? [] : list.flatMap((chord) => (chord ? chordPitches(chord) : []));
     getLiveInput()?.warm([...new Set(pitches)]);
   };
   const changeKind = (next: PlayKind) => {
@@ -227,10 +234,12 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   // 音色やコードを変えたときも作り直す。開いたときは、まだ音を出せないので呼ばない
   const opened = useRef(false);
   const chordBook = useChords();
+  const chordView = useChordView();
+  const pick = usePick();
   useEffect(() => {
     if (opened.current) warm();
     opened.current = true;
-  }, [song.drumKit, song.melodySound, song.bassSound, part, chordBook]);
+  }, [song.drumKit, song.melodySound, song.bassSound, part, chordBook, chordView, pick.root, pick.bass, pick.more]);
 
   // どこから切り替えても、鳴っている音と上げ下げを残さない
   const onKindChange = useRef(() => {});

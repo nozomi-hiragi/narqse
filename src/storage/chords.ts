@@ -14,6 +14,7 @@ const chordSchema = z.union([
     type: z.enum(CHORD_TYPES),
     inversion: z.int().min(0).max(2),
     octave: z.int().min(2).max(5),
+    bass: z.int().min(0).max(11).optional(),
     name,
   }),
   z.strictObject({ pitches: z.array(pitchSchema).min(1).max(FREE_CHORD_MAX), name }),

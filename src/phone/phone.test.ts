@@ -191,6 +191,11 @@ describe("伝文", () => {
       { ...play, drums: [[1, DRUM_COUNT, 0]] },
       { t: "pong", at: 1, sound: "x".repeat(33), kit: "standard" },
       { t: "pong", at: 1 },
+      { t: "rows", drums: [] },
+      { t: "rows", drums: [0, 0] },
+      { t: "rows", drums: [DRUM_COUNT] },
+      { t: "rows", drums: [1.5] },
+      { t: "rows", drums: [0], extra: 1 },
       { t: "call", name: "clear_song" },
       null,
     ]) {
@@ -199,6 +204,11 @@ describe("伝文", () => {
     expect(parseMessage("{")).toBeNull();
     expect(parseMessage(new ArrayBuffer(8))).toBeNull();
     expect(parseMessage(JSON.stringify(play) + " ".repeat(2000))).toBeNull();
+  });
+
+  it("ドラムの行を通す", () => {
+    const rows = { t: "rows", drums: [...DRUM_SOUNDS.keys()].reverse() };
+    expect(parseMessage(JSON.stringify(rows))).toEqual(rows);
   });
 
   it("一番長い知らせも、長さの上限に収まる", () => {
@@ -418,6 +428,7 @@ describe("つながったあと", () => {
       release: () => log.push("-"),
       drum: (drum) => log.push(`d${drum}`),
       sounds: () => ({ sound: "piano", kit: "live" }),
+      rows: () => [4, 0],
     };
     const createLink = vi.fn(() => links.host);
     const host = createHost({ createLink, input });
@@ -440,6 +451,7 @@ describe("つながったあと", () => {
     expect(log).toEqual(["+7", "d2"]);
     expect(guestState().rtt).not.toBeNull();
     expect([guestState().sound, guestState().kit]).toEqual(["piano", "live"]);
+    expect(guestState().rows).toEqual([4, 0]);
     host.disconnect();
     expect(log).toEqual(["+7", "d2", "-"]);
     expect(host.getState().phase).toBe("closed");

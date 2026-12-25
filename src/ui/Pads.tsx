@@ -26,6 +26,10 @@ export interface Pad {
   name: string;
   /** 名前の下に小さく出す字。 */
   sub?: string;
+  /** 選んでいるルート。 */
+  selected?: boolean;
+  /** 選んでいる低い音。 */
+  bass?: boolean;
   /** 登録していない空き。押すと onEmpty を呼ぶ。 */
   empty?: boolean;
 }
@@ -68,6 +72,9 @@ export function PadGroup({ label, pads, typing, held, keysOf, press, release, on
             className="pad"
             data-held={held.has(pad.slot)}
             data-empty={pad.empty}
+            data-selected={pad.selected}
+            data-bass={pad.bass}
+            aria-pressed={pad.selected}
             aria-label={`${pad.name}${keys.length > 0 ? `、キー ${keys.join("・")}` : ""}`}
             onPointerDown={(event) => {
               if (event.button !== 0 || pad.empty) return;

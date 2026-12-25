@@ -7,8 +7,11 @@
 /* せまい鍵では、黒鍵の名前は入らないので出さない */
 .surface-keys[data-dense="true"] .key { font-size: 10px; }
 .surface-keys[data-dense="true"] .key.black { font-size: 0; }
-.surface-pads { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+.surface-pads { display: grid; gap: 8px; container-type: inline-size; }
 .surface-pads .pad { font-size: 20px; font-weight: bold; border: 2px solid var(--drum); border-radius: 12px; }
+/* 3列より多いときは、幅に合わせて字を小さくする。タッチで弾く画面の指定にも勝てるように、クラスを重ねる */
+.surface-pads.surface-pads[data-cols="3"] .pad { padding: 2px; font-size: clamp(9px, 5cqi, 20px); }
+.surface-pads.surface-pads[data-cols="4"] .pad { padding: 2px; font-size: clamp(9px, 3.6cqi, 20px); }
 .surface-keys .key[data-held="true"] { background: var(--melody); color: var(--on-accent); }
 .surface-pads .pad[data-held="true"] { background: var(--drum); color: var(--on-accent); }
 .surface-grid { display: grid; gap: 4px; }
@@ -20,9 +23,17 @@
 .surface-chords { display: flex; flex-direction: column; gap: 6px; }
 .surface-chords .chords-label { flex: none; font-size: 12px; line-height: 14px; color: var(--muted); }
 .surface-chords .chords-group { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
-.surface-chords .chord-pad { container-type: inline-size; min-width: 0; min-height: 0; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; border: 2px solid var(--melody); border-radius: 12px; }
+.surface-chords .chord-pad, .surface-picker .chord-pad { container-type: inline-size; min-width: 0; min-height: 0; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; border: 2px solid var(--melody); border-radius: 12px; }
 /* 長い名前は、ボタンの幅に合わせて小さくする */
-.surface-chords .chord-pad b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(13px, 22cqi, 26px); line-height: 1.2; }
-.surface-chords .chord-pad small { font-size: 11px; line-height: 1.2; text-align: center; color: var(--muted); }
-.surface-chords .chord-pad[data-held="true"] { background: var(--melody); color: var(--on-accent); }
-.surface-chords .chord-pad[data-held="true"] small { color: inherit; }
+.surface-chords .chord-pad b, .surface-picker .chord-pad b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(13px, 22cqi, 26px); line-height: 1.2; }
+.surface-chords .chord-pad small, .surface-picker .chord-pad small { font-size: 11px; line-height: 1.2; text-align: center; color: var(--muted); }
+.surface-chords .chord-pad[data-held="true"], .surface-picker .chord-pad[data-held="true"] { background: var(--melody); color: var(--on-accent); }
+.surface-chords .chord-pad[data-held="true"] small, .surface-picker .chord-pad[data-held="true"] small { color: inherit; }
+/* 全部のコード。左にルート、右に種類 */
+.surface-picker { display: flex; gap: 10px; }
+.surface-picker .chords-group { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 4px; }
+.surface-picker .chord-pad b { font-size: clamp(10px, 20cqi, 26px); letter-spacing: -0.03em; }
+.surface-picker .chord-pad[data-selected="true"] { background: color-mix(in srgb, var(--melody) 35%, transparent); border-width: 4px; }
+.surface-picker .chord-pad[data-bass="true"] { border: 4px dashed var(--play); }
+.surface-picker[data-choosing="true"] .chords-group:first-child .chord-pad { border-style: dashed; border-color: var(--play); }
+.surface-picker .chord-pad[data-held="true"] { background: var(--melody); }

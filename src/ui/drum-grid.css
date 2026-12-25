@@ -1,0 +1,64 @@
+/* app.css より先に読まれるので、上書きする指定は .panel.drums などで強くする */
+.panel.drums { position: relative; }
+.panel.drums .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
+/* 行が増えても、メロディの場所を残す。せまい画面の大きいドラムは、残りの高さいっぱいに出す */
+.editors:not([data-compact]) .panel.drums .scroll { max-height: 38dvh; }
+.editors[data-compact] .panel.drums .body { max-height: calc(var(--rows) * 56px); }
+
+/* 左の音の名前。押すと音を変える */
+.panel.drums .drum-name { justify-content: flex-start; gap: 1px; padding: 0; border: 0; border-radius: 0; line-height: 1.1; text-align: left; }
+.panel.drums .drum-name:hover { background: var(--control); }
+.panel.drums .drum-name:focus-visible { outline-offset: -3px; }
+.drum-name span { color: var(--muted); font-size: 9px; }
+@media (max-width: 600px) {
+  .panel.drums .drum-name { font-size: 11px; }
+}
+
+.panel.drums .drum-tool { flex: none; padding: 1px 8px; font-size: 13px; white-space: nowrap; }
+.editors[data-compact] .panel.drums .drum-tool { min-height: 32px; }
+@media (max-width: 600px) {
+  .editors[data-compact] .panel.drums .drum-tool { padding-inline: 4px; font-size: 11px; }
+}
+
+/* 601〜800pxでは、app.css が言葉を出したままなので、ボタンが入るように縮める */
+@media (min-width: 601px) and (max-width: 800px) {
+  .editors[data-compact] .panel.drums .control > span:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .editors[data-compact] .panel.drums .panel-head input[type="range"] { width: 64px; }
+}
+
+/* 小さいドラム */
+.editors .panel.drums.small { flex: none; padding-block: 2px; }
+.editors .panel.drums.small .scroll { flex: 0 1 auto; max-height: 30dvh; scroll-padding-top: 14px; }
+.editors .panel.drums.small .body { grid-auto-rows: auto; max-height: none; }
+.editors .panel.drums.small .cells .cell { height: 12px; }
+.editors .panel.drums.small .ruler .cell { height: 14px; line-height: 14px; }
+.editors .panel.drums.small .drum-name { font-size: 10px; line-height: 1; }
+.editors .panel.drums.small .cell[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--panel); }
+@media (pointer: coarse) {
+  .editors .panel.drums.small .cells .cell { height: 18px; }
+  .editors .panel.drums.small .ruler .cell { height: 14px; }
+}
+.editors .editor-pane { gap: 4px; }
+/* タブは上のドラムの見出しに重なるので、下の見出しは左を空けない */
+.editors .drums.small ~ .melody .panel-head { padding-left: 0; }
+
+/* 消した行を戻す知らせ。高さを増やさないように重ねる */
+.drum-notice { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: calc(100% - 8px); padding: 2px 4px 2px 10px; border: 1px solid var(--beat); border-radius: 8px; background: var(--control); font-size: 13px; white-space: nowrap; }
+/* 読み上げに気づかれるように、空でも置いたまま見えなくする */
+.drum-notice:empty { padding: 0; border: 0; background: none; }
+.drum-notice button { flex: none; padding: 2px 8px; background: var(--panel); }
+
+.drum-sounds { box-sizing: border-box; width: min(28rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); overscroll-behavior: contain; }
+.drum-sounds::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
+.drum-sounds-content { padding: 16px; }
+.drum-sounds-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.drum-sounds h2 { margin: 0; font-size: 18px; }
+.drum-sounds p { margin: 8px 0; font-size: 14px; }
+.drum-sounds ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.drum-sounds li { display: flex; gap: 2px; }
+.drum-sounds li button { min-height: 44px; padding: 2px 4px; font-size: 13px; }
+.drum-sounds li button:last-child { flex: none; width: 40px; }
+.drum-sounds .drum-pick { flex: 1; min-width: 0; font-weight: bold; text-wrap: balance; }
+.drum-sounds .drum-pick[aria-current] { border-color: var(--drum); box-shadow: inset 0 0 0 1px var(--drum); }
+.drum-pick small { display: block; color: var(--muted); font-size: 11px; font-weight: normal; }
+.drum-sounds .drum-remove { width: 100%; min-height: 40px; margin-top: 12px; border-color: var(--danger); color: var(--danger-text); }

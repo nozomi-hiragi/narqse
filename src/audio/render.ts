@@ -2,13 +2,13 @@ import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
 import { patternOf, selectedPattern } from "../core/patterns";
 import { createMixer, effectTailSec } from "./graph";
 import { stepSeconds } from "./timing";
-import { DRUM_MAX_SEC, playDrum, playNote, playRecording, toAudioBuffer } from "./voices";
+import { createDrums, DRUM_MAX_SEC, drumSeconds, playNote, playRecording, toAudioBuffer } from "./voices";
 import { recordingLibrary, type RecordedAudio } from "../storage/recordings";
 import { encodeWav } from "./wav";
 
 const SAMPLE_RATE = 44100;
 const CHANNELS = 2;
-/** 曲の終わりに足す余韻。一番長いドラムと、まとめ役の遅れが収まる長さ。 */
+/** 曲の終わりに足す余韻。ドラムと、まとめ役の遅れが収まる長さ。長いドラムがある曲は、その分延ばす。 */
 export const TAIL_SEC = DRUM_MAX_SEC + 0.05;
 
 /** 書き出せる長さの上限。これより長いと、ブラウザのメモリが足りなくなることがある。 */
@@ -47,19 +47,22 @@ export async function renderSong(
   if (needed && !audio) {
     throw new Error("録音の音が見つかりません。録音を消すか、録り直してください");
   }
-  const seconds = total + TAIL_SEC + effectTailSec(song);
+  const longest = Math.max(DRUM_MAX_SEC, ...sections.flatMap((section) => section.drums.map((hit) => drumSeconds(hit.sound))));
+  const seconds = total + TAIL_SEC + (longest - DRUM_MAX_SEC) + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
   const { drums, bass, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
 
   const at = (steps: number) => steps * step;
+  const playDrum = createDrums();
   let first = 0;
   for (const section of sections) {
     const end = first + section.bars * STEPS_PER_BAR;
     if (buffer && (recorded === null || section.id === recorded)) {
       playRecording(ctx, recording, buffer, at(first)).endAt(at(end));
     }
-    for (const hit of section.drums) {
+    // ハイハットを止め合えるように、打つ順に並べる
+    for (const hit of [...section.drums].sort((a, b) => a.step - b.step)) {
       playDrum(ctx, drums, hit.sound, at(first + hit.step), song.drumKit);
     }
     for (const note of section.melody) {

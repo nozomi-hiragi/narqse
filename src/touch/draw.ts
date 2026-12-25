@@ -1,8 +1,7 @@
 /** 鍵盤、ドラム、格子のボタンを作る。指は fingers.ts が追う。 */
+import { DRUM_SHORT_NAMES, DRUM_SOUNDS } from "../core/drums";
 import type { Kind } from "./fingers";
 import { isBlackNote, noteName } from "./layout";
-
-const DRUM_NAMES = ["バスドラム", "スネア", "ハイハット", "クラップ"];
 
 export interface DrawOptions {
   /** 番号0の音が何オクターブ目か。渡すと、ドに「ド4」のように数字を付ける。 */
@@ -41,8 +40,14 @@ export function drawKeys(box: HTMLElement, range: { notes: readonly number[] }, 
   );
 }
 
-export function drawPads(box: HTMLElement): void {
-  box.replaceChildren(...DRUM_NAMES.map((name, drum) => button("pad", "drum", drum, name)));
+/** drums はドラムの番号を、行の順に。 */
+export function drawPads(box: HTMLElement, drums: readonly number[] = [0, 1, 2, 3]): void {
+  const count = drums.length;
+  const cols = count === 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
+  box.dataset.cols = String(cols);
+  box.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  box.style.gridTemplateRows = `repeat(${Math.ceil(count / cols)}, minmax(0, 1fr))`;
+  box.replaceChildren(...drums.map((drum) => button("pad", "drum", drum, DRUM_SHORT_NAMES[DRUM_SOUNDS[drum]!])));
 }
 
 export interface ChordGroup {
@@ -66,18 +71,37 @@ export function drawChords(box: HTMLElement, groups: readonly ChordGroup[]): voi
       group.ariaLabel = title;
       group.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
       group.style.flexGrow = String(Math.ceil(chords.length / cols));
-      group.append(
-        ...chords.map(({ value, name, sub }) => {
-          const element = button("chord-pad", "chord", value, "");
-          const strong = document.createElement("b");
-          strong.textContent = name;
-          const small = document.createElement("small");
-          small.textContent = sub;
-          element.append(strong, small);
-          return element;
-        }),
-      );
+      group.append(...chords.map(chordButton));
       return [heading, group];
+    }),
+  );
+}
+
+function chordButton({ value, name, sub }: ChordGroup["chords"][number]): HTMLButtonElement {
+  const element = button("chord-pad", "chord", value, "");
+  const strong = document.createElement("b");
+  strong.textContent = name;
+  element.append(strong);
+  if (sub) {
+    const small = document.createElement("small");
+    small.textContent = sub;
+    element.append(small);
+  }
+  return element;
+}
+
+/** 全部のコード。左にルート、右に種類を、横に並べる。 */
+export function drawPicker(box: HTMLElement, sides: readonly ChordGroup[]): void {
+  box.replaceChildren(
+    ...sides.map(({ label, cols, chords }) => {
+      const group = document.createElement("div");
+      group.className = "chords-group";
+      group.role = "group";
+      group.ariaLabel = label;
+      group.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      group.style.flexGrow = String(cols);
+      group.append(...chords.map(chordButton));
+      return group;
     }),
   );
 }

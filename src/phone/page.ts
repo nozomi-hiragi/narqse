@@ -45,6 +45,7 @@ function render(state: GuestState): void {
   get("diagnostics-box").hidden = state.diagnostics === "";
   if (connected) void screenLock.keep();
   if (state.sound !== null && state.kit !== null) output.setTimbre(state.sound, state.kit);
+  if (state.rows) showRows(state.rows);
   if (shown === state.phase) return;
   shown = state.phase;
   applyTurn();
@@ -93,6 +94,14 @@ function drawKeys(): void {
 }
 
 drawPads(pads);
+let shownRows = "0,1,2,3";
+/** 行が変わったときだけ、指を全部離してから描き直す。 */
+function showRows(rows: readonly number[]): void {
+  if (rows.join() === shownRows) return;
+  shownRows = rows.join();
+  releaseAll();
+  drawPads(pads, rows);
+}
 
 function setMode(drums: boolean): void {
   releaseAll();

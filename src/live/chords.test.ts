@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Pitch } from "../core/song";
 import {
-  CHORD_KEYS, CHORD_TYPES, chordAt, chordName, chordPitches, keyChords,
+  CHORD_KEYS, CHORD_TYPES, chordAt, chordName, chordPitches, COMMON_TYPES, keyChords, MORE_TYPES,
   type ChordBook, type ChordKey, type ChordType, type TypedChord,
 } from "./chords";
 import { MY_CHORD_BASE } from "./playKind";
@@ -17,6 +17,11 @@ describe("chordPitches", () => {
     expect(CHORD_TYPES.map((type) => chordPitches(typed(0, type)).join(" "))).toEqual([
       "C3 E3 G3", "C3 D#3 G3", "C3 E3 G3 A#3", "C3 E3 G3 B3", "C3 D#3 G3 A#3", "C3 F3 G3",
       "C3 D3 G3", "C3 D#3 F#3", "C3 D#3 F#3 A#3", "C3 E3 G#3", "C3 E3 G3 A3", "C3 E3 G3 D4",
+      "C3 G3", "C3 D#3 G3 A3", "C3 D#3 G3 D4", "C3 E3 G3 A3 D4", "C3 D#3 G3 A3 D4", "C3 D#3 F#3 A3",
+      "C3 D#3 G3 B3", "C3 E3 G#3 B3", "C3 F3 G3 A#3", "C3 E3 G3 A#3 D4", "C3 E3 G3 B3 D4", "C3 D#3 G3 A#3 D4",
+      "C3 D#3 G3 B3 D4", "C3 F3 G3 A#3 D4", "C3 E3 G3 A#3 D4 F4", "C3 D#3 G3 A#3 D4 F4", "C3 E3 G3 B3 F#4",
+      "C3 E3 A#3 D4 A4", "C3 E3 B3 D4 A4", "C3 D#3 A#3 D4 A4", "C3 E3 F#3 A#3", "C3 E3 G#3 A#3",
+      "C3 E3 G3 A#3 C#4", "C3 E3 G3 A#3 D#4", "C3 E3 G3 A#3 F#4", "C3 E3 G3 A#3 G#4",
     ]);
   });
 
@@ -25,8 +30,22 @@ describe("chordPitches", () => {
     expect(chordPitches(typed(0, "major", { inversion: 2 }))).toEqual(["G3", "C4", "E4"]);
   });
 
+  it("低い音は、一番低い音のすぐ下に足す", () => {
+    expect(chordPitches(typed(0, "major", { bass: 4 }))).toEqual(["E2", "C3", "E3", "G3"]);
+    expect(chordPitches(typed(0, "major", { bass: 2 }))).toEqual(["D2", "C3", "E3", "G3"]);
+    expect(chordPitches(typed(0, "major", { bass: 0 }))).toEqual(["C2", "C3", "E3", "G3"]);
+  });
+
   it("鍵盤で選んだ音は、低い順で重なりをなくす", () => {
     expect(chordPitches(free("G3", "C3", "G3"))).toEqual(["C3", "G3"]);
+  });
+});
+
+describe("種類の一覧", () => {
+  it("よく使う種類と残りで、全部を1回ずつ", () => {
+    expect([...COMMON_TYPES, ...MORE_TYPES].sort()).toEqual([...CHORD_TYPES].sort());
+    expect(COMMON_TYPES).toHaveLength(10);
+    expect(MORE_TYPES).toHaveLength(28);
   });
 });
 
@@ -65,6 +84,22 @@ describe("chordName", () => {
     expect(chordName(typed(8, "major"))).toBe("A♭");
     expect(chordName(typed(8, "minor"))).toBe("G#m");
     expect(chordName(typed(10, "major"))).toBe("B♭");
+  });
+
+  it("オンコードは、和音にない低い音でも名前が出る", () => {
+    expect(chordName(typed(0, "major", { bass: 4 }))).toBe("C/E");
+    expect(chordName(typed(0, "major", { bass: 2 }))).toBe("C/D");
+    expect(chordName(typed(0, "major", { bass: 0 }))).toBe("C");
+    for (const type of CHORD_TYPES) {
+      for (let bass = 0; bass < 12; bass++) expect(chordName(typed(1, type, { bass }))).not.toContain("undefined");
+    }
+  });
+
+  it("末尾の書き方", () => {
+    const types = ["69", "m69", "mMaj7", "mMaj9", "augMaj7", "7b5", "7b9", "7#9", "7#11", "7b13", "maj7#11"] as const;
+    expect(types.map((type) => chordName(typed(0, type)))).toEqual([
+      "C6(9)", "Cm6(9)", "CmM7", "CmM9", "CaugM7", "C7-5", "C7-9", "C7+9", "C7+11", "C7-13", "Cmaj7+11",
+    ]);
   });
 
   it("鍵盤で選んだ音の名前", () => {

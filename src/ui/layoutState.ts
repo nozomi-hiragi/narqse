@@ -21,6 +21,28 @@ export const editorStore = createStore<Editor>("melody");
 /** 音符を置く列。ドラムを選んでいるときは、メロディ。 */
 export const notePart = (editor: Editor): NotePart => (editor === "bass" ? "bass" : "melody");
 
+/** ドラムの行を薄くして、場所を音符の列にゆずる。 */
+export const drumsSmallStore = createStore<boolean>(false, "narqse:drums-small", (text) => text === "true");
+
+// ドラムを小さくしたときに、下に出す列
+let lastNotePart: NotePart = "melody";
+editorStore.subscribe(() => {
+  const editor = editorStore.get();
+  if (editor !== "drums") lastNotePart = editor;
+});
+
+/** compact では、大きいドラムは1つだけで出し、小さいドラムは音符の列と一緒に出す。 */
+export function resizeDrums(small: boolean, compact: boolean): void {
+  if (compact) editorStore.set(small ? lastNotePart : "drums");
+  drumsSmallStore.set(small);
+}
+
+/** せまい画面のタブ。ドラムを選ぶと、大きく出す。 */
+export function chooseEditor(editor: Editor): void {
+  if (editor === "drums") drumsSmallStore.set(false);
+  editorStore.set(editor);
+}
+
 /** 鍵盤の弾き方。単音、コード、ドラム。 */
 export const playKindStore = createStore<PlayKind>("note", "narqse:play-kind", (text) => PLAY_KINDS.find((kind) => kind === text) ?? null);
 

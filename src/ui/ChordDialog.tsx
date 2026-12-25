@@ -2,54 +2,50 @@ import { useEffect, useRef, useState } from "react";
 import { isBlackKey, PITCHES, pitchName, solfege, type Pitch } from "../core/song";
 import type { Engine } from "../core/types";
 import {
-  CHORD_NAME_MAX, CHORD_TYPE_NAMES, CHORD_TYPES, chordName, chordPitches, FREE_CHORD_MAX, keyChords,
-  type Chord, type ChordType, type TypedChord,
+  CHORD_NAME_MAX, chordName, chordPitches, FREE_CHORD_MAX, type Chord, type TypedChord,
 } from "../live/chords";
 import { blackStyle } from "./blackKey";
 import { editorStore, notePart } from "./layoutState";
 import { chordStore, useChords } from "./useChords";
 import "./presets.css";
 
-const ROOTS = [
-  "C（ド）", "C#（ド#）", "D（レ）", "E♭（ミ♭）", "E（ミ）", "F（ファ）",
-  "F#（ファ#）", "G（ソ）", "A♭（ラ♭）", "A（ラ）", "B♭（シ♭）", "B（シ）",
-];
-const INVERSIONS = ["基本の形", "1つ目の転回（一番低い音を上へ）", "2つ目の転回（低い2つの音を上へ）"];
-const OCTAVES = [[2, "低い"], [3, "ふつう"], [4, "高い"], [5, "とても高い"]] as const;
-/** 鍵盤で選べる範囲。 */
-const KEYS = PITCHES.slice(PITCHES.indexOf("C2"), PITCHES.indexOf("C6") + 1);
-const WHITE_COUNT = KEYS.filter((pitch) => !isBlackKey(pitch)).length;
 const LISTEN_MS = 600;
 
 interface Draft {
-  mode: "typed" | "free";
-  typed: TypedChord;
-  /** 鍵盤で選んだ音。種類から選び直すと、その音に置き換わる。 */
+  /** 鍵盤で選んだ音。 */
   pitches: readonly Pitch[];
+  /** 「全部のコード」から置いた、種類のあるコード。音を変えなければ、そのまま残す。 */
+  typed: TypedChord | null;
   name: string;
 }
 
-const typedDraft = (typed: TypedChord): Draft => ({ mode: "typed", typed, pitches: chordPitches(typed), name: "" });
-const C_MAJOR = typedDraft({ root: 0, type: "major", inversion: 0, octave: 3 });
+const EMPTY: Draft = { pitches: [], typed: null, name: "" };
 
 /** 場所を選んだときに出す内容。空きなら、今の作りかけを引き継ぐ。 */
 function draftFor(chord: Chord | null | undefined, current: Draft): Draft {
   if (!chord) return { ...current, name: "" };
   const name = chord.name ?? "";
-  if ("pitches" in chord) return { ...current, mode: "free", pitches: chord.pitches, name };
-  return { ...typedDraft(chord), name };
+  return { pitches: chordPitches(chord), typed: "pitches" in chord ? null : chord, name };
 }
 
-function chordOf({ mode, typed, pitches, name }: Draft): Chord {
+function chordOf({ typed, pitches, name }: Draft): Chord {
   const own = name.trim() || undefined;
-  return mode === "typed" ? { ...typed, name: own } : { pitches, name: own };
+  return typed && chordPitches(typed).join() === pitches.join() ? { ...typed, name: own } : { pitches, name: own };
 }
 
-/** 「コードを登録」の画面。開くたびに作り直す。 */
+/** 鍵盤で選べる範囲。C2〜C6に、選んでいる音がはみ出すなら、そのオクターブまで広げる。 */
+function keysFor(pitches: readonly Pitch[]) {
+  const used = pitches.map((pitch) => PITCHES.indexOf(pitch));
+  const from = Math.min(PITCHES.indexOf("C2"), ...used.map((index) => index - (index % 12)));
+  const to = Math.max(PITCHES.indexOf("C6"), ...used.map((index) => Math.ceil(index / 12) * 12));
+  return PITCHES.slice(from, to + 1);
+}
+
+/** 「自分のコードを作る」の画面。開くたびに作り直す。 */
 export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; initialSlot?: number; onClose(): void }) {
   const book = useChords();
   const [slot, setSlot] = useState(() => initialSlot ?? Math.max(0, chordStore.get().mine.indexOf(null)));
-  const [draft, setDraft] = useState(() => draftFor(chordStore.get().mine[slot], C_MAJOR));
+  const [draft, setDraft] = useState(() => draftFor(chordStore.get().mine[slot], EMPTY));
   const [message, setMessage] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
@@ -72,26 +68,23 @@ export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; 
     return stop;
   }, []);
 
-  // 鍵盤を出したときは、選んでいる音（なければC3）が見える位置にする
+  // 選んでいる音（なければC3）が見える位置にする
   useEffect(() => {
-    if (draft.mode !== "free") return;
     const scroll = keysRef.current;
-    const key = scroll?.querySelector<HTMLElement>(`[data-pitch="${chordPitches({ pitches: draft.pitches })[0] ?? "C3"}"]`);
+    const key = scroll?.querySelector<HTMLElement>(`[data-pitch="${draft.pitches[0] ?? "C3"}"]`);
     if (scroll && key) scroll.scrollLeft = key.offsetLeft - key.offsetWidth;
-  }, [draft.mode, slot]);
+  }, [slot]);
 
   const chord = chordOf(draft);
   const pitches = chordPitches(chord);
   const autoName = chordName({ ...chord, name: undefined }, book.key);
   const saved = book.mine[slot] ?? null;
+  const keys = keysFor(draft.pitches);
+  const whites = keys.filter((pitch) => !isBlackKey(pitch)).length;
 
   const change = (next: Partial<Draft>) => {
     setDraft({ ...draft, ...next });
     setMessage("");
-  };
-  const changeTyped = (next: Partial<TypedChord>) => {
-    const typed = { ...draft.typed, ...next };
-    change({ typed, pitches: chordPitches(typed) });
   };
   const select = (index: number) => {
     const chosen = book.mine[index];
@@ -137,7 +130,7 @@ export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; 
       }}
     >
       <div className="presets-head">
-        <h2 id="chord-dialog-title">コードを登録</h2>
+        <h2 id="chord-dialog-title">自分のコードを作る</h2>
         <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
       </div>
       <div className="presets-body">
@@ -151,87 +144,32 @@ export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; 
         </div>
         <p className="chord-note">曲のキーを変えても、ここに登録したコードは変わりません。</p>
 
-        <fieldset className="presets-mode">
-          <legend>作り方</legend>
-          <label>
-            <input type="radio" name="chord-mode" checked={draft.mode === "typed"} onChange={() => change({ mode: "typed" })} />
-            種類から選ぶ
-          </label>
-          <label>
-            <input type="radio" name="chord-mode" checked={draft.mode === "free"} onChange={() => change({ mode: "free" })} />
-            鍵盤で選ぶ
-          </label>
-        </fieldset>
-
-        {draft.mode === "typed" ? (
-          <div className="chord-fields">
-            <label>
-              ルート（土台の音）
-              <select value={draft.typed.root} onChange={(event) => changeTyped({ root: Number(event.target.value) })}>
-                {ROOTS.map((name, root) => <option key={name} value={root}>{name}</option>)}
-              </select>
-            </label>
-            <label>
-              種類
-              <select value={draft.typed.type} onChange={(event) => changeTyped({ type: event.target.value as ChordType })}>
-                {CHORD_TYPES.map((type) => <option key={type} value={type}>{CHORD_TYPE_NAMES[type]}</option>)}
-              </select>
-            </label>
-            <label>
-              音の重ね方（転回）
-              <select value={draft.typed.inversion} onChange={(event) => changeTyped({ inversion: Number(event.target.value) })}>
-                {INVERSIONS.map((name, inversion) => <option key={name} value={inversion}>{name}</option>)}
-              </select>
-            </label>
-            <label>
-              高さ
-              <select value={draft.typed.octave} onChange={(event) => changeTyped({ octave: Number(event.target.value) })}>
-                {OCTAVES.map(([octave, name]) => <option key={octave} value={octave}>{name}</option>)}
-              </select>
-            </label>
+        <p>鍵を押すと、音が入ったり外れたりします（{FREE_CHORD_MAX}個まで）。名前の付いたコードは「全部のコード」から選べます。</p>
+        <div className="chord-keys-scroll" ref={keysRef}>
+          <div className="chord-keys" role="group" aria-label="鍵盤" style={{ width: `${whites * 30}px` }}>
+            {keys.map((pitch) => {
+              const black = isBlackKey(pitch);
+              return (
+                <button
+                  key={pitch}
+                  type="button"
+                  className={black ? "chord-key black" : "chord-key"}
+                  style={black ? blackStyle(pitch, keys) : undefined}
+                  data-pitch={pitch}
+                  aria-pressed={draft.pitches.includes(pitch)}
+                  aria-label={pitchName(pitch)}
+                  onClick={() => toggle(pitch)}
+                >
+                  {!black && <span aria-hidden="true">{solfege(pitch)}{pitch.startsWith("C") && <small>{pitch}</small>}</span>}
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          <>
-            <p>鍵を押すと、音が入ったり外れたりします（{FREE_CHORD_MAX}個まで）。</p>
-            <div className="chord-keys-scroll" ref={keysRef}>
-              <div className="chord-keys" role="group" aria-label="鍵盤" style={{ width: `${WHITE_COUNT * 30}px` }}>
-                {KEYS.map((pitch) => {
-                  const black = isBlackKey(pitch);
-                  return (
-                    <button
-                      key={pitch}
-                      type="button"
-                      className={black ? "chord-key black" : "chord-key"}
-                      style={black ? blackStyle(pitch, KEYS) : undefined}
-                      data-pitch={pitch}
-                      aria-pressed={draft.pitches.includes(pitch)}
-                      aria-label={pitchName(pitch)}
-                      onClick={() => toggle(pitch)}
-                    >
-                      {!black && <span aria-hidden="true">{solfege(pitch)}{pitch.startsWith("C") && <small>{pitch}</small>}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        )}
+        </div>
 
         <p className="chord-result" role="status">
           <b>{autoName || "音を選んでください"}</b> {pitches.map(solfege).join("・")}
         </p>
-
-        <h3>キーに合うコードから写す</h3>
-        <div className="chord-copy">
-          {keyChords(book.key).map((each, degree) => (
-            <button key={degree} type="button" onClick={() => {
-              change({ typed: each, pitches: chordPitches(each), name: "" });
-              listen(chordPitches(each));
-            }}>
-              {chordName(each, book.key)}
-            </button>
-          ))}
-        </div>
 
         <label className="chord-name">
           名前

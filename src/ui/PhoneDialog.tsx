@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { DRUM_SOUNDS, KEY_PITCHES } from "../core/song";
+import { DEFAULT_DRUM_ROWS, DRUM_SOUNDS, KEY_PITCHES } from "../core/song";
 import { getLiveInput } from "../live/liveInput";
 import { createHost } from "../phone/host";
 import { parseAddresses } from "../phone/sdp";
@@ -31,6 +31,7 @@ const createPhoneHost = (getAddress: () => string) =>
       release: (id) => getLiveInput()?.release(source(id)),
       drum: (drum, how) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!, how),
       sounds: () => getLiveInput()?.sounds() ?? { sound: "soft", kit: "standard" },
+      rows: () => (getLiveInput()?.rows() ?? DEFAULT_DRUM_ROWS).map((sound) => DRUM_SOUNDS.indexOf(sound)),
     },
   });
 
