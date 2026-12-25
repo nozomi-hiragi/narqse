@@ -27,10 +27,12 @@ import { ChordPads } from "./ChordPads";
 import { DrumPads } from "./DrumPads";
 import { activityStores, editorStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
 import { useStore } from "./store";
-import { chordStore, chordViewStore, pickStore, useChords, useChordView, usePick } from "./useChords";
+import {
+  chordStore, chordViewStore, pickStore, playedKeymap, useChords, useChordView, usePick, usePlayedKeymap,
+} from "./useChords";
 import { useKeyScroll } from "./useKeyScroll";
 import { runUiAction, useUiAction } from "./uiActions";
-import { keyboardStore, keymapStores, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
+import { keyboardStore, useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
 import { useNarrow } from "./useNarrow";
 import { useShortcutLabel } from "./useShortcuts";
 import { useThrough } from "./useThrough";
@@ -77,6 +79,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const playKind = useStore(playKindStore);
   const noteKeymap = useKeymap();
   const keymap = useKeymap(playKind);
+  const playedKeys = usePlayedKeymap(playKind);
   const [chordSlot, setChordSlot] = useState<number | null>(null);
   const [drumHeld, setDrumHeld] = useState<ReadonlySet<number>>(new Set());
   /** ドラムのパッドを押している指やキー。 */
@@ -215,13 +218,11 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     const current = playKindStore.get();
     if (current === "note") return;
     const book = chordStore.get();
-    // キーは全部のコードの表示でも、番号のコードを鳴らす
+    // 「コードを選ぶ」では、番号のコードはキーで鳴らないので、出している種類だけ
     const pick = pickStore.get();
-    const shown = chordViewStore.get() === "all" ? (pick.more ? MORE_TYPES : COMMON_TYPES) : [];
-    const list = [
-      ...KEY_SETS.chord.sounds.map((slot) => chordAt(book, slot)),
-      ...shown.map((type) => pickedChord(pick, type)),
-    ];
+    const list = chordViewStore.get() === "all"
+      ? (pick.more ? MORE_TYPES : COMMON_TYPES).map((type) => pickedChord(pick, type))
+      : KEY_SETS.chord.sounds.map((slot) => chordAt(book, slot));
     const pitches = current === "drum" ? [] : list.flatMap((chord) => (chord ? chordPitches(chord) : []));
     getLiveInput()?.warm([...new Set(pitches)]);
   };
@@ -276,7 +277,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       }
       const current = playKindStore.get();
       const { used, slot, pitch, reset, released } = input.keydown(
-        event, keymapStores[current].get(), keyboardStore.get().press, KEY_SETS[current].actionBase,
+        event, playedKeymap(current), keyboardStore.get().press, KEY_SETS[current].actionBase,
       );
       for (const code of released) pads.current.releaseSource(`key:${code}`);
       if (reset) resetPitch(event.code);
@@ -375,6 +376,9 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
 
   const drums = playKind === "drum";
   const typingGuide = () => {
+    if (playKind === "chord" && chordView === "all") {
+      return `${name("KeyQ")}〜${name("BracketRight")} で音の名前、${name("KeyA")}〜${name("Semicolon")} で種類を選びます`;
+    }
     if (playKind === "chord") return "置いたキーを押すと、そのコードが鳴ります";
     if (drums) return "置いたキーを押すと、ドラムが鳴ります";
     return (
@@ -397,7 +401,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     act,
     typing,
     held: drums ? drumHeld : new Set(chordSlot === null ? [] : [chordSlot]),
-    keysOf: (slot: number) => slotKeys(keymap, slot, kind).map(name),
+    keysOf: (slot: number) => slotKeys(playedKeys, slot, kind).map(name),
     press: padPress,
     release: releaseSource,
   };

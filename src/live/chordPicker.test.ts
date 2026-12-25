@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createPickStore } from "../ui/useChords";
-import { createChordPicker, INITIAL_PICK, ROOT_SLOT, typeSlot, type Pick } from "./chordPicker";
-import type { ChordBook } from "./chords";
+import {
+  BASS_SLOT, createChordPicker, INITIAL_PICK, MORE_SLOT, pickerKeymap, ROOT_SLOT, typeSlot, type Pick,
+} from "./chordPicker";
+import { MORE_TYPES, type ChordBook } from "./chords";
+import { KEY_SETS, PAD_ACTION_BASE } from "./playKind";
 
 const book: ChordBook = { key: { root: 0, minor: false, sevenths: false }, mine: [] };
 
@@ -23,7 +26,7 @@ function setup(transform?: Parameters<typeof createChordPicker>[0]["transform"])
 }
 const root = (pc: number) => ROOT_SLOT + pc;
 
-describe("全部のコード", () => {
+describe("コードを選ぶ", () => {
   it("ルートは選ぶだけで、種類を押すと鳴る", () => {
     const { log, picker, pick } = setup();
     picker.press("touch:1", root(9));
@@ -80,6 +83,50 @@ describe("全部のコード", () => {
     picker.press("key:KeyG", 4);
     picker.press("key:KeyQ", 10);
     expect(log).toEqual(["G3"]);
+  });
+});
+
+describe("コードを選ぶのキー", () => {
+  it("Qの段がC〜B、Aの段が種類", () => {
+    const keymap = pickerKeymap(false, {});
+    expect(keymap).toMatchObject({
+      KeyQ: ROOT_SLOT, BracketRight: ROOT_SLOT + 11, KeyA: typeSlot("major"), Semicolon: typeSlot("6"),
+      Quote: MORE_SLOT, Backslash: BASS_SLOT,
+    });
+    expect(Object.keys(keymap)).toHaveLength(12 + 10 + 2);
+  });
+
+  it("もっと見るの28種類は、重ならないキーに置く", () => {
+    const slots = Object.values(pickerKeymap(true, {}));
+    expect(slots).toHaveLength(12 + 28 + 2);
+    expect(new Set(slots).size).toBe(slots.length);
+    expect(slots).toEqual(expect.arrayContaining(MORE_TYPES.map(typeSlot)));
+    expect(pickerKeymap(true, {})).toMatchObject({ KeyZ: typeSlot(MORE_TYPES[10]!), Digit8: typeSlot(MORE_TYPES[27]!) });
+  });
+
+  it("上げ下げと戻すだけを引き継ぎ、同じキーは固定が勝つ。元の配置は変えない", () => {
+    const base = { ...KEY_SETS.chord.defaults, KeyQ: PAD_ACTION_BASE + 2, KeyZ: 0, Minus: PAD_ACTION_BASE + 3 };
+    const before = { ...base };
+    const keymap = pickerKeymap(false, base);
+    expect(keymap).toMatchObject({
+      ShiftLeft: PAD_ACTION_BASE, Backspace: PAD_ACTION_BASE + 4, Minus: PAD_ACTION_BASE + 3, KeyQ: ROOT_SLOT,
+    });
+    expect(keymap).not.toHaveProperty("KeyZ");
+    expect(base).toEqual(before);
+  });
+
+  it("2つの切り替えは、鳴っている音を止めずに選び直すだけ", () => {
+    const { log, picker, pick } = setup();
+    picker.press("key:KeyA", typeSlot("major"));
+    log.length = 0;
+    picker.press("key:Quote", MORE_SLOT);
+    picker.press("key:Backslash", BASS_SLOT);
+    expect(pick()).toMatchObject({ more: true, choosingBass: true });
+    picker.release("key:Quote");
+    picker.press("key:Quote", MORE_SLOT);
+    picker.press("key:Backslash", BASS_SLOT);
+    expect(pick()).toMatchObject({ more: false, choosingBass: false });
+    expect(log).toEqual([]);
   });
 });
 

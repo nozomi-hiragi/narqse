@@ -9,9 +9,10 @@ import { BenderDialog } from "./BenderDialog";
 import { BenderMeter } from "./BenderMeter";
 import { playKindStore } from "./layoutState";
 import { useStore } from "./store";
+import { usePlayedKeymap } from "./useChords";
 import { useUiAction } from "./uiActions";
 import { benderStore, useBenderSettings } from "./useBender";
-import { useKeyboardView, useKeymap, useKeyName } from "./useKeymap";
+import { useKeyboardView, useKeyName } from "./useKeymap";
 import "./bender.css";
 
 /** 機能の中の「元の高さに戻す」の位置。 */
@@ -59,7 +60,7 @@ function Bender({ engine, typing }: Props) {
   const latestTyping = useRef(typing);
   latestTyping.current = typing;
   const playKind = useStore(playKindStore);
-  const keymap = useKeymap(playKind);
+  const keymap = usePlayedKeymap(playKind);
   const keyName = useKeyName();
   const { kind } = useKeyboardView();
   const resetCodes = typing ? slotKeys(keymap, KEY_SETS[playKind].actionBase + RESET_ACTION, kind) : ["Backspace"];

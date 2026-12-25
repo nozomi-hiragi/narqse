@@ -14,7 +14,7 @@ const LISTEN_MS = 600;
 interface Draft {
   /** 鍵盤で選んだ音。 */
   pitches: readonly Pitch[];
-  /** 「全部のコード」から置いた、種類のあるコード。音を変えなければ、そのまま残す。 */
+  /** 「コードを選ぶ」から置いた、種類のあるコード。音を変えなければ、そのまま残す。 */
   typed: TypedChord | null;
   name: string;
 }
@@ -144,7 +144,7 @@ export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; 
         </div>
         <p className="chord-note">曲のキーを変えても、ここに登録したコードは変わりません。</p>
 
-        <p>鍵を押すと、音が入ったり外れたりします（{FREE_CHORD_MAX}個まで）。名前の付いたコードは「全部のコード」から選べます。</p>
+        <p>鍵を押すと、音が入ったり外れたりします（{FREE_CHORD_MAX}個まで）。名前の付いたコードは「コードを選ぶ」から選べます。</p>
         <div className="chord-keys-scroll" ref={keysRef}>
           <div className="chord-keys" role="group" aria-label="鍵盤" style={{ width: `${whites * 30}px` }}>
             {keys.map((pitch) => {

@@ -1,15 +1,24 @@
 /*
- * 「全部のコード」。ルートを選んでから、種類を押して弾く。
+ * 「コードを選ぶ」。ルートを選んでから、種類を押して弾く。
  * ルートと種類は、playKind.ts の番号とは別の番号にする（保存するキー配置には入らない）。
+ * 「コードを選ぶ」のキーは固定で、pickerKeymap で作る。
  */
 
 import type { Pitch } from "../core/song";
 import { createChordPlayer } from "./chordPlayer";
-import { CHORD_TYPES, chordAt, chordPitches, type Chord, type ChordBook, type ChordType, type TypedChord } from "./chords";
+import {
+  CHORD_TYPES, chordAt, chordPitches, COMMON_TYPES, MORE_TYPES,
+  type Chord, type ChordBook, type ChordType, type TypedChord,
+} from "./chords";
+import type { Keymap } from "./keymap";
+import { PAD_ACTION_BASE } from "./playKind";
 
 /** ルートの番号は ROOT_SLOT+0〜11、種類の番号は TYPE_SLOT+CHORD_TYPES の添字。 */
 export const ROOT_SLOT = 1000;
 export const TYPE_SLOT = 1100;
+/** 「もっと見る」と「低い音を変える」の切り替え。 */
+export const MORE_SLOT = 1200;
+export const BASS_SLOT = 1201;
 
 export const ROOT_SOUNDS = ["ド", "ド#", "レ", "ミ♭", "ミ", "ファ", "ファ#", "ソ", "ラ♭", "ラ", "シ♭", "シ"] as const;
 
@@ -31,6 +40,27 @@ export const INITIAL_PICK: Pick = { root: 0, bass: null, type: "major", more: fa
 /** 選んでいるルートと低い音で作るコード。 */
 export const pickedChord = ({ root, bass, type: last }: Pick, type: ChordType = last): TypedChord =>
   ({ root, type, inversion: 0, octave: 3, ...(bass !== null && { bass }) });
+
+/** C〜Bを置くキー。 */
+const ROOT_CODES = [..."QWERTYUIOP"].map((char) => `Key${char}`).concat("BracketLeft", "BracketRight");
+/** 種類を置くキー。画面の順。最初の10個は、よく使う種類と同じ段。 */
+const TYPE_CODES = [
+  ...[..."ASDFGHJKL"].map((char) => `Key${char}`), "Semicolon",
+  ...[..."ZXCVBNM"].map((char) => `Key${char}`), "Comma", "Period", "Slash",
+  ...[..."12345678"].map((char) => `Digit${char}`),
+];
+
+/** 「コードを選ぶ」で使う固定の配置。base（自分のコードのキー配置）からは、上げ下げと戻すのキーだけを引き継ぐ。 */
+export function pickerKeymap(more: boolean, base: Keymap): Keymap {
+  const types = more ? MORE_TYPES : COMMON_TYPES;
+  return {
+    ...Object.fromEntries(Object.entries(base).filter(([, slot]) => slot >= PAD_ACTION_BASE)),
+    ...Object.fromEntries(ROOT_CODES.map((code, root) => [code, ROOT_SLOT + root])),
+    ...Object.fromEntries(types.map((type, index) => [TYPE_CODES[index]!, typeSlot(type)])),
+    Quote: MORE_SLOT,
+    Backslash: BASS_SLOT,
+  };
+}
 
 /** createChordPlayer に、ルートと種類の番号を足したもの。鳴るのは、最後に押した1つだけ。 */
 export function createChordPicker({ player, book, pick, onChange, transform = (pitches) => pitches }: {
@@ -73,6 +103,11 @@ export function createChordPicker({ player, book, pick, onChange, transform = (p
     press(source: string, slot: number): void {
       if (slot >= ROOT_SLOT && slot < ROOT_SLOT + 12) {
         chooseRoot(source, slot - ROOT_SLOT);
+        return;
+      }
+      if (slot === MORE_SLOT || slot === BASS_SLOT) {
+        const now = pick.get();
+        pick.set(slot === MORE_SLOT ? { ...now, more: !now.more } : { ...now, choosingBass: !now.choosingBass });
         return;
       }
       const type = CHORD_TYPES[slot - TYPE_SLOT];
