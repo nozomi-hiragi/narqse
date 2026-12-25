@@ -4,8 +4,9 @@ import { createGuest, type GuestState } from "./guest";
 import { createHost, QR_LIFETIME_MS, type PhoneInput } from "./host";
 import { RetryError, type GuestLink, type HostLink } from "./link";
 import { isBlackNote, keyRange, whiteCount } from "./notes";
-import { DRUM_COUNT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
-import { createReceiver, TAP_MS } from "./receiver";
+import { createOutput, type Speaker } from "./output";
+import { DRUM_COUNT, MAX_AGE_MS, MAX_HELD, MAX_MESSAGE_LENGTH, MAX_RECENT, NOTE_COUNT, parseMessage, type Message } from "./protocol";
+import { backdateMs, createReceiver, MAX_BACKDATE_MS, TAP_MS } from "./receiver";
 import { toHex } from "./remember";
 import { createSender } from "./sender";
 import {
@@ -175,15 +176,21 @@ describe("指紋を ufrag で渡す", () => {
 });
 
 describe("伝文", () => {
-  const play = { t: "play", seq: 1, held: [[1, 0]], taps: [], drums: [[1, 3]] };
+  const play = { t: "play", seq: 1, held: [[1, 0, 0]], taps: [], drums: [[1, 3, 1000]], mute: false };
   it("正しい形だけを通す", () => {
     expect(parseMessage(JSON.stringify(play))).toEqual(play);
     for (const bad of [
       { ...play, extra: 1 },
       { ...play, seq: -1 },
-      { ...play, held: [[1, NOTE_COUNT]] },
-      { ...play, held: Array.from({ length: 11 }, (_, i) => [i, 0]) },
-      { ...play, drums: [[1, DRUM_COUNT]] },
+      { ...play, held: [[1, NOTE_COUNT, 0]] },
+      { ...play, held: [[1, 0]] },
+      { ...play, held: [[1, 0, MAX_AGE_MS + 1]] },
+      { ...play, taps: [[1, 0, 1.5]] },
+      { ...play, mute: 1 },
+      { ...play, held: Array.from({ length: 11 }, (_, i) => [i, 0, 0]) },
+      { ...play, drums: [[1, DRUM_COUNT, 0]] },
+      { t: "pong", at: 1, sound: "x".repeat(33), kit: "standard" },
+      { t: "pong", at: 1 },
       { t: "call", name: "clear_song" },
       null,
     ]) {
@@ -192,6 +199,16 @@ describe("伝文", () => {
     expect(parseMessage("{")).toBeNull();
     expect(parseMessage(new ArrayBuffer(8))).toBeNull();
     expect(parseMessage(JSON.stringify(play) + " ".repeat(2000))).toBeNull();
+  });
+
+  it("一番長い知らせも、長さの上限に収まる", () => {
+    const hits = (count: number, value: number) => Array.from({ length: count }, () => [2 ** 31 - 1, value, MAX_AGE_MS]);
+    const longest = JSON.stringify({
+      t: "play", seq: 2 ** 31 - 1, mute: false,
+      held: hits(MAX_HELD, NOTE_COUNT - 1), taps: hits(MAX_RECENT, NOTE_COUNT - 1), drums: hits(MAX_RECENT, DRUM_COUNT - 1),
+    });
+    expect(longest.length).toBeLessThanOrEqual(MAX_MESSAGE_LENGTH);
+    expect(parseMessage(longest)).not.toBeNull();
   });
 
   it("番号は曲の側の数と合っている", () => {
@@ -221,6 +238,78 @@ function pair() {
   });
   return { log, sent, sender, receiver, wait: (ms: number) => (time += ms) };
 }
+
+describe("記録の位置の補正と、鳴らす場所", () => {
+  it("経過と往復の半分を足し、上限で止める", () => {
+    expect(backdateMs(20, 60)).toBe(50);
+    expect(backdateMs(20, null)).toBe(20);
+    expect(backdateMs(1000, 0)).toBe(MAX_BACKDATE_MS);
+    expect(backdateMs(0, 5000)).toBe(MAX_BACKDATE_MS);
+  });
+
+  it("触れてからの経過と、鳴らさない指定が受け手に届く。鳴らし直しは戻さない", () => {
+    let time = 0;
+    const log: unknown[] = [];
+    const sent: Extract<Message, { t: "play" }>[] = [];
+    const sender = createSender((message) => sent.push(message as (typeof sent)[number]), () => time);
+    const receiver = createReceiver({
+      press: (_, __, how) => log.push(how), release: () => {}, drum: (_, how) => log.push(how), rtt: () => 40, now: () => time,
+    });
+    sender.setMute(true);
+    sender.press("a", 5);
+    time = 50;
+    sender.tick();
+    receiver.handle(sent[1]!);
+    sender.drum(0);
+    receiver.handle(sent[2]!);
+    time = 400;
+    receiver.tick();
+    sender.tick();
+    receiver.handle(sent[3]!);
+    expect(log).toEqual([{ silent: true, ago: 70 }, { silent: true, ago: 20 }, { silent: true, ago: 0 }]);
+  });
+
+  function fakeOutput() {
+    const log: string[] = [];
+    const speaker: Speaker = {
+      press: (finger, note) => log.push(`+${finger}:${note}`),
+      release: (finger) => log.push(`-${finger}`),
+      releaseAll: () => log.push("all"),
+      drum: (drum) => log.push(`d${drum}`),
+      setTimbre: (sound, kit) => log.push(`${sound}/${kit}`),
+    };
+    const context = { state: "suspended", resume: vi.fn(async () => {}), suspend: vi.fn(async () => {}) };
+    const load = vi.fn(async () => speaker);
+    const output = createOutput({ createContext: () => context as unknown as AudioContext, load, onChange: () => {} });
+    return { log, output, load, context };
+  }
+
+  it("PCを選んでいる間は、スマホで鳴らさず、音の部品も読まない", () => {
+    const { log, output, load } = fakeOutput();
+    output.set("pc");
+    output.press("a", 1);
+    output.drum(0);
+    expect([log, load.mock.calls.length, output.mutesPc()]).toEqual([[], 0, false]);
+  });
+
+  it.each([["phone", true], ["both", false]] as const)("%s はスマホで鳴らす", async (next, mutes) => {
+    const { log, output, context } = fakeOutput();
+    output.setTimbre("piano", "retro");
+    output.set(next);
+    expect(context.resume).toHaveBeenCalled();
+    // 読み込みが終わるまでは、PCで鳴らす
+    expect(output.mutesPc()).toBe(false);
+    await vi.waitFor(() => expect(log).toEqual(["piano/retro"]));
+    output.press("a", 1);
+    output.drum(2);
+    output.release("a");
+    expect(log.slice(1)).toEqual(["+a:1", "d2", "-a"]);
+    expect(output.mutesPc()).toBe(mutes);
+    output.set("pc");
+    expect(log.at(-1)).toBe("all");
+    expect(context.suspend).toHaveBeenCalled();
+  });
+});
 
 describe("連番と差分", () => {
   it("押して離すと press / release になり、重複と順序の入れ替わりは無視する", () => {
@@ -280,7 +369,7 @@ describe("連番と差分", () => {
 
   it("多すぎる叩きは捨てる", () => {
     const { log, receiver } = pair();
-    for (let seq = 1; seq <= 100; seq++) receiver.handle({ t: "play", seq, held: [], taps: [], drums: [[seq, 0]] });
+    for (let seq = 1; seq <= 100; seq++) receiver.handle({ t: "play", seq, mute: false, held: [], taps: [], drums: [[seq, 0, 0]] });
     expect(log).toHaveLength(20);
   });
 });
@@ -328,6 +417,7 @@ describe("つながったあと", () => {
       press: (_, note) => log.push(`+${note}`),
       release: () => log.push("-"),
       drum: (drum) => log.push(`d${drum}`),
+      sounds: () => ({ sound: "piano", kit: "live" }),
     };
     const createLink = vi.fn(() => links.host);
     const host = createHost({ createLink, input });
@@ -341,7 +431,7 @@ describe("つながったあと", () => {
 
   it("つながるまでの演奏は捨て、つながったら届き、切れたら離す", async () => {
     const { pc, phone, host, guest, log, guestState } = await setUp();
-    pc.events.message(JSON.stringify({ t: "play", seq: 1, held: [[1, 3]], taps: [], drums: [] }));
+    pc.events.message(JSON.stringify({ t: "play", seq: 1, mute: false, held: [[1, 3, 0]], taps: [], drums: [] }));
     expect(log).toEqual([]);
     pc.events.open();
     phone.events.open();
@@ -349,6 +439,7 @@ describe("つながったあと", () => {
     guest.sender.drum(2);
     expect(log).toEqual(["+7", "d2"]);
     expect(guestState().rtt).not.toBeNull();
+    expect([guestState().sound, guestState().kit]).toEqual(["piano", "live"]);
     host.disconnect();
     expect(log).toEqual(["+7", "d2", "-"]);
     expect(host.getState().phase).toBe("closed");

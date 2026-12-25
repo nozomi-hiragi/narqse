@@ -12,12 +12,20 @@
       <header class="phone-head">
         <p id="status" role="status">つないでいます…</p>
         <p id="rtt" class="hint"></p>
+        <p id="sound-note" class="hint" hidden></p>
         <progress id="progress" value="0" hidden></progress>
       </header>
       <section id="play-box" hidden>
         <div class="phone-row">
           <button type="button" id="mode-keys" aria-pressed="true">鍵盤</button>
           <button type="button" id="mode-drums" aria-pressed="false">ドラム</button>
+          <button type="button" id="turn">向き: そのまま</button>
+          <span class="phone-group" role="group" aria-label="音を出す場所">
+            音:
+            <button type="button" data-output="pc" aria-pressed="true">PC</button>
+            <button type="button" data-output="phone" aria-pressed="false">スマホ</button>
+            <button type="button" data-output="both" aria-pressed="false">両方</button>
+          </span>
           <span class="phone-octave" id="octave">
             <button type="button" id="low">◀ 低い音へ</button>
             <button type="button" id="high">高い音へ ▶</button>

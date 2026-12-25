@@ -25,9 +25,10 @@ const createPhoneHost = (getAddress: () => string) =>
   createHost({
     createLink: () => createHostLink(parseAddresses(getAddress()) ?? []),
     input: {
-      press: (id, note) => getLiveInput()?.press(source(id), PITCHES[note]!),
+      press: (id, note, how) => getLiveInput()?.press(source(id), PITCHES[note]!, how),
       release: (id) => getLiveInput()?.release(source(id)),
-      drum: (drum) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!),
+      drum: (drum, how) => getLiveInput()?.drum(DRUM_SOUNDS[drum]!, how),
+      sounds: () => getLiveInput()?.sounds() ?? { sound: "soft", kit: "standard" },
     },
   });
 

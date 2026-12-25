@@ -1,4 +1,14 @@
+import { stepSeconds } from "../audio/timing";
 import type { Note } from "../core/song";
+
+/**
+ * 弾いた時刻が agoMs 前のときの位置。くり返しの頭より前に戻ったら、前の周の終わりにする。
+ * 今がカウント中（負の数）なら、前の周はない。
+ */
+export function backdate(position: number, agoMs: number, tempo: number, totalSteps: number): number {
+  const at = position - agoMs / 1000 / stepSeconds(tempo);
+  return position >= 0 && at < -0.5 ? at + totalSteps : at;
+}
 
 /**
  * 弾いた音を曲のマス目に合わせる。

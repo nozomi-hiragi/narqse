@@ -1,7 +1,13 @@
 import { stepSeconds } from "../audio/timing";
 import { songSteps, type Note, type NotePart, type Pitch, type Song } from "../core/song";
 import type { Engine } from "../core/types";
-import { quantizeNote } from "./quantize";
+import { backdate, quantizeNote } from "./quantize";
+
+/** 弾き方。silent は鳴らさない（スマホで鳴らしている）。ago は弾いてから今までのミリ秒。 */
+export interface How {
+  silent?: boolean;
+  ago?: number;
+}
 
 interface Held {
   pitch: Pitch;
@@ -9,7 +15,10 @@ interface Held {
   part: NotePart;
   /** この音を押している指やキー。全部離れたら止める。 */
   sources: Set<string>;
-  off(): void;
+  /** sourcesのうち、ここでは鳴らさないもの。 */
+  quiet: Set<string>;
+  /** 鳴らしていれば、止める関数。 */
+  off: (() => void) | null;
   /** 記録する場合の、押したときの情報。 */
   take: { position: number; time: number; tempo: number } | null;
 }
@@ -41,7 +50,7 @@ export function createPlayer({
 
   function end(note: Held, record: boolean): void {
     held.delete(`${note.part}:${note.pitch}`);
-    note.off();
+    note.off?.();
     const { pitch, part, take } = note;
     if (!record || !take) return;
     // 押している間に曲が短くなることがあるので、離した時点の長さに収める
@@ -54,8 +63,18 @@ export function createPlayer({
   function releaseWhere(match: (source: string) => boolean, record = true): void {
     let ended = false;
     for (const note of held.values()) {
-      for (const source of note.sources) if (match(source)) note.sources.delete(source);
-      if (note.sources.size > 0) continue;
+      for (const source of note.sources) {
+        if (!match(source)) continue;
+        note.sources.delete(source);
+        note.quiet.delete(source);
+      }
+      if (note.sources.size > 0) {
+        if (note.quiet.size === note.sources.size) {
+          note.off?.();
+          note.off = null;
+        }
+        continue;
+      }
       end(note, record);
       ended = true;
     }
@@ -63,7 +82,7 @@ export function createPlayer({
   }
 
   return {
-    press(source: string, pitch: Pitch): void {
+    press(source: string, pitch: Pitch, { silent = false, ago = 0 }: How = {}): void {
       const part = getPart();
       if (held.get(`${part}:${pitch}`)?.sources.has(source)) return;
       // 1つの指やキーが鳴らす音は1つ。
@@ -71,18 +90,22 @@ export function createPlayer({
       const current = held.get(`${part}:${pitch}`);
       if (current) {
         current.sources.add(source);
+        if (silent) current.quiet.add(source);
+        else current.off ??= engine.noteOn(pitch, part);
         return;
       }
       let take: Held["take"] = null;
       if (isRecording() && engine.isPlaying()) {
         const song = getSong();
-        const position = engine.position();
+        const heard = engine.position();
+        const position = heard === null ? null : backdate(heard, ago, song.tempo, songSteps(song));
         // 録音のカウント中（負の数）は記録しない。鳴り始めの直前だけは先頭とみなす。
         if (position !== null && position >= -EARLY_STEPS) {
           take = { position: Math.max(0, position), time: now(), tempo: song.tempo };
         }
       }
-      held.set(`${part}:${pitch}`, { pitch, part, sources: new Set([source]), off: engine.noteOn(pitch, part), take });
+      const off = silent ? null : engine.noteOn(pitch, part);
+      held.set(`${part}:${pitch}`, { pitch, part, sources: new Set([source]), quiet: new Set(silent ? [source] : []), off, take });
       changed();
     },
     release(source: string): void {
