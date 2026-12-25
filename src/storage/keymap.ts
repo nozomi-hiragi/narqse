@@ -8,7 +8,7 @@ export const KEYMAP_KEY = "narqse:keymap";
 export const KEYBOARD_KEY = "narqse:keyboard";
 
 /** 1つの値を保存する入れ物。変えると保存して、購読している画面に知らせる。 */
-function createStore<T>(storage: SongStorage | null, key: string, initial: T, parse: (value: unknown) => T | undefined) {
+export function createStore<T>(storage: SongStorage | null, key: string, initial: T, parse: (value: unknown) => T | undefined) {
   const load = () => {
     try {
       const raw = storage?.getItem(key);

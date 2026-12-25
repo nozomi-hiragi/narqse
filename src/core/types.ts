@@ -32,6 +32,26 @@ export interface Transport {
   stop(): void;
 }
 
+/** ベンダーでずらせる高さの上限（半音）。 */
+export const MAX_BEND = 48;
+
+/** ベンダーが、弾いた音に付ける変化。 */
+export interface BenderState {
+  /** 高さのずれ（半音、小数も可）。±MAX_BEND まで。 */
+  pitch: number;
+  /** -1で一番こもり、0で元の音、1で一番明るい。 */
+  wah: number;
+  /** ビブラートの深さ（半音）。 */
+  vibrato: number;
+  /** 音量の倍率。 */
+  volume: number;
+  /** 響きへ送る量（0〜1）。 */
+  reverb: number;
+}
+
+/** 元の音のまま。 */
+export const NEUTRAL_BENDER: BenderState = { pitch: 0, wah: 0, vibrato: 0, volume: 1, reverb: 0 };
+
 /** 画面から見た再生機能。src/audio/engine.ts の createEngine(getSong) が返す。 */
 export interface Engine extends Transport {
   isPlaying(): boolean;
@@ -56,8 +76,8 @@ export interface Engine extends Transport {
   hitDrum(sound: DrumSound): void;
   /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
   noteOn(pitch: Pitch, part?: NotePart): () => void;
-  /** noteOn で鳴らした音の高さを、半音いくつ分かずらす（小数も可）。鳴っている音にも、これから鳴らす音にも効く。 */
-  setBend(semitones: number): void;
+  /** noteOn で鳴らした音を変える。鳴っている音にも、これから鳴らす音にも効く。nullは使っていない状態で、元の音に戻る。 */
+  setBender(state: BenderState | null): void;
   /**
    * 今聞こえている位置を小数のステップで返す（3.5なら4つ目のマスの真ん中）。停止中はnull。
    * 録音のカウント中は、曲の先頭までの残りを負の数で返す。

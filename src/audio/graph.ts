@@ -12,6 +12,8 @@ export interface Mixer {
   bass: GainNode;
   melody: GainNode;
   recording: GainNode;
+  /** 列の音量とミュートに従って、響きへ直接送る口。 */
+  reverbFor: Record<MixTrack, GainNode>;
   /** 曲の音量とミキサーの設定を反映する。time を渡すと、雑音が出ないように少しずつ変える。 */
   update(song: Song, time?: number): void;
 }
@@ -145,10 +147,11 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
     input.connect(drive);
 
     const reverbSend = gain(0, reverb);
+    const directReverb = gain(0, reverb);
     const delaySend = gain(0, delay);
     output.connect(reverbSend);
     output.connect(delaySend);
-    return { input, dry, wet, low, middle, high, volume, gate, panner, width, reverbSend, delaySend };
+    return { input, dry, wet, low, middle, high, volume, gate, panner, width, reverbSend, directReverb, delaySend };
   };
   const tracks: Record<MixTrack, ReturnType<typeof track>> = {
     drums: track("drums"),
@@ -180,6 +183,7 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
       set(nodes.gate.gain, isAudible(next.mixer, name) ? 1 : 0);
       set(nodes.panner.pan, mix.pan / 100);
       set(nodes.reverbSend.gain, (mix.reverb / 100) * SEND_MAX);
+      set(nodes.directReverb.gain, isAudible(next.mixer, name) ? (next.volumes[name] / 100) * SEND_MAX : 0);
       set(nodes.delaySend.gain, (mix.delay / 100) * SEND_MAX);
     }
   }
@@ -191,6 +195,12 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
     bass: tracks.bass.input,
     melody: tracks.melody.input,
     recording: tracks.recording.input,
+    reverbFor: {
+      drums: tracks.drums.directReverb,
+      bass: tracks.bass.directReverb,
+      melody: tracks.melody.directReverb,
+      recording: tracks.recording.directReverb,
+    },
     update,
   };
 }

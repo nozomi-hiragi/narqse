@@ -3,8 +3,8 @@
 /** 曲線の点の数。真ん中が0になるように奇数にする。 */
 const POINTS = 8193;
 
-export function curve(shape: (x: number) => number): Float32Array<ArrayBuffer> {
-  return Float32Array.from({ length: POINTS }, (_, i) => shape((2 * i) / (POINTS - 1) - 1));
+export function curve(shape: (x: number) => number, points = POINTS): Float32Array<ArrayBuffer> {
+  return Float32Array.from({ length: points }, (_, i) => shape((2 * i) / (points - 1) - 1));
 }
 
 /** 迫力の曲線。amount が大きいほど、小さい音まで持ち上がって太くなる。level は仕上がりの大きさ。 */

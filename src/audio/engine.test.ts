@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SONG, MELODY_SOUNDS, type Song } from "../core/song";
+import { MAX_BEND, NEUTRAL_BENDER } from "../core/types";
 import { createEngine } from "./engine";
+import { LEVEL_COUNT } from "./levels";
 
 /** 予約された音源の開始と停止の時刻だけを記録する、最小の偽物。 */
 let sources: { startedAt: number; stoppedAt: number; node?: ReturnType<typeof fakeNode> }[];
@@ -81,18 +83,13 @@ class FakeAudioContext {
   createPeriodicWave = () => ({});
   createBufferSource = () => Object.assign(fakeSource(), { playbackRate: { value: 1 } });
   /** 高さのずれの元。音ではないので sources には数えない。 */
-  bends: { target: number; to: unknown[] }[] = [];
-  createConstantSource = () => {
-    const bend = { target: 0, to: [] as unknown[] };
-    this.bends.push(bend);
-    return {
-      offset: { value: 0, setTargetAtTime: (value: number) => void (bend.target = value) },
-      start() {},
-      connect: (to: unknown) => void bend.to.push(to),
-      disconnect() {},
-    };
-  };
-  createBuffer = () => ({ getChannelData: () => new Float32Array(1), copyToChannel() {} });
+  position = 0;
+  createConstantSource = () => ({
+    ...fakeNode(),
+    offset: { value: 0, setTargetAtTime: (value: number) => void (this.position = value) },
+    start() {},
+  });
+  createBuffer = () => ({ sampleRate: 44100, getChannelData: () => new Float32Array(1), copyToChannel() {} });
 }
 
 beforeEach(() => {
@@ -135,23 +132,24 @@ describe("createEngine", () => {
     engine.stop();
   });
 
-  it("高さのずれは、弾いた音だけに付く", async () => {
-    let song: Song = { ...EXAMPLE_SONG, melodySound: "piano" };
-    const engine = createEngine(() => song);
+  it("ベンダーは、弾いた音だけを変える", async () => {
+    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: [], melodySound: "piano" }));
+    engine.setBender(null);
     await engine.play();
-    engine.setBend(-12);
-    const [cents, rate] = context.bends;
-    expect(cents!.target).toBe(-1200);
-    expect(rate!.target).toBe(-0.5);
-    expect(cents!.to).toHaveLength(0);
-    expect(rate!.to).toHaveLength(0);
+    engine.setBender({ ...NEUTRAL_BENDER, pitch: -MAX_BEND / 2 });
+    expect(context.position).toBe(-0.5);
+    const scheduled = sources.length;
+    // 折り返しを防ぐ段の分だけ、一緒に鳴らす音源が増える
+    engine.noteOn("C4")();
+    expect(sources.length - scheduled).toBe(1 + LEVEL_COUNT);
+    expect(sources.every((source) => source.stoppedAt > 0)).toBe(true);
+    // 曲の音は、1音が1つの音源のまま
+    expect(scheduled).toBe(1);
 
+    engine.setBender(null);
+    expect(context.position).toBe(0);
     engine.noteOn("C4")();
-    expect(rate!.to).toHaveLength(1);
-    // 層が3つとビブラート。ビブラートの速さは変えない
-    song = { ...song, melodySound: "strings" };
-    engine.noteOn("C4")();
-    expect(cents!.to).toHaveLength(3);
+    expect(sources.length - scheduled).toBe(2 + LEVEL_COUNT);
     engine.stop();
   });
 
