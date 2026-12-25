@@ -10,7 +10,7 @@ import { createSender } from "./sender";
 import {
   addAddresses, buildSdp, createSeed, decodeOffer, describeCandidates, encodeOffer, parseAddresses, readSdp, type Offer,
 } from "./sdp";
-import { parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
+import { canHost, createGuestLink, parseProbeUfrag, probeUfrag, readFingerprint, replaceIce } from "./ufragLink";
 
 const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0").toUpperCase()).join(":");
 
@@ -351,5 +351,59 @@ describe("つながったあと", () => {
     const { createLink } = await setUp();
     await vi.advanceTimersByTimeAsync(QR_LIFETIME_MS);
     expect(createLink).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("PC側になれるブラウザ", () => {
+  it.each([
+    ["Chrome", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36", true],
+    ["Edge", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0", true],
+    ["Firefox", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:151.0) Gecko/20100101 Firefox/151.0", false],
+    ["Safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15", false],
+    ["iPhoneのChrome", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/156.0.0.0 Mobile/15E148 Safari/604.1", false],
+  ])("%s", (_, userAgent, expected) => expect(canHost(userAgent)).toBe(expected));
+});
+
+describe("スマホから指紋を届ける", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  // WebKit（iPhone）は、32本を一度に開くと、古い方の確認が進まないまま時間切れになる
+  it("probeは少しずつ開き、届いたら閉じて、32バイトを全部届ける", async () => {
+    const open = new Set<object>();
+    let most = 0;
+    const delivered = new Set<number>();
+    const info = { ufrag: "abcd", pwd: "p".repeat(22), fingerprint: new Uint8Array(32).fill(7), candidates: [] };
+    class FakePeer {
+      static generateCertificate = async () => ({});
+      localDescription: { sdp: string } | null = null;
+      iceConnectionState = "new";
+      createDataChannel = () => ({ readyState: "connecting", addEventListener() {} });
+      addEventListener() {}
+      async setRemoteDescription() {}
+      createAnswer = async () => ({ sdp: buildSdp(info, "active") });
+      async setLocalDescription(description: { sdp: string }) {
+        this.localDescription = description;
+        const probe = parseProbeUfrag(/a=ice-ufrag:(\S+)/.exec(description.sdp)![1]!);
+        if (!probe) return;
+        open.add(this);
+        most = Math.max(most, open.size);
+        this.iceConnectionState = "connected";
+        delivered.add(probe.position);
+      }
+      close() {
+        open.delete(this);
+      }
+    }
+    vi.stubGlobal("RTCPeerConnection", FakePeer);
+    const part = { ufrag: "abcd", pwd: "p".repeat(22), candidates: [{ address: "192.168.0.2", port: 5000 }] };
+    const code = encodeOffer({ seed: createSeed(), fingerprint: info.fingerprint, probe: part, main: part });
+    const progress: number[] = [];
+    const link = createGuestLink();
+    await link.connect(code, (done) => progress.push(done));
+    expect(delivered.size).toBe(32);
+    expect(progress.at(-1)).toBe(1);
+    expect(most).toBeLessThanOrEqual(8);
+    expect(open.size).toBe(0);
+    link.close();
   });
 });

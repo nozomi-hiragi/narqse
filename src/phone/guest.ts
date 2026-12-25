@@ -2,7 +2,7 @@ import type { GuestLink } from "./link";
 import { parseMessage, PING_INTERVAL_MS, SEND_INTERVAL_MS } from "./protocol";
 import { createSender } from "./sender";
 
-const CONNECT_TIMEOUT_MS = 40_000;
+const CONNECT_TIMEOUT_MS = 60_000;
 
 export interface GuestState {
   phase: "connecting" | "connected" | "closed";

@@ -8,5 +8,20 @@ function browserName(userAgent: string): string {
 export const connectionState = (pc: RTCPeerConnection | undefined) =>
   pc ? `ICE ${pc.iceConnectionState}、DTLS ${pc.sctp?.transport.state ?? "なし"}` : "まだ作っていない";
 
+/** 新しいChromeの「ローカルネットワークへのアクセス」の許可。ない、または分からないブラウザでは null。 */
+export async function localNetworkAccess(): Promise<PermissionState | null> {
+  for (const name of ["local-network", "local-network-access"]) {
+    try {
+      return (await navigator.permissions.query({ name: name as PermissionName })).state;
+    } catch {
+      // この名前を知らないブラウザ
+    }
+  }
+  return null;
+}
+
+const ACCESS = { granted: "許可", denied: "拒否", prompt: "まだ" };
+export const describeAccess = (state: PermissionState | null) => (state === null ? "仕組みなし" : ACCESS[state]);
+
 export const report = (side: string, lines: readonly string[]) =>
   [`Narqse ${side}`, `ブラウザ: ${browserName(navigator.userAgent)}`, ...lines].join("\n");
