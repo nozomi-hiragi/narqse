@@ -1,6 +1,7 @@
 .about dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 8px; }
 .about dt { color: var(--muted); }
 .about dd { margin: 0; }
+.about .update-status p { margin: 0 0 4px; }
 .about a { color: var(--melody); }
 .about details { padding: 6px 0; border-top: 1px solid var(--line); }
 .about summary { cursor: pointer; }

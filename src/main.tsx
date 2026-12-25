@@ -9,6 +9,7 @@ import { createEngine } from "./audio/engine";
 import { createHistory } from "./core/history";
 import { callCommand, createCommands } from "./core/commands";
 import { App } from "./ui/App";
+import { startPwa } from "./pwa/start";
 
 const library = openSongLibrary();
 const history = createHistory(library.song);
@@ -31,6 +32,7 @@ const songs = library.connect({
 void cleanupRecordings(recordingLibrary, history.getSong(), library.storage);
 const recorder = createRecorder({ engine, history, library: recordingLibrary });
 const client = createClient({ app: "narqse", tools: aiCommands, transport: openWebSocket });
+const pwa = startPwa({ autosave: songs, engine, recorder });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root が見つかりません");
@@ -44,6 +46,7 @@ createRoot(root).render(
       songs={songs}
       recorder={recorder}
       client={client}
+      pwa={pwa}
       run={(name, input) => callCommand(commands, name, input)}
     />
   </StrictMode>,
