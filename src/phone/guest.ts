@@ -8,13 +8,16 @@ export interface GuestState {
   phase: "connecting" | "connected" | "closed";
   progress: number;
   rtt: number | null;
+  /** PCで選んでいる音色の名前。まだ届いていなければ null。 */
+  sound: string | null;
+  kit: string | null;
   message: string | null;
   diagnostics: string;
 }
 
 /** スマホ側。QRコードの中身でつなぎ、つながったら演奏を送る。 */
 export function createGuest(createLink: () => GuestLink, onChange: (state: GuestState) => void) {
-  let state: GuestState = { phase: "connecting", progress: 0, rtt: null, message: null, diagnostics: "" };
+  let state: GuestState = { phase: "connecting", progress: 0, rtt: null, sound: null, kit: null, message: null, diagnostics: "" };
   let link: GuestLink | undefined;
   const set = (patch: Partial<GuestState>) => {
     state = { ...state, ...patch };
@@ -59,7 +62,8 @@ export function createGuest(createLink: () => GuestLink, onChange: (state: Guest
         );
         current.onMessage((data) => {
           const message = parseMessage(data);
-          if (message?.t === "pong") set({ rtt: Math.max(0, Math.round(performance.now() - message.at)) });
+          if (message?.t !== "pong") return;
+          set({ rtt: Math.max(0, Math.round(performance.now() - message.at)), sound: message.sound, kit: message.kit });
         });
         await current.connect(code, (progress) => {
           if (state.phase === "connecting") set({ progress });

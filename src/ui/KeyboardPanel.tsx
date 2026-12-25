@@ -163,6 +163,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         player,
         engine,
         getSong: () => latest.current.song,
+        getPart: () => notePart(editorStore.get()),
         isRecording: () => latest.current.recording,
         act: (name, input) => latest.current.act(name, input),
       }),

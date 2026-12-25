@@ -1,13 +1,16 @@
-import { songSteps, type DrumSound, type Pitch, type Song } from "../core/song";
+import { songSteps, type DrumKit, type DrumSound, type MelodySound, type NotePart, type Pitch, type Song } from "../core/song";
 import type { Engine } from "../core/types";
-import type { Player } from "./player";
+import type { How, Player } from "./player";
+import { backdate } from "./quantize";
 
 /** 画面の外（スマホなど）から弾くための口。鍵盤と同じ道を通り、記録も同じように働く。 */
 export interface LiveInput {
-  press(source: string, pitch: Pitch): void;
+  press(source: string, pitch: Pitch, how?: How): void;
   release(source: string): void;
   releasePrefix(prefix: string): void;
-  drum(sound: DrumSound): void;
+  drum(sound: DrumSound, how?: How): void;
+  /** 今弾くと鳴る音色。ベースの列を開いていれば、ベースの音色。 */
+  sounds(): { sound: MelodySound; kit: DrumKit };
   /** 利用者の操作の中で呼び、音を出せる状態にする。 */
   unlock(): void;
 }
@@ -16,22 +19,29 @@ export interface LiveInputDeps {
   player: Pick<Player, "press" | "release" | "releasePrefix">;
   engine: Pick<Engine, "hitDrum" | "position" | "isPlaying"> & { unlock?(): unknown };
   getSong(): Song;
+  getPart?(): NotePart;
   isRecording(): boolean;
   act(name: string, input: unknown): unknown;
 }
 
-export function createLiveInput({ player, engine, getSong, isRecording, act }: LiveInputDeps): LiveInput {
+export function createLiveInput({ player, engine, getSong, getPart = () => "melody", isRecording, act }: LiveInputDeps): LiveInput {
   return {
-    press: (source, pitch) => player.press(source, pitch),
+    press: (source, pitch, how) => player.press(source, pitch, how),
     release: (source) => player.release(source),
     releasePrefix: (prefix) => player.releasePrefix(prefix),
-    drum(sound) {
-      engine.hitDrum(sound);
+    sounds() {
+      const song = getSong();
+      return { sound: getPart() === "bass" ? song.bassSound : song.melodySound, kit: song.drumKit };
+    },
+    drum(sound, { silent = false, ago = 0 } = {}) {
+      if (!silent) engine.hitDrum(sound);
       if (!isRecording() || !engine.isPlaying()) return;
       const song = getSong();
-      const position = engine.position();
+      const heard = engine.position();
       // 鍵盤と同じく、聞こえていないパターンと録音のカウント中は記録しない
-      if (position === null || position < -0.5) return;
+      if (heard === null) return;
+      const position = backdate(heard, ago, song.tempo, songSteps(song));
+      if (position < -0.5) return;
       // 一番近いマスに付ける。曲の終わりに丸まったら、先頭のマス
       const step = Math.round(Math.max(0, position)) % songSteps(song);
       if (!song.drums.some((hit) => hit.sound === sound && hit.step === step)) {

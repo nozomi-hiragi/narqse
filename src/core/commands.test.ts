@@ -21,7 +21,7 @@ describe("共通の命令", () => {
   it("一覧のすべてに説明と inputSchema が付いている", () => {
     const { commands } = setup();
     expect(commands.map((c) => c.name)).toEqual([
-      "get_song", "add_note", "remove_note", "set_drum", "clear_song", "remove_recording",
+      "get_song", "add_note", "remove_note", "set_drum", "write_pattern", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
       "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_chords", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
@@ -338,5 +338,44 @@ describe("ベースがなかった版の曲", () => {
       effects: { ...old.effects, bass: DEFAULT_EFFECTS.bass },
       otherPatterns: [{ ...old.otherPatterns[0], bass: [] }],
     });
+  });
+});
+
+describe("まとめて書く", () => {
+  it("書いた列だけを置き換え、元に戻すのは1回で済む", async () => {
+    const { history, call } = setup();
+    await call("write_pattern", { bass: [["C3", 0, 8]], drums: { kick: [0], hihat: [0, 2] } });
+    const before = history.getSong();
+    const result = await call("write_pattern", {
+      melody: [["C4", 0, 4], ["E4", 4, 4], ["C4", 2, 4]],
+      drums: { kick: [8, 0, 8] },
+    });
+    const song = history.getSong();
+    expect(result).toEqual({ changed: true, melody: 2, bass: 1, drums: 4 });
+    expect(song.melody).toEqual([{ pitch: "C4", start: 2, length: 4 }, { pitch: "E4", start: 4, length: 4 }]);
+    expect(song.bass).toEqual(before.bass);
+    expect(song.drums.filter((hit) => hit.sound === "kick").map((hit) => hit.step)).toEqual([0, 8]);
+    history.undo();
+    expect(history.getSong()).toEqual(before);
+  });
+
+  it("add は今の中身に足す", async () => {
+    const { history, call } = setup();
+    await call("write_pattern", { melody: [["C4", 0, 4]], drums: { kick: [0], snare: [], hihat: [], clap: [] } });
+    await call("write_pattern", { melody: [["E4", 0, 4]], drums: { kick: [0, 4] }, mode: "add" });
+    expect(history.getSong().melody).toHaveLength(2);
+    expect(history.getSong().drums.map((hit) => hit.step)).toEqual([0, 4]);
+  });
+
+  it.each([
+    [{ melody: [["C4", 0, 4], ["C4", 30, 4]] }],
+    [{ drums: { kick: [0, 32] } }],
+    [{ drums: { cowbell: [0] } }],
+    [{ melody: [["Db4", 0, 4]] }],
+  ])("1つでも正しくなければ何も変えない: %j", async (input) => {
+    const { history, call } = setup();
+    const before = history.getSong();
+    await expect(call("write_pattern", input)).rejects.toThrow(CommandError);
+    expect(history.getSong()).toBe(before);
   });
 });

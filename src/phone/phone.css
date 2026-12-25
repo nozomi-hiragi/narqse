@@ -1,12 +1,18 @@
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { -webkit-text-size-adjust: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-#phone { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); touch-action: none; }
+/* 画面の各辺の余白。左右は、戻るスワイプが始まる端から鍵盤を離す */
+#phone { --edge-top: max(8px, env(safe-area-inset-top)); --edge-right: max(20px, env(safe-area-inset-right)); --edge-bottom: max(8px, env(safe-area-inset-bottom)); --edge-left: max(20px, env(safe-area-inset-left)); box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left); touch-action: none; }
+/* 端末の回転は使わず、幅と高さを入れ替えて回す。余白は、回したあとに向く辺のものにする */
+#phone[data-turn="right"], #phone[data-turn="left"] { position: fixed; width: 100dvh; height: 100dvw; transform-origin: top left; }
+#phone[data-turn="right"] { top: 0; left: 100dvw; transform: rotate(90deg); padding: var(--edge-right) var(--edge-bottom) var(--edge-left) var(--edge-top); }
+#phone[data-turn="left"] { top: 100dvh; left: 0; transform: rotate(-90deg); padding: var(--edge-left) var(--edge-top) var(--edge-right) var(--edge-bottom); }
 #phone [hidden] { display: none; }
 .phone-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .phone-head p { margin: 0; }
 .phone-head progress { width: 100%; }
 .phone-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .phone-row button { min-height: 40px; }
+.phone-group { display: flex; align-items: center; gap: 4px; }
 .phone-row button[aria-pressed="true"] { background: var(--melody); border-color: var(--melody); color: var(--on-accent); font-weight: bold; }
 .phone-octave { display: flex; gap: 8px; margin-left: auto; }
 #play-box { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
