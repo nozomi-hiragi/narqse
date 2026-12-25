@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "dev": "vite --configLoader bundle",
+    "build": "tsc --noEmit && vite build --configLoader bundle",
+    "preview": "vite preview --configLoader bundle",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

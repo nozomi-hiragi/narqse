@@ -38,7 +38,7 @@ function define<S extends z.ZodType>(
         const reasons = parsed.error.issues
           .map((issue) => (issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message))
           .join(" / ");
-        throw new CommandError(`${name} の入力が正しくありません。${reasons}`);
+        throw new CommandError(`${name} の入力が正しくありません。${reasons}`, "invalid_input");
       }
       return run(parsed.data);
     },
@@ -166,6 +166,7 @@ export async function callCommand(
   if (!command) {
     throw new CommandError(
       `「${name}」という命令はありません。使える命令: ${commands.map((c) => c.name).join(", ")}`,
+      "unknown_tool",
     );
   }
   return await command.execute(input);

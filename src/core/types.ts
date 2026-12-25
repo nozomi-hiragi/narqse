@@ -11,7 +11,16 @@ export interface Command {
 /** 利用者やAIにそのまま見せてよい、日本語のエラー。 */
 export class CommandError extends Error {
   override name = "CommandError";
+  /** 外から呼んだ側が、直し方を判断するための種類。 */
+  readonly code: CommandErrorCode;
+
+  constructor(message: string, code: CommandErrorCode = "failed") {
+    super(message);
+    this.code = code;
+  }
 }
+
+export type CommandErrorCode = "unknown_tool" | "invalid_input" | "failed";
 
 /** 命令から見た再生機能。 */
 export interface Transport {

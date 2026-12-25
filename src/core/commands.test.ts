@@ -78,13 +78,22 @@ describe("共通の命令", () => {
     const before = history.getSong();
     const error = await call(name, input).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CommandError);
+    expect((error as CommandError).code).toBe("invalid_input");
     expect((error as Error).message).toMatch(/[ぁ-ん]/);
     expect(history.getSong()).toBe(before);
   });
 
-  it("知らない名前は CommandError", async () => {
+  it("知らない名前は unknown_tool の CommandError", async () => {
     const { call } = setup();
-    await expect(call("delete_all")).rejects.toThrow(/命令はありません/);
+    await expect(call("delete_all")).rejects.toMatchObject({
+      name: "CommandError",
+      code: "unknown_tool",
+      message: expect.stringMatching(/命令はありません/),
+    });
+  });
+
+  it("種類を指定しない CommandError は failed", () => {
+    expect(new CommandError("失敗").code).toBe("failed");
   });
 
   it("曲の端ちょうどの音符は置ける", async () => {
