@@ -24,13 +24,17 @@ export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
   retro: "レトロ",
 };
 
-/** 低い音から順の、C3〜C6の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
-export const PITCHES = [
-  "C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3",
-  "C4", "C#4", "D4", "D#4", "E4", "F4", "F#4", "G4", "G#4", "A4", "A#4", "B4",
-  "C5", "C#5", "D5", "D#5", "E5", "F5", "F#5", "G5", "G#5", "A5", "A#5", "B5",
-  "C6",
-] as const;
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
+const OCTAVES = [1, 2, 3, 4, 5, 6, 7] as const;
+type PitchText = `${(typeof NOTE_NAMES)[number]}${(typeof OCTAVES)[number]}` | "C8";
+
+/** 低い音から順の、C1〜C8の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
+export const PITCHES: readonly PitchText[] = [
+  ...OCTAVES.flatMap((octave) => NOTE_NAMES.map((name) => `${name}${octave}` as const)),
+  "C8",
+];
+/** C3〜C6の37音。キー配置の置き場所、画面の鍵盤の基準、スマホの鍵盤。 */
+export const KEY_PITCHES: readonly PitchText[] = PITCHES.slice(PITCHES.indexOf("C3"), PITCHES.indexOf("C6") + 1);
 
 export const VOLUME_TARGETS = ["master", "drums", "bass", "melody", "recording"] as const;
 

@@ -10,7 +10,7 @@ const SHIFT = { shiftKey: true };
 const KEYMAP = assignKey(assignKey(DEFAULT_KEYMAP, NOTE_SLOTS + 2, "Comma").keymap, NOTE_SLOTS + 3, "Period").keymap;
 
 describe("弾くときのキー", () => {
-  it("オクターブと半音を変えて鳴らす。範囲の外は鳴らさない", () => {
+  it("オクターブと半音を変えて鳴らす", () => {
     const input = createKeyInput();
     expect(input.keydown(stroke("KeyZ"), KEYMAP).pitch).toBe("C3");
     input.keydown(stroke("ShiftRight"), KEYMAP);
@@ -18,9 +18,17 @@ describe("弾くときのキー", () => {
     input.keydown(stroke("Period"), KEYMAP);
     expect(input.offset()).toBe(13);
     expect(input.keydown(stroke("KeyZ"), KEYMAP)).toMatchObject({ used: true, base: "C3", pitch: "C#4" });
-    expect(input.keydown(stroke("Digit0"), KEYMAP)).toMatchObject({ used: true, base: "B5", pitch: null });
+    expect(input.keydown(stroke("Digit0"), KEYMAP)).toMatchObject({ used: true, base: "B5", pitch: "C7" });
     input.keydown(stroke("Comma"), KEYMAP);
     expect(input.offset()).toBe(12);
+  });
+  it("いちばん低くても高くても、置いた音は全部鳴る", () => {
+    const input = createKeyInput();
+    input.setOffset(-24);
+    expect(input.keydown(stroke("KeyZ"), KEYMAP).pitch).toBe("C1");
+    input.setOffset(24);
+    const top = assignKey(KEYMAP, 36, "Slash").keymap;
+    expect(input.keydown(stroke("Slash"), top).pitch).toBe("C8");
   });
   it("押しっぱなしのくり返しでは変えない。±24で止まる", () => {
     const input = createKeyInput();

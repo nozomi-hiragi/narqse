@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { isBlackKey, PITCHES, pitchName, solfege } from "../core/song";
+import { isBlackKey, KEY_PITCHES, pitchName, solfege } from "../core/song";
 import { capRejectReason, keyPositions, offBoardCodes, type KeyboardKind, type Stagger } from "../live/keyboards";
 import { ACTIONS, NOTE_SLOTS, SLOT_NAMES, slotOf, type Keymap } from "../live/keymap";
 import { blackStyle } from "./blackKey";
@@ -28,7 +28,7 @@ export function KeymapNotes({ keymap, name, selectedSlot, start, pickSlot }: Key
     <>
       <div className="keymap-scroll">
         <div className="keymap-piano" role="group" aria-label="音">
-          {PITCHES.map((pitch, slot) => {
+          {KEY_PITCHES.map((pitch, slot) => {
             const code = keymap[slot]!;
             const black = isBlackKey(pitch);
             return (
@@ -36,7 +36,7 @@ export function KeymapNotes({ keymap, name, selectedSlot, start, pickSlot }: Key
                 key={pitch}
                 type="button"
                 className={black ? "black" : "white"}
-                style={black ? blackStyle(pitch, PITCHES) : undefined}
+                style={black ? blackStyle(pitch, KEY_PITCHES) : undefined}
                 data-empty={code === null}
                 aria-pressed={selectedSlot === slot}
                 aria-label={`${pitchName(pitch)}、${code === null ? "キーなし" : `キー ${name(code)}`}`}
@@ -76,7 +76,7 @@ export function KeymapNotes({ keymap, name, selectedSlot, start, pickSlot }: Key
 
 /** キーに置いてあるものの表示。 */
 function Placed({ slot }: { slot: number }) {
-  const pitch = PITCHES[slot];
+  const pitch = KEY_PITCHES[slot];
   if (!pitch) return <b>{ACTIONS[slot - NOTE_SLOTS]!.short}</b>;
   return <b>{solfege(pitch)}<small>{pitch}</small></b>;
 }
@@ -84,7 +84,7 @@ function Placed({ slot }: { slot: number }) {
 /** 置いてあるものによる色分け。 */
 function tone(slot: number | null) {
   if (slot === null) return {};
-  const pitch = PITCHES[slot];
+  const pitch = KEY_PITCHES[slot];
   return pitch ? { "data-octave": pitch.at(-1), "data-black": isBlackKey(pitch) } : { "data-action": true };
 }
 

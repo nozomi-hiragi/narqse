@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { EXAMPLE_SONG, PITCHES, type Note, type NotePart } from "../core/song";
+import { EXAMPLE_SONG, KEY_PITCHES, PITCHES, type Note, type NotePart } from "../core/song";
 import { listenMidi, parseMidi } from "./midi";
 import { DEFAULT_KEYMAP, PIANO_KEYMAP } from "./keymap";
 import { keyCodeFor, keyToPitch, midiToPitch } from "./pitch";
@@ -14,9 +14,10 @@ describe("音の高さの変換", () => {
     expect(midiToPitch(84)).toBe("C6");
   });
   it("範囲外はオクターブ単位で中に入れる", () => {
-    expect(midiToPitch(47)).toBe("B3");
-    expect(midiToPitch(37)).toBe("C#3");
-    expect(midiToPitch(85)).toBe("C#5");
+    expect([midiToPitch(24), midiToPitch(108)]).toEqual(["C1", "C8"]);
+    expect(midiToPitch(23)).toBe("B1");
+    expect(midiToPitch(13)).toBe("C#1");
+    expect(midiToPitch(109)).toBe("C#7");
     for (let midi = 0; midi < 128; midi++) expect(PITCHES).toContain(midiToPitch(midi));
   });
   it("A〜Zと数字の全部のキーに、低い音から半音ずつ割り当てる", () => {
@@ -25,7 +26,7 @@ describe("音の高さの変換", () => {
       ...[..."1234567890"].map((digit) => `Digit${digit}`),
     ];
     expect(new Set(codes).size).toBe(36);
-    expect(codes.map((code) => keyToPitch(code, DEFAULT_KEYMAP))).toEqual(PITCHES.slice(0, 36));
+    expect(codes.map((code) => keyToPitch(code, DEFAULT_KEYMAP))).toEqual(KEY_PITCHES.slice(0, 36));
     expect(keyCodeFor("C6", DEFAULT_KEYMAP)).toBeNull();
     expect(keyToPitch("Comma", DEFAULT_KEYMAP)).toBeNull();
   });

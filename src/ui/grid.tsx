@@ -241,8 +241,10 @@ export function useRovingGrid(rows: number, cols: number) {
     const delta = move[event.key];
     if (!delta) return;
     event.preventDefault();
-    const row = Math.min(rows - 1, Math.max(0, current.row + delta[0]));
-    const col = Math.min(cols - 1, Math.max(0, current.col + delta[1]));
+    // 行が増減してもずれないように、フォーカスのあるマスから数える
+    const from = (event.target as HTMLElement).dataset;
+    const row = Math.min(rows - 1, Math.max(0, Number(from.row ?? current.row) + delta[0]));
+    const col = Math.min(cols - 1, Math.max(0, Number(from.col ?? current.col) + delta[1]));
     event.currentTarget.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${col}"]`)?.focus();
   };
   // マウスで押したマスにフォーカスが残ると、次のSpaceが再生ではなくマスの切り替えになる
