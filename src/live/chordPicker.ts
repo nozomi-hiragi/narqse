@@ -41,22 +41,22 @@ export const INITIAL_PICK: Pick = { root: 0, bass: null, type: "major", more: fa
 export const pickedChord = ({ root, bass, type: last }: Pick, type: ChordType = last): TypedChord =>
   ({ root, type, inversion: 0, octave: 3, ...(bass !== null && { bass }) });
 
-/** C〜Bを置くキー。 */
-const ROOT_CODES = [..."QWERTYUIOP"].map((char) => `Key${char}`).concat("BracketLeft", "BracketRight");
-/** 種類を置くキー。画面の順。最初の10個は、よく使う種類と同じ段。 */
-const TYPE_CODES = [
-  ...[..."ASDFGHJKL"].map((char) => `Key${char}`), "Semicolon",
-  ...[..."ZXCVBNM"].map((char) => `Key${char}`), "Comma", "Period", "Slash",
-  ...[..."12345678"].map((char) => `Digit${char}`),
+/** C〜Bを置く、数字の段の12個。 */
+const ROOT_CODES = [..."1234567890"].map((char) => `Digit${char}`).concat("Minus", "Equal");
+/** よく使う種類は、手を置くAの段。「もっと見る」は、画面の3段と同じQ、A、Zの段。 */
+const HOME_CODES = [...[..."ASDFGHJKL"].map((char) => `Key${char}`), "Semicolon"];
+const MORE_CODES = [
+  ...[..."QWERTYUIOP"].map((char) => `Key${char}`), ...HOME_CODES, ...[..."ZXCVBNM"].map((char) => `Key${char}`), "Comma",
 ];
 
 /** 「コードを選ぶ」で使う固定の配置。base（自分のコードのキー配置）からは、上げ下げと戻すのキーだけを引き継ぐ。 */
 export function pickerKeymap(more: boolean, base: Keymap): Keymap {
   const types = more ? MORE_TYPES : COMMON_TYPES;
+  const codes = more ? MORE_CODES : HOME_CODES;
   return {
     ...Object.fromEntries(Object.entries(base).filter(([, slot]) => slot >= PAD_ACTION_BASE)),
     ...Object.fromEntries(ROOT_CODES.map((code, root) => [code, ROOT_SLOT + root])),
-    ...Object.fromEntries(types.map((type, index) => [TYPE_CODES[index]!, typeSlot(type)])),
+    ...Object.fromEntries(types.map((type, index) => [codes[index]!, typeSlot(type)])),
     Quote: MORE_SLOT,
     Backslash: BASS_SLOT,
   };

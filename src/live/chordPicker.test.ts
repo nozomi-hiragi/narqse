@@ -90,7 +90,7 @@ describe("コードを選ぶのキー", () => {
   it("Qの段がC〜B、Aの段が種類", () => {
     const keymap = pickerKeymap(false, {});
     expect(keymap).toMatchObject({
-      KeyQ: ROOT_SLOT, BracketRight: ROOT_SLOT + 11, KeyA: typeSlot("major"), Semicolon: typeSlot("6"),
+      Digit1: ROOT_SLOT, Digit0: ROOT_SLOT + 9, Equal: ROOT_SLOT + 11, KeyA: typeSlot("major"), Semicolon: typeSlot("6"),
       Quote: MORE_SLOT, Backslash: BASS_SLOT,
     });
     expect(Object.keys(keymap)).toHaveLength(12 + 10 + 2);
@@ -101,15 +101,15 @@ describe("コードを選ぶのキー", () => {
     expect(slots).toHaveLength(12 + 28 + 2);
     expect(new Set(slots).size).toBe(slots.length);
     expect(slots).toEqual(expect.arrayContaining(MORE_TYPES.map(typeSlot)));
-    expect(pickerKeymap(true, {})).toMatchObject({ KeyZ: typeSlot(MORE_TYPES[10]!), Digit8: typeSlot(MORE_TYPES[27]!) });
+    expect(pickerKeymap(true, {})).toMatchObject({ KeyQ: typeSlot(MORE_TYPES[0]!), KeyA: typeSlot(MORE_TYPES[10]!), Comma: typeSlot(MORE_TYPES[27]!) });
   });
 
   it("上げ下げと戻すだけを引き継ぎ、同じキーは固定が勝つ。元の配置は変えない", () => {
-    const base = { ...KEY_SETS.chord.defaults, KeyQ: PAD_ACTION_BASE + 2, KeyZ: 0, Minus: PAD_ACTION_BASE + 3 };
+    const base = { ...KEY_SETS.chord.defaults, Digit1: PAD_ACTION_BASE + 2, KeyZ: 0, Period: PAD_ACTION_BASE + 3 };
     const before = { ...base };
     const keymap = pickerKeymap(false, base);
     expect(keymap).toMatchObject({
-      ShiftLeft: PAD_ACTION_BASE, Backspace: PAD_ACTION_BASE + 4, Minus: PAD_ACTION_BASE + 3, KeyQ: ROOT_SLOT,
+      ShiftLeft: PAD_ACTION_BASE, Backspace: PAD_ACTION_BASE + 4, Period: PAD_ACTION_BASE + 3, Digit1: ROOT_SLOT,
     });
     expect(keymap).not.toHaveProperty("KeyZ");
     expect(base).toEqual(before);
