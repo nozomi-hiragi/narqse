@@ -194,6 +194,11 @@ export function noteTail(sound: MelodySound): number {
   return TONES[sound].tail;
 }
 
+/** 手で弾いた音を離してから、完全に止まるまで（秒）。 */
+export function releaseTail(sound: MelodySound): number {
+  return TONES[sound].release * 3;
+}
+
 const periodicWaves = new WeakMap<BaseAudioContext, Map<readonly number[], PeriodicWave>>();
 
 function periodicWave(ctx: BaseAudioContext, harmonics: readonly number[]): PeriodicWave {
@@ -321,7 +326,7 @@ export function holdNote(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, so
     const now = ctx.currentTime;
     gain.cancelScheduledValues(now);
     gain.setTargetAtTime(0, now, tone.release / 3);
-    for (const source of sources) source.stop(now + tone.release * 3);
+    for (const source of sources) source.stop(now + releaseTail(sound));
   };
 }
 
