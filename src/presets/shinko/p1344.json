@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1344",
+  "name": "Creep型",
+  "aliases": [],
+  "mood": "まぶしさから一気に影へ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 3, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 4, "type": "minor"}
+  ]
+}

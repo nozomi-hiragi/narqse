@@ -1,0 +1,11 @@
+{
+  "shinko": 1,
+  "id": "p1b7",
+  "name": "サブトニック・シャトル",
+  "aliases": [],
+  "mood": "ゆるいロックの揺れ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 7, "shift": -1, "type": "major"}
+  ]
+}

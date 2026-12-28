@@ -1,0 +1,16 @@
+{
+  "shinko": 1,
+  "id": "p1b3b67351",
+  "name": "コルトレーンチェンジ",
+  "aliases": [],
+  "mood": "次々に転調する。上級者向けの不思議さ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 3, "shift": -1, "type": "7"},
+    {"degree": 6, "shift": -1, "type": "major"},
+    {"degree": 7, "type": "7"},
+    {"degree": 3, "type": "major"},
+    {"degree": 5, "type": "7"},
+    {"degree": 1, "type": "major"}
+  ]
+}

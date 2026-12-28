@@ -1,0 +1,11 @@
+{
+  "shinko": 1,
+  "id": "p62",
+  "name": "ドリアン・シャトル",
+  "aliases": [],
+  "mood": "暗いのに乾いている。ファンク風",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 2, "type": "major"}
+  ]
+}

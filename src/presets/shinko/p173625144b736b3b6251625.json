@@ -1,0 +1,29 @@
+{
+  "shinko": 1,
+  "id": "p173625144b736b3b6251625",
+  "name": "バードブルース",
+  "aliases": ["Bird changes"],
+  "mood": "忙しく動くジャズのブルース",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 7, "type": "m7b5", "bars": 0.5},
+    {"degree": 3, "type": "7", "bars": 0.5},
+    {"degree": 6, "type": "m7", "bars": 0.5},
+    {"degree": 2, "type": "7", "bars": 0.5},
+    {"degree": 5, "type": "m7", "bars": 0.5},
+    {"degree": 1, "type": "7", "bars": 0.5},
+    {"degree": 4, "type": "7"},
+    {"degree": 4, "type": "m7", "bars": 0.5},
+    {"degree": 7, "shift": -1, "type": "7", "bars": 0.5},
+    {"degree": 3, "type": "m7", "bars": 0.5},
+    {"degree": 6, "type": "7", "bars": 0.5},
+    {"degree": 3, "shift": -1, "type": "m7", "bars": 0.5},
+    {"degree": 6, "shift": -1, "type": "7", "bars": 0.5},
+    {"degree": 2, "type": "m7"},
+    {"degree": 5, "type": "7"},
+    {"degree": 1, "type": "major", "bars": 0.5},
+    {"degree": 6, "type": "7", "bars": 0.5},
+    {"degree": 2, "type": "m7", "bars": 0.5},
+    {"degree": 5, "type": "7", "bars": 0.5}
+  ]
+}

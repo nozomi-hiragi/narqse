@@ -330,7 +330,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
         </div>
       </dialog>
       <SongsDialog songs={songs} onError={onError} />
-      <PresetDialog song={song} playing={playing} canUndo={canUndo} act={act} />
+      <PresetDialog song={song} engine={engine} playing={playing} canUndo={canUndo} act={act} />
       <HumDialog song={song} engine={engine} hum={hum} act={act} />
       <ConnectDialog client={client} />
       <PhoneDialog updates={pwa.updates} onConnected={setPhoneConnected} />

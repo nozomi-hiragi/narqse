@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1s125",
+  "name": "パッシングディミニッシュ",
+  "aliases": [],
+  "mood": "低音が半音ずつ上がる。ボサノバ風",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 1, "shift": 1, "type": "dim7"},
+    {"degree": 2, "type": "m7"},
+    {"degree": 5, "type": "7"}
+  ]
+}

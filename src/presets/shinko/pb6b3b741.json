@@ -1,0 +1,14 @@
+{
+  "shinko": 1,
+  "id": "pb6b3b741",
+  "name": "Hey Joe進行",
+  "aliases": [],
+  "mood": "重く押し寄せるロック",
+  "chords": [
+    {"degree": 6, "shift": -1, "type": "major"},
+    {"degree": 3, "shift": -1, "type": "major"},
+    {"degree": 7, "shift": -1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6415",
+  "name": "6415進行",
+  "aliases": [],
+  "mood": "ポップパンク進行と同じ4つでも、少し影があってかっこいい",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

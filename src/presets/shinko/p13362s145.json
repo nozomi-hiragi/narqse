@@ -1,0 +1,17 @@
+{
+  "shinko": 1,
+  "id": "p13362s145",
+  "name": "落ち葉進行",
+  "aliases": [],
+  "mood": "低音が半音で沈んでいく。濃いドラマ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 3, "type": "minor", "bass": {"degree": 7}},
+    {"degree": 3, "type": "dim", "bass": {"degree": 7, "shift": -1}},
+    {"degree": 6, "type": "7"},
+    {"degree": 2, "type": "minor"},
+    {"degree": 1, "shift": 1, "type": "aug"},
+    {"degree": 4, "type": "major", "bass": {"degree": 1}},
+    {"degree": 5, "type": "7"}
+  ]
+}

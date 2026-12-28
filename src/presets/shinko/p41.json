@@ -1,0 +1,11 @@
+{
+  "shinko": 1,
+  "id": "p41",
+  "name": "アーメン終止",
+  "aliases": ["変終止"],
+  "mood": "賛美歌の終わり方。おごそかで穏やか",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

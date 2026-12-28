@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p736",
+  "name": "マイナー251",
+  "aliases": ["マイナーツーファイブワン"],
+  "mood": "影のある大人っぽい着地",
+  "chords": [
+    {"degree": 7, "type": "m7b5"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "m7"}
+  ]
+}

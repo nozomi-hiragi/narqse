@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6666",
+  "name": "マイナークリシェ",
+  "aliases": ["ラインクリシェ"],
+  "mood": "1音だけ半音ずつ下がる。スパイ映画風",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 6, "type": "mMaj7"},
+    {"degree": 6, "type": "m7"},
+    {"degree": 6, "type": "m6"}
+  ]
+}

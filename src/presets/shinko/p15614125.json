@@ -1,0 +1,17 @@
+{
+  "shinko": 1,
+  "id": "p15614125",
+  "name": "カノン進行のベース下降",
+  "aliases": [],
+  "mood": "低音が階段のように下りる。泣けるバラード",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major", "bass": {"degree": 7}},
+    {"degree": 6, "type": "minor"},
+    {"degree": 1, "type": "major", "bass": {"degree": 5}},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major", "bass": {"degree": 3}},
+    {"degree": 2, "type": "minor"},
+    {"degree": 5, "type": "major"}
+  ]
+}

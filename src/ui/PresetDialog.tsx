@@ -3,19 +3,23 @@ import type { Song } from "../core/song";
 import { BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
 import { PROGRESSIONS, PROGRESSION_IDS, type ProgressionId } from "../presets/chords";
 import { DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
+import type { Engine } from "../core/types";
+import { SHINKO } from "../presets/shinko";
 import type { Act } from "./App";
+import { ProgressionDialog } from "./ProgressionDialog";
 import { useUiAction } from "./uiActions";
 import "./presets.css";
 
 interface Props {
   song: Song;
+  engine: Engine;
   playing: boolean;
   canUndo: boolean;
   act: Act;
 }
 
 /** 「お手本から選ぶ」の画面。入れた結果は、画面を開いたまま聴いたり戻したりできる。 */
-export function PresetDialog({ song, playing, canUndo, act }: Props) {
+export function PresetDialog({ song, engine, playing, canUndo, act }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"add" | "replace">("add");
   const [message, setMessage] = useState("");
@@ -27,6 +31,8 @@ export function PresetDialog({ song, playing, canUndo, act }: Props) {
     if (ok) setMessage(done);
     return ok;
   };
+
+  const [choosing, setChoosing] = useState(false);
 
   useUiAction("presets", () => {
     setMessage("");
@@ -87,6 +93,9 @@ export function PresetDialog({ song, playing, canUndo, act }: Props) {
             </button>
           ))}
         </div>
+        <button type="button" className="presets-more" onClick={() => setChoosing(true)}>
+          名前のある進行から選ぶ（{SHINKO.length}種類）
+        </button>
 
         <h3>ベース</h3>
         <p>今のベースは置き換わります。</p>
@@ -122,6 +131,9 @@ export function PresetDialog({ song, playing, canUndo, act }: Props) {
         </button>
         <span role="status">{message}</span>
       </div>
+      {choosing && (
+        <ProgressionDialog song={song} engine={engine} act={act} onMessage={setMessage} onClose={() => setChoosing(false)} />
+      )}
     </dialog>
   );
 }

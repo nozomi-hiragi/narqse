@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1564",
+  "name": "ポップパンク進行",
+  "aliases": ["Let It Be進行", "Axis progression"],
+  "mood": "明るくまっすぐ。洋楽の大定番",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 4, "type": "major"}
+  ]
+}

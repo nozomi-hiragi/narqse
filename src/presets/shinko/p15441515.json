@@ -1,0 +1,17 @@
+{
+  "shinko": 1,
+  "id": "p15441515",
+  "name": "8小節ブルース",
+  "aliases": [],
+  "mood": "短めで軽いブルース",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1241",
+  "name": "始まりの進行",
+  "aliases": [],
+  "mood": "低音はずっとド。物語の幕開け",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 2, "type": "major", "bass": {"degree": 1}},
+    {"degree": 4, "type": "minor", "bass": {"degree": 1}},
+    {"degree": 1, "type": "major"}
+  ]
+}

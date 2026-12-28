@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p456",
+  "name": "456進行",
+  "aliases": [],
+  "mood": "期待させて、切ない所に着地する。ロック向き",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"}
+  ]
+}

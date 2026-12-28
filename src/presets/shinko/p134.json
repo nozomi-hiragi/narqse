@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p134",
+  "name": "Puff型",
+  "aliases": [],
+  "mood": "素朴でやさしい",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 3, "type": "minor"},
+    {"degree": 4, "type": "major"}
+  ]
+}

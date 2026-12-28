@@ -1,0 +1,14 @@
+{
+  "shinko": 1,
+  "id": "p36251",
+  "name": "ラグタイム進行",
+  "aliases": [],
+  "mood": "陽気でころころ転がる。昔の映画風",
+  "chords": [
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "7"},
+    {"degree": 2, "type": "7"},
+    {"degree": 5, "type": "7"},
+    {"degree": 1, "type": "major"}
+  ]
+}

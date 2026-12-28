@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1625",
+  "name": "循環コード",
+  "aliases": ["イチロクニーゴー"],
+  "mood": "安心して何周でも回せる。軽やか",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 2, "type": "minor"},
+    {"degree": 5, "type": "major"}
+  ]
+}

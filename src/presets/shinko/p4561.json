@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p4561",
+  "name": "4561進行",
+  "aliases": ["Hopscotch"],
+  "mood": "切なく始まって、最後にほっとする",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 1, "type": "major"}
+  ]
+}

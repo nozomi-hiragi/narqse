@@ -1,0 +1,14 @@
+{
+  "shinko": 1,
+  "id": "p43651",
+  "name": "Just the Two of Us進行",
+  "aliases": [],
+  "mood": "丸サ進行をさらになめらかにした形。けだるくおしゃれ",
+  "chords": [
+    {"degree": 4, "type": "maj7"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "m7"},
+    {"degree": 5, "type": "m7"},
+    {"degree": 1, "type": "7"}
+  ]
+}

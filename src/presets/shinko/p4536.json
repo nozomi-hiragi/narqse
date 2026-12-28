@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p4536",
+  "name": "王道進行",
+  "aliases": ["小悪魔コード進行"],
+  "mood": "切ないのに前向き。サビで盛り上げたいとき",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 3, "type": "minor"},
+    {"degree": 6, "type": "minor"}
+  ]
+}

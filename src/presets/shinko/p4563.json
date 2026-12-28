@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p4563",
+  "name": "4563進行",
+  "aliases": [],
+  "mood": "明るく終わらず、クール",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "minor"}
+  ]
+}

@@ -25,13 +25,14 @@ export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
   retro: "レトロ",
 };
 
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
+/** 1オクターブの音の名前。C=0〜B=11の順。 */
+export const KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 const OCTAVES = [1, 2, 3, 4, 5, 6, 7] as const;
-type PitchText = `${(typeof NOTE_NAMES)[number]}${(typeof OCTAVES)[number]}` | "C8";
+type PitchText = `${(typeof KEY_NAMES)[number]}${(typeof OCTAVES)[number]}` | "C8";
 
 /** 低い音から順の、C1〜C8の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
 export const PITCHES: readonly PitchText[] = [
-  ...OCTAVES.flatMap((octave) => NOTE_NAMES.map((name) => `${name}${octave}` as const)),
+  ...OCTAVES.flatMap((octave) => KEY_NAMES.map((name) => `${name}${octave}` as const)),
   "C8",
 ];
 /** C3〜C6の37音。キー配置の置き場所、画面の鍵盤の基準、スマホの鍵盤。 */

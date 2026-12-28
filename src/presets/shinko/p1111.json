@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1111",
+  "name": "上昇クリシェ",
+  "aliases": [],
+  "mood": "少しずつ期待が高まる",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 1, "type": "aug"},
+    {"degree": 1, "type": "6"},
+    {"degree": 1, "type": "7"}
+  ]
+}

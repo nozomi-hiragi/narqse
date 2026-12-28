@@ -1,0 +1,18 @@
+{
+  "shinko": 1,
+  "id": "p656315636",
+  "name": "パッサメッツォ・アンティコ",
+  "aliases": [],
+  "mood": "古い踊りのような、ほの暗さ",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"}
+  ]
+}

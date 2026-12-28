@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "pb6b71",
+  "name": "マリオ進行",
+  "aliases": ["マリオ終止", "ガッチャマン進行"],
+  "mood": "勝った、クリアした、という高揚感",
+  "chords": [
+    {"degree": 6, "shift": -1, "type": "major"},
+    {"degree": 7, "shift": -1, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p3625",
+  "name": "3625進行",
+  "aliases": [],
+  "mood": "なかなか着地せず、先へ先へと進む",
+  "chords": [
+    {"degree": 3, "type": "m7"},
+    {"degree": 6, "type": "m7"},
+    {"degree": 2, "type": "m7"},
+    {"degree": 5, "type": "7"}
+  ]
+}

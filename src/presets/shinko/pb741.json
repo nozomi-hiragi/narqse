@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "pb741",
+  "name": "ダブルプラガル",
+  "aliases": [],
+  "mood": "開放的で骨太。大合唱向き",
+  "chords": [
+    {"degree": 7, "shift": -1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

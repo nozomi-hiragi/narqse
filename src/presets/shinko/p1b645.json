@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1b645",
+  "name": "ヒロイック進行",
+  "aliases": [],
+  "mood": "決戦前の勇ましさ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 6, "shift": -1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}
