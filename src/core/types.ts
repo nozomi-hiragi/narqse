@@ -29,7 +29,8 @@ export type PlayMode = "pattern" | "song";
 export interface Transport {
   /** mode を省くと、今の再生のしかたのまま。 */
   play(mode?: PlayMode): Promise<void>;
-  stop(): void;
+  /** stay なら、次の再生を今聞こえている所から始める。省くと、鳴らし始めた所に戻る。 */
+  stop(options?: { stay?: boolean }): void;
 }
 
 /** ベンダーでずらせる高さの上限（半音）。 */
@@ -59,8 +60,14 @@ export interface Engine extends Transport {
   subscribe(listener: () => void): () => void;
   /** 画面で選んでいる再生のしかた。パターンも並びも1つだけなら、songでもくり返しと同じ。 */
   playMode(): PlayMode;
-  /** 再生中に変えると、頭から鳴らし直す。 */
+  /** 再生中に変えると、鳴らし直す。 */
   setPlayMode(mode: PlayMode): void;
+  /** 鳴らし始める所を、開いているパターンのステップで決める。再生中は、すぐそこから鳴らし直す。録音中は何もしない。 */
+  seek(step: number): void;
+  /** seek で動かせるか。録音中（カウント中も）はfalse。 */
+  canSeek(): boolean;
+  /** seek で決めた、鳴らし始める所。変わったら subscribe に知らせる。 */
+  startStep(): number;
   /** 通し再生で今聞こえている、並びの中の位置（0始まり）。それ以外はnull。 */
   playingEntry(): number | null;
   /**
@@ -81,7 +88,7 @@ export interface Engine extends Transport {
   /**
    * 今聞こえている位置を小数のステップで返す（3.5なら4つ目のマスの真ん中）。停止中はnull。
    * 録音のカウント中は、曲の先頭までの残りを負の数で返す。
-   * 普段の再生で、音が出るまでの短い間は0。
+   * 普段の再生で、音が出るまでの短い間は、鳴らし始める所。
    */
   position(): number | null;
   /** 音量の変化を、鳴っている音にすぐ反映する。 */

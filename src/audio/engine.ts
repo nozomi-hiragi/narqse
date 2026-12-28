@@ -66,6 +66,10 @@ interface Session {
   voices: Set<Scheduled>;
   /** 最初の音を鳴らす時刻。 */
   startTime: number;
+  /** 鳴らし始めるステップ。 */
+  startStep: number;
+  /** 途中から鳴らすとき、その前から続いている音をまだ鳴らしていないか。 */
+  joining: boolean;
   /** 予約に使っているテンポ。 */
   tempo: number;
   /** 次に予約する位置。pattern は、そこにあるはずのパターン。 */
@@ -127,12 +131,18 @@ export function createEngine(
 
   const notify = () => listeners.forEach((listener) => listener());
   let preferred: PlayMode = "pattern";
+  /** 利用者が置いた、鳴らし始める所。 */
+  let placed = 0;
+  /** 通し再生を止めた所。次の通し再生は、ここから続ける。棒を動かしたら忘れる。 */
+  let paused: { index: number; step: number; pattern: PatternId } | undefined;
   let cancelWarm: (() => void) | undefined;
   /** 再生、試聴、手で叩く音で分け合い、ハイハットを止め合う。 */
   const playDrum = createDrums();
 
   /** 今の再生が、並びの通しか。録音の1周はいつもパターン1つ。 */
   const throughSong = (current: Session, song: Song) => !current.take && effectiveMode(preferred, song) === "song";
+  /** 鳴らし始めるステップ。曲を短くして外に出たら、頭に戻す。 */
+  const startStep = () => (placed < songSteps(getSong()) ? placed : 0);
   /** くり返し再生で鳴らすパターン。 */
   const loopPattern = (current: Session, song: Song): Pattern =>
     (current.take && patternOf(song, current.take.pattern)) || selectedPattern(song);
@@ -193,9 +203,9 @@ export function createEngine(
 
   function scheduleNote(
     ctx: AudioContext, target: Session, song: Song, part: PitchedPart, note: Note,
-    time: number, tempo: number, pattern: PatternId,
+    time: number, tempo: number, pattern: PatternId, skipped = 0,
   ): void {
-    const seconds = note.length * stepSeconds(tempo);
+    const seconds = (note.length - skipped) * stepSeconds(tempo);
     const sound = soundOf(song, part);
     const tail = noteTail(sound);
     const played = voice(ctx, target, target[part], (out) => playNote(ctx, out, note.pitch, time, seconds, sound));
@@ -277,15 +287,17 @@ export function createEngine(
     }
   }
 
-  /** 前の録音を time で切り、play なら頭から鳴らす。 */
-  function scheduleRecording(ctx: AudioContext, current: Session, song: Song, time: number, play: boolean): void {
+  /** 前の録音を time で切り、play なら offset 秒の所から鳴らす。 */
+  function scheduleRecording(
+    ctx: AudioContext, current: Session, song: Song, time: number, play: boolean, offset: number,
+  ): void {
     current.voice?.player.endAt(time);
     current.voice = undefined;
     const audio = play && song.recording && getRecording(song.recording.id);
     if (!audio) return;
     let buffer = buffers.get(audio);
     if (!buffer) buffers.set(audio, (buffer = toAudioBuffer(ctx, audio)));
-    const player = playRecording(ctx, current.recording, buffer, time);
+    const player = playRecording(ctx, current.recording, buffer, time, offset);
     current.voice = { id: song.recording!.id, player };
     track(current, [player.source]);
   }
@@ -319,8 +331,11 @@ export function createEngine(
       const pattern = entries[planned.index]!;
       // 浮動小数の誤差で2周目の頭が混ざらないように、半ステップの余裕を取る。
       if (take && time > take.end - stepSeconds(tempo) / 2) break;
-      if (step === 0 && !take) {
-        scheduleRecording(ctx, current, song, time, !through || pattern.id === (song.recording?.pattern ?? "A"));
+      const { joining } = current;
+      current.joining = false;
+      if ((step === 0 || joining) && !take) {
+        const own = !through || pattern.id === (song.recording?.pattern ?? "A");
+        scheduleRecording(ctx, current, song, time, own, step * stepSeconds(tempo));
       }
       // 音を出さない1周も、位置は進める
       if (take?.silent) {
@@ -334,7 +349,10 @@ export function createEngine(
       }
       for (const part of PITCHED_PARTS) {
         for (const note of sounding(pattern, part)) {
-          if (note.start === step) scheduleNote(ctx, current, song, part, note, time, tempo, pattern.id);
+          const skipped = step - note.start;
+          if (skipped === 0 || (joining && skipped > 0 && skipped < note.length)) {
+            scheduleNote(ctx, current, song, part, note, time, tempo, pattern.id, skipped);
+          }
         }
       }
       current.queue.push({ ...planned, pattern: pattern.id });
@@ -351,7 +369,17 @@ export function createEngine(
     { ctx, drums, chords, bass: bassOut, melody, recording }: Graph,
     time = ctx.currentTime + START_DELAY_SEC,
     take?: Session["take"],
+    entry?: number,
   ): Session {
+    const song = getSong();
+    const { arrangement, patternId } = song;
+    const through = !take && effectiveMode(preferred, song) === "song";
+    // 通し再生は、置いた所のパターンから。頭に置いてあるときは、並びの頭から
+    let step = take ? 0 : startStep();
+    let index = through ? (entry ?? (step > 0 ? arrangement.indexOf(patternId) : 0)) : 0;
+    if (index < 0) step = 0;
+    if (through && paused && arrangement[paused.index] === paused.pattern) ({ index, step } = paused);
+    paused = undefined;
     const bus = (out: AudioNode) => {
       const node = ctx.createGain();
       node.connect(out);
@@ -367,14 +395,14 @@ export function createEngine(
       sources: new Set(),
       voices: new Set(),
       startTime: time,
-      tempo: take?.tempo ?? getSong().tempo,
+      startStep: step,
+      joining: step > 0,
+      tempo: take?.tempo ?? song.tempo,
       cursor: {
-        index: 0,
-        step: 0,
+        index: Math.max(0, index),
+        step,
         time,
-        pattern:
-          take?.pattern ??
-          (effectiveMode(preferred, getSong()) === "song" ? getSong().arrangement[0]! : getSong().patternId),
+        pattern: take?.pattern ?? (through ? arrangement[Math.max(0, index)]! : patternId),
       },
       queue: [],
       timer: undefined,
@@ -445,10 +473,56 @@ export function createEngine(
     return attempt;
   }
 
-  function stop(): void {
+  function stop({ stay = false } = {}): void {
     generation++;
     pending = undefined;
-    if (!session || !graph) return;
+    if (stay) placeHere();
+    if (silence()) notify();
+  }
+
+  /** 今聞こえている所を、次に鳴らし始める所にする。 */
+  function placeHere(): void {
+    if (!session || !graph || session.take) return;
+    const now = audibleTime(graph.ctx);
+    dropPassed(session.queue, now);
+    const first = session.queue[0];
+    if (!first || first.time > now) return;
+    if (!elsewhere(session)) placed = first.step;
+    if (throughSong(session, getSong())) paused = { index: first.index, step: first.step, pattern: first.pattern };
+  }
+
+  /** 録音の1周は、必ず頭から終わりまで鳴らす。 */
+  const canSeek = () => !session?.take;
+
+  function seek(step: number): void {
+    if (!canSeek()) return;
+    paused = undefined;
+    const to = Math.min(songSteps(getSong()) - 1, Math.max(0, Math.floor(step)));
+    if (!session || !graph) {
+      if (to === placed) return;
+      placed = to;
+      notify();
+      return;
+    }
+    placed = to;
+    // 鳴っていれば、そこから鳴らし直す。通し再生では、聞こえている所に一番近い、開いているパターンへ移る
+    let entry: number | undefined;
+    const song = getSong();
+    if (throughSong(session, song)) {
+      dropPassed(session.queue, audibleTime(graph.ctx));
+      const now = session.queue[0]?.index ?? 0;
+      entry = song.arrangement
+        .map((id, i) => (id === song.patternId ? i : -1))
+        .filter((i) => i >= 0)
+        .sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+    }
+    silence();
+    start(graph, undefined, undefined, entry);
+  }
+
+  /** 今の再生を消す。鳴っていなければfalse。 */
+  function silence(): boolean {
+    if (!session || !graph) return false;
     const { drums, chords, bass, melody, recording, sources, timer } = session;
     const buses = [drums, chords, bass, melody, recording];
     session = undefined;
@@ -464,7 +538,7 @@ export function createEngine(
     setTimeout(() => {
       for (const bus of buses) bus.disconnect();
     }, 200);
-    notify();
+    return true;
   }
 
   function preview(sound: (target: Graph, time: number) => void): void {
@@ -487,6 +561,9 @@ export function createEngine(
   return {
     play,
     stop,
+    seek,
+    canSeek,
+    startStep,
     playMode: () => preferred,
     setPlayMode(mode) {
       if (mode === preferred) return;
@@ -571,8 +648,8 @@ export function createEngine(
       if (position !== null && elsewhere(session)) return null;
       if (position !== null || now >= session.startTime) return position;
       // 鳴り始める前。録音はカウント中なので、あと何ステップかを負の数で返す。
-      // 普段の再生は、押してから音が出るまでの短い間なので、先頭とみなす。
-      return session.take ? (now - session.startTime) / stepSeconds(tempo) : 0;
+      // 普段の再生は、押してから音が出るまでの短い間なので、鳴らし始める所とみなす。
+      return session.take ? (now - session.startTime) / stepSeconds(tempo) : session.startStep;
     },
     songChanged(song) {
       if (!graph) return;

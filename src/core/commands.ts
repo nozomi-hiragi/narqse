@@ -913,15 +913,15 @@ export function createCommands({
     define("redo", "元に戻した変更をやり直す。", none, () => ({ changed: history.redo(keepView) })),
     define(
       "play",
-      "曲を先頭からループ再生する。mode=pattern は選んでいるパターンのくり返し、song は並びの通し再生（終わったら頭に戻る）。mode を省くと画面で選んでいる方（最初は pattern）。再生中は、mode が違えば頭から鳴らし直し、同じなら何もしない。ブラウザの制限で、画面が一度も操作されていないと失敗する。",
+      "曲をループ再生する。止めた所か、画面で再生の棒を置いた所（最初は先頭）から始まる。mode=pattern は選んでいるパターンのくり返し、song は並びの通し再生（終わったら頭に戻る）。mode を省くと画面で選んでいる方（最初は pattern）。再生中は、mode が違えば鳴らし直し、同じなら何もしない。ブラウザの制限で、画面が一度も操作されていないと失敗する。",
       z.strictObject({ mode: z.enum(["pattern", "song"]).optional().describe("再生のしかた") }),
       async ({ mode }) => {
         await transport.play(mode);
         return { playing: true };
       },
     ),
-    define("stop", "再生を止める。", none, () => {
-      transport.stop();
+    define("stop", "再生を止める。次の再生は、止めた所から続く。", none, () => {
+      transport.stop({ stay: true });
       return { playing: false };
     }),
   ];

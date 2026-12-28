@@ -361,8 +361,8 @@ export function playNote(
   return sources;
 }
 
-/** 録音を time から鳴らす。endAt（次の周の頭）で切れる。 */
-export function playRecording(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, time: number) {
+/** 録音の offset 秒の所からを、time に鳴らす。endAt（次の周の頭）で切れる。 */
+export function playRecording(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, time: number, offset = 0) {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const fade = ctx.createGain();
@@ -371,7 +371,7 @@ export function playRecording(ctx: BaseAudioContext, out: AudioNode, buffer: Aud
     source.disconnect();
     fade.disconnect();
   });
-  source.start(time);
+  source.start(time, offset);
   return {
     source,
     endAt(end: number) {

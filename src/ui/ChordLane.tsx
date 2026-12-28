@@ -70,7 +70,7 @@ export function ChordLane({ song, open, engine, playing, act }: {
     >
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
-          <Ruler steps={steps} />
+          <Ruler steps={steps} engine={engine} playing={playing} />
           <div className="body" ref={body}>
             <KeyRow keys={song.keys} steps={steps} act={act} open={open} scrollRef={scrollRef} />
             {tracks.map((track) => (

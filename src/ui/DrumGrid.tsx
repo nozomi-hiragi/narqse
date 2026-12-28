@@ -164,7 +164,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
       >
         <div className="scroll" ref={scrollRef}>
           <div className="sheet" style={sheetStyle(steps)}>
-            <Ruler steps={steps} />
+            <Ruler steps={steps} engine={engine} playing={playing} />
             <div
               className="body"
               role="group"

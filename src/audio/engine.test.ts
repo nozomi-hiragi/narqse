@@ -511,6 +511,104 @@ describe("並びの通し再生", () => {
   });
 });
 
+describe("鳴らし始める所", () => {
+  // テンポ120では、1ステップが0.125秒。再生は0.05秒後から。
+  const base: Song = { ...EXAMPLE_SONG, tempo: 120, chords: [], bass: [], melody: [], drumRows: [{ id: "r1", sound: "kick", slot: 1 }], drums: { r1: [0, 8] } };
+  const times = () => sources.map((source) => source.startedAt).filter((time) => !Number.isNaN(time));
+
+  it("置いた所から鳴らし、止めるとそこへ戻る", async () => {
+    const engine = createEngine(() => base);
+    const listener = vi.fn();
+    engine.subscribe(listener);
+    engine.seek(6);
+    expect(engine.startStep()).toBe(6);
+    expect(listener).toHaveBeenCalledTimes(1);
+    await engine.play();
+    expect(engine.position()).toBe(6);
+    while (context.currentTime < 0.19) {
+      context.currentTime += 0.025;
+      await vi.advanceTimersByTimeAsync(25);
+    }
+    expect(times()[0]).toBeCloseTo(0.05 + 2 * 0.125);
+    expect(engine.currentStep()).toBe(7);
+    engine.stop();
+    expect(engine.startStep()).toBe(6);
+  });
+
+  it("stay で止めると、止めた所に残り、次はそこから続ける", async () => {
+    const engine = createEngine(() => base);
+    await engine.play();
+    while (context.currentTime < 0.5) {
+      context.currentTime += 0.025;
+      await vi.advanceTimersByTimeAsync(25);
+    }
+    const heard = engine.currentStep();
+    expect(heard).toBeGreaterThan(0);
+    engine.stop({ stay: true });
+    expect(engine.startStep()).toBe(heard);
+    await engine.play();
+    expect(engine.position()).toBe(heard);
+    engine.stop();
+  });
+
+  it("通し再生も、止めたパターンの途中から続ける", async () => {
+    const song: Song = {
+      ...base, bars: 2, arrangement: ["A", "B"],
+      otherPatterns: [{ id: "B", name: "", bars: 2, drums: {}, keys: EXAMPLE_SONG.keys, chords: [], melody: [], bass: [] }],
+    };
+    const engine = createEngine(() => song);
+    await engine.play("song");
+    while (context.currentTime < 5) {
+      context.currentTime += 0.025;
+      await vi.advanceTimersByTimeAsync(25);
+    }
+    expect(engine.playingEntry()).toBe(1);
+    engine.stop({ stay: true });
+    await engine.play();
+    context.currentTime += 0.1;
+    expect(engine.playingEntry()).toBe(1);
+    engine.stop();
+  });
+
+  it("再生中に動かすと、止まらずにそこから鳴らし直す", async () => {
+    const engine = createEngine(() => base);
+    await engine.play();
+    engine.seek(8);
+    expect(engine.isPlaying()).toBe(true);
+    expect(times().at(-1)).toBeCloseTo(0.05);
+    expect(engine.position()).toBe(8);
+    engine.stop();
+  });
+
+  it("途中から鳴らすと、その前から続いている音も残りの長さだけ鳴らす", async () => {
+    const held: Song = { ...base, drums: {}, melody: [{ pitch: "C4", start: 0, length: 8 }] };
+    const engine = createEngine(() => held);
+    engine.seek(4);
+    await engine.play();
+    expect(times()[0]).toBeCloseTo(0.05);
+    engine.stop();
+    sources.length = 0;
+    engine.seek(8);
+    await engine.play();
+    expect(times()).toEqual([]);
+    engine.stop();
+  });
+
+  it("曲の外には置けず、録音中は動かせない", async () => {
+    const engine = createEngine(() => base);
+    engine.seek(9999);
+    expect(engine.startStep()).toBe(base.bars * 16 - 1);
+    expect(engine.canSeek()).toBe(true);
+    await engine.startTake();
+    expect(engine.canSeek()).toBe(false);
+    engine.seek(3);
+    expect(engine.startStep()).toBe(base.bars * 16 - 1);
+    expect(engine.position()).toBeLessThan(0);
+    engine.stop();
+    expect(engine.canSeek()).toBe(true);
+  });
+});
+
 describe("ハイハットの止め合い", () => {
   // テンポ120では、1ステップが0.125秒。再生は0.05秒後から。
   const base: Song = { ...EXAMPLE_SONG, tempo: 120, melody: [], drums: {} };

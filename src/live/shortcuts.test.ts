@@ -20,6 +20,8 @@ describe("キーの読み取り", () => {
     expect(press("Process", "Space")).toBe("Space");
     expect(press("ち", "KeyA")).toBe("a");
     expect(press("Process", "KeyZ", { ctrlKey: true, shiftKey: true })).toBe("Ctrl+Shift+z");
+    expect(press("、", "Comma")).toBe(",");
+    expect(press("Process", "Period")).toBe(".");
     expect(press("Ω", "KeyZ", { altKey: true })).toBe("Alt+z");
     expect(press("!", "Digit1", { altKey: true, shiftKey: true })).toBe("Alt+Shift+1");
   });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
-import { NOTE_PARTS } from "../core/song";
+import { NOTE_PARTS, songSteps } from "../core/song";
 import type { AppProps } from "../core/types";
 import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
@@ -19,6 +19,7 @@ import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
 import { Tour } from "./Tour";
 import { runUiAction, useUiAction } from "./uiActions";
+import { seekBar } from "./grid";
 import { useShortcutKeys } from "./useShortcuts";
 import "./app.css";
 import "./ease.css";
@@ -83,6 +84,8 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
 
   useShortcutKeys({
     play: () => void act(engine.isPlaying() ? "stop" : "play"),
+    barBack: () => seekBar(engine, -1, songSteps(song)),
+    barForward: () => seekBar(engine, 1, songSteps(song)),
     undo: () => void act("undo"),
     redo: () => void act("redo"),
     typing: () => {
