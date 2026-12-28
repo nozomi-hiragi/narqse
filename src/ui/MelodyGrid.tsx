@@ -10,7 +10,7 @@ import type { PitchListener } from "../hum/listener";
 import { addedNotes, shownRows, usedRange } from "../live/melodyRange";
 import { midiToPitch } from "../live/pitch";
 import type { Act } from "./App";
-import { blurOnMouse, clickedByKey } from "./blur";
+import { AGAIN_MS, blurOnMouse, clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import {
   Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, showRow, stepName, useRovingGrid, useSyncedScroll,
@@ -39,6 +39,8 @@ interface Drag {
   end: number;
   /** 音符の上で押し始めたら、離したときに消す。 */
   removing: boolean;
+  /** 置いたばかりの音符を、すぐにもう一度押した。動かさずに離しても消さない。 */
+  again: boolean;
   /** つかんだ音符。動かしたら、消さずに to へ移す。 */
   held: Note | null;
   to: { pitch: Pitch; start: number; length: number } | null;
@@ -415,6 +417,8 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
   const [handlers] = useState<RowHandlers>(() => {
     const remove = (pitch: Pitch, step: number) => void act("remove_note", { pitch, step, part });
     let point = { x: 0, y: 0, total: 1 };
+    /** 最後に置いた音符と、その時刻。 */
+    let placed: { pitch: Pitch; start: number; at: number } | null = null;
     /** つかんだ音符の行き先を、今のマウスや指の位置から決める。 */
     const aim = () => {
       const current = dragRef.current;
@@ -456,10 +460,11 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         // 音程モードで空いたマスを押したら、押した行ではなく、この瞬間に光っている高さ
         const { picking, lit } = pickRef.current;
         // 指だとスクロールかもしれないので、離して置いたときに鳴らす
-        const placed = picking ? lit : pitch;
-        const heard = !touch && !removing && placed !== null;
-        if (heard) sound(placed);
-        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, sizing: held !== null && (event.target as HTMLElement).closest(".note-grip") !== null, waiting: touch, x, y, heard });
+        const target = picking ? lit : pitch;
+        const heard = !touch && !removing && target !== null;
+        if (heard) sound(target);
+        const again = held !== null && placed?.pitch === held.pitch && placed.start === held.start && event.timeStamp - placed.at < AGAIN_MS;
+        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, again, held, to: null, sizing: held !== null && (event.target as HTMLElement).closest(".note-grip") !== null, waiting: touch, x, y, heard });
         if (!touch) return;
         longPress.current = setTimeout(() => {
           const current = dragRef.current;
@@ -497,8 +502,12 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
             void act("move_note", { pitch: held.pitch, step: held.start, toPitch: to.pitch, toStart: to.start, part });
           }
         } else if (current.pitch === null) setMissed((count) => count + 1);
-        else if (current.removing) remove(current.pitch, current.start);
-        else void add({ pitch: current.pitch, start: current.start, length: current.end - current.start + 1 }, current.heard);
+        else if (current.removing) {
+          if (!current.again) remove(current.pitch, current.start);
+        } else {
+          placed = { pitch: current.pitch, start: current.start, at: event.timeStamp };
+          void add({ pitch: current.pitch, start: current.start, length: current.end - current.start + 1 }, current.heard);
+        }
       },
       // スクロールに切り替わったときなどは、何も置かずに仮表示を消す
       cancel(event) {
