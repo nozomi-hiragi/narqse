@@ -15,7 +15,7 @@ import {
   Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, showRow, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { centering, Fold, useLabelWidth } from "./Fold";
-import { listen, pressKey } from "./listen";
+import { listen, NOTE_SECONDS, pressKey } from "./listen";
 import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
 import { useScaleOnly } from "./scaleOnly";
 import { useStore } from "./store";
@@ -26,6 +26,8 @@ import "./melody-grid.css";
 const LONG_PRESS_MS = 350;
 /** これより指が動いたら、スクロールと見なす。 */
 const SLOP_PX = 10;
+/** 音を止めたあと、余韻が残る時間。 */
+const RING_MS = 80;
 /** マウスでこれより動いたら、音符をつかんで動かしたと見なす。 */
 const MOVE_PX = 4;
 interface Drag {
@@ -387,8 +389,9 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
 
   const sound = useCallback(
     (pitch: Pitch) => {
-      // 音程モードでは、試聴の音もマイクが拾うので鳴らさない
-      if (listener.getState().phase === "off") listen(engine, [pitch], part);
+      // 音程モードでは、鳴らした音をマイクが拾わないように、その間だけ聞き流す
+      listener.ignore(NOTE_SECONDS * 1000 + RING_MS);
+      listen(engine, [pitch], part);
     },
     [engine, listener, part],
   );
@@ -425,7 +428,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
     edgeRef.current = edge;
     return {
       key(pitch, event) {
-        if (listener.getState().phase === "off") pressKey(engine, pitch, part, event);
+        if (pressKey(engine, pitch, part, event, () => listener.ignore(RING_MS * 4))) listener.ignore(Infinity);
       },
       add: (note) => void add(note),
       remove,
@@ -439,8 +442,9 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         // 音程モードで空いたマスを押したら、押した行ではなく、この瞬間に光っている高さ
         const { picking, lit } = pickRef.current;
         // 指だとスクロールかもしれないので、離して置いたときに鳴らす
-        const heard = !touch && !removing && !picking;
-        if (heard) sound(pitch);
+        const placed = picking ? lit : pitch;
+        const heard = !touch && !removing && placed !== null;
+        if (heard) sound(placed);
         setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, waiting: touch, x, y, heard });
         if (!touch) return;
         longPress.current = setTimeout(() => {

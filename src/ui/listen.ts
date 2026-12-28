@@ -3,7 +3,7 @@ import type { Engine } from "../core/types";
 import { playSequence } from "../live/sequence";
 
 /** 置いた音を聞かせる長さ（秒）。 */
-const NOTE_SECONDS = 0.3;
+export const NOTE_SECONDS = 0.3;
 /** 短く押しても、これだけは鳴らす。 */
 const KEY_MIN_MS = 250;
 
@@ -16,9 +16,9 @@ export function listen(engine: Engine, pitches: readonly Pitch[], part: PitchedP
   stop = playSequence([{ pitches, start: 0, length: seconds }], (pitch) => engine.noteOn(pitch, part), () => {});
 }
 
-/** 左の音名を、鍵盤のように押している間だけ鳴らす。 */
-export function pressKey(engine: Engine, pitch: Pitch, part: PitchedPart, event: { button: number; pointerId: number }): void {
-  if (event.button !== 0 || !engine.canSeek()) return;
+/** 左の音名を、鍵盤のように押している間だけ鳴らす。離して音が止まると onEnd を呼ぶ。鳴らしたらtrue。 */
+export function pressKey(engine: Engine, pitch: Pitch, part: PitchedPart, event: { button: number; pointerId: number }, onEnd?: () => void): boolean {
+  if (event.button !== 0 || !engine.canSeek()) return false;
   stop?.();
   const { pointerId } = event;
   const off = engine.noteOn(pitch, part);
@@ -32,6 +32,7 @@ export function pressKey(engine: Engine, pitch: Pitch, part: PitchedPart, event:
     forget();
     off();
     if (stop === end) stop = null;
+    onEnd?.();
   };
   const release = (up: Event) => {
     if ("pointerId" in up && up.pointerId !== pointerId) return;
@@ -42,4 +43,5 @@ export function pressKey(engine: Engine, pitch: Pitch, part: PitchedPart, event:
   window.addEventListener("pointercancel", release);
   window.addEventListener("blur", release);
   stop = end;
+  return true;
 }

@@ -29,6 +29,8 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
   let state = off;
   /** 開いている間の後始末。閉じていればnull。 */
   let cleanups: (() => void)[] | null = null;
+  /** この時刻までに拾った高さは使わない。 */
+  let deafUntil = 0;
 
   function set(change: Partial<PitchState>): void {
     const next = { ...state, ...change };
@@ -67,6 +69,7 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
       let fresh = false;
       let heardAt = performance.now();
       const detector = createPitchDetector(ctx.sampleRate, ({ sample, midi, clarity, level }) => {
+        if (performance.now() < deafUntil) return;
         frames.push({ time: sample / ctx.sampleRate, midi, clarity, level });
         fresh = true;
       });
@@ -107,6 +110,10 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
     },
     start,
     stop: () => stop(),
+    /** アプリが鳴らす音をスピーカーから拾って光らないように、ms の間だけ聞き流す。光っている高さはそのまま。 */
+    ignore(ms: number) {
+      deafUntil = performance.now() + ms;
+    },
     /** 出した失敗の説明を消す。 */
     dismiss: () => set({ message: null }),
   };
