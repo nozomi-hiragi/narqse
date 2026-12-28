@@ -3,10 +3,12 @@
  * 「?」のような記号はキーボードの種類で場所が違うので、event.code ではなく打てる文字で持つ。
  */
 
-export type CommandId = "play" | "undo" | "redo" | "typing" | "help" | "settings";
+export type CommandId = "play" | "barBack" | "barForward" | "undo" | "redo" | "typing" | "help" | "settings";
 
 export const SHORTCUT_COMMANDS: readonly { id: CommandId; name: string; defaults(mac: boolean): readonly string[] }[] = [
   { id: "play", name: "再生・停止", defaults: () => ["Space"] },
+  { id: "barBack", name: "1小節戻る", defaults: () => [","] },
+  { id: "barForward", name: "1小節進む", defaults: () => ["."] },
   { id: "undo", name: "元に戻す", defaults: (mac) => [mac ? "Meta+z" : "Ctrl+z"] },
   { id: "redo", name: "やり直す", defaults: (mac) => [mac ? "Shift+Meta+z" : "Ctrl+Shift+z", "Ctrl+y"] },
   // 終えるのはEsc。演奏中は効かなくてよいので、押しやすい1文字にする
@@ -47,6 +49,9 @@ export function strokeOf(event: KeyLike): string | null {
     key = "Space";
   } else if (physical && (event.altKey || !/^[\x21-\x7e]$/.test(key))) {
     key = physical[1]?.toLowerCase() ?? physical[2]!;
+  } else if (!event.shiftKey && /^(、|。|，|．|Process)$/.test(key) && /^(Comma|Period)$/.test(event.code)) {
+    // 日本語入力だと「、」「。」になる
+    key = event.code === "Comma" ? "," : ".";
   } else if (/^[a-z]$/i.test(key)) {
     key = key.toLowerCase();
   } else if (key.length === 1) {

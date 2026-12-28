@@ -71,7 +71,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* 縦のバーがメロディだけに出ても、ドラムと列がずれないように場所を空けておく */
 .scroll { overflow-x: auto; overflow-y: hidden; scrollbar-gutter: stable; scroll-padding-left: var(--label); }
-.melody .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
+.melody .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 28px; }
 /* 幅の下限は、曲の長さに合わせて画面側で指定する */
 .body { position: relative; }
 .row { display: flex; }
@@ -86,7 +86,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cell.beat-start { border-left-color: var(--beat); background: var(--beat-cell); }
 .cell.bar-start { border-left: 3px solid var(--bar); background: var(--beat-cell); }
 .ruler { position: sticky; top: 0; z-index: 5; flex: none; background: var(--panel); }
-.ruler .cell { height: 18px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
+.ruler .cell { height: 28px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
+.ruler .cells { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 
@@ -100,6 +101,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .playhead-track { position: absolute; top: 0; bottom: 0; left: var(--label); right: 0; pointer-events: none; z-index: 2; overflow: hidden; }
 .playhead { height: 100%; visibility: hidden; box-sizing: border-box; background: rgb(245 196 81 / 0.25); border-inline: 2px solid var(--play); }
+/* 止まっている間は、鳴らし始める所の線だけにする */
+.playhead[data-still] { background: transparent; border-right: 0; }
+/* 目盛りに出す、棒のつまみ。数字の下に置く */
+.playhead-track.knob { left: 0; top: 15px; }
+.knob .playhead { border: 0; background: none; }
+.knob .playhead::before { content: ""; display: block; width: 14px; height: 100%; background: var(--play); clip-path: polygon(0 0, 100% 0, 100% 35%, 2px 100%, 0 100%); }
 
 /* 指で押す画面では、見出しの操作も押せる大きさにする */
 @media (pointer: coarse) {

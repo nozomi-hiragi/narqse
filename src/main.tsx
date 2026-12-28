@@ -37,6 +37,7 @@ const songs = library.connect({
     hum.cancel();
     pitch.stop();
     engine.stop();
+    engine.seek(0);
   },
 });
 void cleanupRecordings(recordingLibrary, history.getSong(), library.storage);

@@ -25,7 +25,10 @@ export function startAudition(engine: Engine, song: Song): void {
   stopAudition(engine);
   engine.stop();
   const mode = engine.playMode();
+  const step = engine.startStep();
   engine.setPlayMode("pattern");
+  // いつも頭から聴く。終わったら、棒を元の所に戻す
+  engine.seek(0);
   set(song);
   const unsubscribe = engine.subscribe(() => {
     if (!engine.isPlaying()) end?.();
@@ -35,6 +38,7 @@ export function startAudition(engine: Engine, song: Song): void {
     unsubscribe();
     set(null);
     engine.setPlayMode(mode);
+    engine.seek(step);
   };
   engine.play().catch(() => end?.());
 }

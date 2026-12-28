@@ -14,7 +14,7 @@ export function createEdgeScroll(moved: () => void) {
     const label = scroller.querySelector<HTMLElement>(".body .label")?.offsetWidth ?? 0;
     const { scrollLeft, scrollTop } = scroller;
     scroller.scrollLeft += push(point.x, box.left + label, box.left + scroller.clientWidth);
-    scroller.scrollTop += push(point.y, box.top + 18, box.top + scroller.clientHeight);
+    scroller.scrollTop += push(point.y, box.top + 28, box.top + scroller.clientHeight);
     if (scroller.scrollLeft !== scrollLeft || scroller.scrollTop !== scrollTop) moved();
     frame = requestAnimationFrame(tick);
   };

@@ -20,6 +20,9 @@ export function useShortcutLabel(): (command: CommandId) => string | undefined {
   };
 }
 
+/** 押し続けている間、くり返す操作。 */
+const REPEATS: ReadonlySet<CommandId> = new Set<CommandId>(["undo", "redo", "barBack", "barForward"]);
+
 /** 文字を打つ場所。入力欄の「元に戻す」などを奪わない。 */
 const TYPING = 'input:not([type="range"], [type="checkbox"]), textarea, [contenteditable]';
 
@@ -48,7 +51,7 @@ export function useShortcutKeys(handlers: Record<CommandId, () => void>): void {
       event.preventDefault();
       // 設定やヘルプの間は、後ろの曲を変えない
       if (document.querySelector("dialog.pages[open]")) return;
-      if (event.repeat && id !== "undo" && id !== "redo") return;
+      if (event.repeat && !REPEATS.has(id)) return;
       latest.current[id]();
     };
     window.addEventListener("keydown", onKeyDown);
