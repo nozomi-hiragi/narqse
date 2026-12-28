@@ -3,7 +3,7 @@ import { layNote, moveNote, notesOf, roomFor, sequence, type ChordNote } from ".
 import { hitsOf, namedChords, nextIndex, trackRows, type NamedChord } from "../core/chordLane";
 import { CHORD_LINK_LENGTH, CHORD_LINK_NAMES, CHORD_LINKS, songSteps, type ChordLink, type ChordTrack, type Song } from "../core/song";
 import type { Engine } from "../core/types";
-import { playSequence } from "../live/sequence";
+import { listen } from "./listen";
 import type { Act } from "./App";
 import { ChordBeatSelect } from "./ChordBeatSelect";
 import { createEdgeScroll } from "./edgeScroll";
@@ -83,22 +83,18 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
   const notes: Shown[] = notesOf(song, track.id).map((note) => ({ ...note, id: note.start }));
   /** 動かしている間の、離したときの形。 */
   const [preview, setPreview] = useState<Shown[] | null>(null);
-  const stopSound = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopSound.current?.(), []);
 
   const named = (shown: readonly Shown[]) => {
     const blocks = sequence(track, shown);
     const names = namedChords({ keys: song.keys, chords: blocks });
     return names.map((chord, i) => ({ ...chord, id: blocks[i]!.id }));
   };
-  const listen = (shown: readonly Shown[], start: number) => {
+  const hear = (shown: readonly Shown[], start: number) => {
     const chord = named(shown).find((each) => each.start === start);
-    if (!chord || engine.isPlaying()) return;
-    stopSound.current?.();
-    stopSound.current = playSequence([{ pitches: chord.pitches, start: 0, length: LISTEN_SECONDS }], (pitch) => engine.noteOn(pitch, "chords"), () => {});
+    if (chord) listen(engine, chord.pitches, "chords", LISTEN_SECONDS);
   };
   const add = async (note: ChordNote) => {
-    if (await act("add_chord_note", { track: track.id, ...note })) listen(layNote(notes, { ...note, id: -1 }), note.start);
+    if (await act("add_chord_note", { track: track.id, ...note })) hear(layNote(notes, { ...note, id: -1 }), note.start);
   };
   const remove = (start: number) => act("remove_chord_note", { track: track.id, start });
   const change = (start: number, next: ChordNote) => {

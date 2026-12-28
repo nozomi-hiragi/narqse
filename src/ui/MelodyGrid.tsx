@@ -15,6 +15,7 @@ import {
   Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, showRow, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { centering, Fold, useLabelWidth } from "./Fold";
+import { listen, pressKey } from "./listen";
 import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
 import { useScaleOnly } from "./scaleOnly";
 import { useStore } from "./store";
@@ -42,9 +43,13 @@ interface Drag {
   waiting: boolean;
   x: number;
   y: number;
+  /** 押したときに、もう音を鳴らした。 */
+  heard: boolean;
 }
 
 interface RowHandlers {
+  /** 左の音名を押した。 */
+  key(pitch: Pitch, event: PointerEvent<HTMLElement>): void;
   add(note: Note): void;
   remove(pitch: Pitch, step: number): void;
   down(pitch: Pitch, step: number, held: Note | null, event: PointerEvent<HTMLElement>): void;
@@ -128,7 +133,7 @@ const MelodyRow = memo(function MelodyRow({
 
   return (
     <div className={`row${pitch.startsWith("C") && !isBlackKey(pitch) ? " octave" : ""}${outside ? " outside" : ""}`} data-role={always} data-lit={lit}>
-      <div className="label">
+      <div className="label" onPointerDown={(event) => handlers.key(pitch, event)}>
         {rowNames(pitch).map((name, index) => <span key={index}><span>{name}</span></span>)}
       </div>
       <div
@@ -380,14 +385,18 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
     };
   }, [scrollRef]);
 
-  const add = useCallback(
-    async (note: Note) => {
+  const sound = useCallback(
+    (pitch: Pitch) => {
       // 音程モードでは、試聴の音もマイクが拾うので鳴らさない
-      if (await act("add_note", { ...note, part }) && listener.getState().phase === "off") {
-        engine.previewNote(note.pitch, part);
-      }
+      if (listener.getState().phase === "off") listen(engine, [pitch], part);
     },
-    [act, engine, listener, part],
+    [engine, listener, part],
+  );
+  const add = useCallback(
+    async (note: Note, heard = false) => {
+      if (await act("add_note", { ...note, part }) && !heard) sound(note.pitch);
+    },
+    [act, sound, part],
   );
 
   // 行を描き直さないように、中の関数は最初の1回だけ作る（act と engine と part は変わらない）
@@ -410,11 +419,14 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
       if (current.to?.pitch === pitch && current.to.start === start) return;
       const before = current.to?.pitch ?? held.pitch;
       setDrag({ ...current, to: { pitch, start } });
-      if (pitch !== before && listener.getState().phase === "off") engine.previewNote(pitch, part);
+      if (pitch !== before) sound(pitch);
     };
     const edge = createEdgeScroll(aim);
     edgeRef.current = edge;
     return {
+      key(pitch, event) {
+        if (listener.getState().phase === "off") pressKey(engine, pitch, part, event);
+      },
       add: (note) => void add(note),
       remove,
       down(pitch, step, held, event) {
@@ -426,7 +438,10 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         if (!touch) event.currentTarget.setPointerCapture(pointerId);
         // 音程モードで空いたマスを押したら、押した行ではなく、この瞬間に光っている高さ
         const { picking, lit } = pickRef.current;
-        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, waiting: touch, x, y });
+        // 指だとスクロールかもしれないので、離して置いたときに鳴らす
+        const heard = !touch && !removing && !picking;
+        if (heard) sound(pitch);
+        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, waiting: touch, x, y, heard });
         if (!touch) return;
         longPress.current = setTimeout(() => {
           const current = dragRef.current;
@@ -462,7 +477,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
           }
         } else if (current.pitch === null) setMissed((count) => count + 1);
         else if (current.removing) remove(current.pitch, current.start);
-        else void add({ pitch: current.pitch, start: current.start, length: current.end - current.start + 1 });
+        else void add({ pitch: current.pitch, start: current.start, length: current.end - current.start + 1 }, current.heard);
       },
       // スクロールに切り替わったときなどは、何も置かずに仮表示を消す
       cancel(event) {
