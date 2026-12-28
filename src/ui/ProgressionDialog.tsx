@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { stepSeconds } from "../audio/timing";
-import { KEY_NAMES, STEPS_PER_BAR, type Song } from "../core/song";
+import { BEATS_PER_BAR, KEY_NAMES, STEPS_PER_BAR, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import { CHORD_KEYS, chordPitches } from "../live/chords";
 import { playSequence } from "../live/sequence";
@@ -9,6 +9,9 @@ import type { Act } from "./App";
 import { chordStore } from "./useChords";
 
 const MAJOR_KEYS = CHORD_KEYS.filter(({ minor }) => !minor);
+
+/** 試聴の速さの倍率。1小節のコードを1拍、半小節なら半拍で鳴らす。曲に入る長さは変わらない。 */
+const PREVIEW_SPEED = BEATS_PER_BAR;
 
 /** 鍵盤のコードで選んでいるキー。短調は、同じ音を使う長調にする。 */
 const firstKey = () => {
@@ -49,7 +52,7 @@ export function ProgressionDialog({ song, engine, act, onMessage, onClose }: {
   const listen = (progression: Shinko, root: number) => {
     stop();
     engine.stop();
-    const second = stepSeconds(song.tempo);
+    const second = stepSeconds(song.tempo) / PREVIEW_SPEED;
     stopRef.current = playSequence(
       shinkoSlots(progression, root).map(({ chord, start, length }) => ({
         pitches: chordPitches(chord), start: start * second, length: length * second,
