@@ -64,6 +64,8 @@ export interface Engine extends Transport {
   setPlayMode(mode: PlayMode): void;
   /** 鳴らし始める所を、開いているパターンのステップで決める。再生中は、すぐそこから鳴らし直す。録音中は何もしない。 */
   seek(step: number): void;
+  /** seek で動かせるか。録音中（カウント中も）はfalse。 */
+  canSeek(): boolean;
   /** seek で決めた、鳴らし始める所。変わったら subscribe に知らせる。 */
   startStep(): number;
   /** 通し再生で今聞こえている、並びの中の位置（0始まり）。それ以外はnull。 */

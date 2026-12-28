@@ -207,6 +207,11 @@ function useSeek(engine: Engine, steps: number) {
       if (!cells) return;
       const { left, width } = cells.getBoundingClientRect();
       const { engine, steps } = latest.current;
+      // 録音中は、つまんでも棒を動かさない
+      if (!engine.canSeek()) {
+        dragged = null;
+        return;
+      }
       const step = Math.min(steps - 1, Math.max(0, Math.floor(((x - left) / width) * steps)));
       if (engine.isPlaying()) dragged = step;
       else engine.seek(step);

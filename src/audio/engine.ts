@@ -491,9 +491,11 @@ export function createEngine(
     if (throughSong(session, getSong())) paused = { index: first.index, step: first.step, pattern: first.pattern };
   }
 
+  /** 録音の1周は、必ず頭から終わりまで鳴らす。 */
+  const canSeek = () => !session?.take;
+
   function seek(step: number): void {
-    // 録音の1周は、必ず頭から
-    if (session?.take) return;
+    if (!canSeek()) return;
     paused = undefined;
     const to = Math.min(songSteps(getSong()) - 1, Math.max(0, Math.floor(step)));
     if (!session || !graph) {
@@ -560,6 +562,7 @@ export function createEngine(
     play,
     stop,
     seek,
+    canSeek,
     startStep,
     playMode: () => preferred,
     setPlayMode(mode) {

@@ -598,11 +598,14 @@ describe("鳴らし始める所", () => {
     const engine = createEngine(() => base);
     engine.seek(9999);
     expect(engine.startStep()).toBe(base.bars * 16 - 1);
+    expect(engine.canSeek()).toBe(true);
     await engine.startTake();
+    expect(engine.canSeek()).toBe(false);
     engine.seek(3);
     expect(engine.startStep()).toBe(base.bars * 16 - 1);
     expect(engine.position()).toBeLessThan(0);
     engine.stop();
+    expect(engine.canSeek()).toBe(true);
   });
 });
 

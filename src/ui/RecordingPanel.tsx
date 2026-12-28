@@ -31,6 +31,8 @@ export function RecordingPanel({ song, engine, recorder, act }: {
   const { recording } = song;
   const listen = async () => {
     await act("stop");
+    // 録った声は、いつも頭から聞く
+    engine.seek(0);
     await act("play");
   };
 
