@@ -35,6 +35,8 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
   let deafUntil = 0;
   /** 曲を鳴らしている間など、拾わずに休んでいる。 */
   let resting = false;
+  /** 休んだあと、この時刻からまた拾う。ignore で短くならないように、deafUntil とは分ける。 */
+  let restedUntil = 0;
 
   function set(change: Partial<PitchState>): void {
     const next = { ...state, ...change };
@@ -73,7 +75,7 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
       let fresh = false;
       let heardAt = performance.now();
       const detector = createPitchDetector(ctx.sampleRate, ({ sample, midi, clarity, level }) => {
-        if (resting || performance.now() < deafUntil) return;
+        if (resting || performance.now() < Math.max(deafUntil, restedUntil)) return;
         frames.push({ time: sample / ctx.sampleRate, midi, clarity, level });
         fresh = true;
       });
@@ -123,7 +125,7 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
       if (resting === on) return;
       resting = on;
       if (on) set({ live: false });
-      else deafUntil = Math.max(deafUntil, performance.now() + RESUME_MS);
+      else restedUntil = performance.now() + RESUME_MS;
     },
     /** 出した失敗の説明を消す。 */
     dismiss: () => set({ message: null }),

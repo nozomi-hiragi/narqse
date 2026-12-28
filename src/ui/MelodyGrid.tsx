@@ -586,7 +586,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         </span>
       </>}
     >
-      <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} resting={playing && !pickWhilePlaying} />
+      {open && <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} resting={playing && !pickWhilePlaying} />}
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
           <Ruler steps={steps} engine={engine} playing={playing} />
