@@ -1,12 +1,10 @@
 import { useEffect, type MouseEvent } from "react";
 import { EFFECT_PRESETS, EFFECT_PRESET_IDS, SPACES, SPACE_NAMES, effectPresetOf } from "../core/effects";
-import { MIX_TRACKS, type MixTrack } from "../core/mixer";
+import { MIX_TRACK_NAMES, MIX_TRACKS } from "../core/mixer";
 import type { Song } from "../core/song";
 import type { Act } from "./App";
 import { activityStores } from "./layoutState";
 import "./effects.css";
-
-const NAMES: Record<MixTrack, string> = { drums: "ドラム", bass: "ベース", melody: "メロディ", recording: "録音" };
 
 const SLIDERS = [
   { key: "tone", label: "明るさ", min: -100, hint: "左でこもった音、右ではっきりした音になります。" },
@@ -67,8 +65,8 @@ export function EffectsPanel({ song, act }: { song: Song; act: Act }) {
         </label>
       </div>
       {MIX_TRACKS.map((track) => (
-        <div key={track} className={`effects-row ${track}`} role="group" aria-label={`${NAMES[track]}の音の加工`}>
-          <strong className="effects-name">{NAMES[track]}</strong>
+        <div key={track} className={`effects-row ${track}`} role="group" aria-label={`${MIX_TRACK_NAMES[track]}の音の加工`}>
+          <strong className="effects-name">{MIX_TRACK_NAMES[track]}</strong>
           {SLIDERS.map(({ key, label, min, hint }) => {
             const value = effects[track][key];
             const text = valueText(value, min);
@@ -80,7 +78,7 @@ export function EffectsPanel({ song, act }: { song: Song; act: Act }) {
                   min={min}
                   max={100}
                   value={value}
-                  aria-label={`${NAMES[track]}の${label}`}
+                  aria-label={`${MIX_TRACK_NAMES[track]}の${label}`}
                   aria-valuetext={text}
                   onChange={(event) => void act("set_effects", { track, [key]: Number(event.target.value) })}
                 />

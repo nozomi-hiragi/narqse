@@ -62,11 +62,10 @@ describe("音の加工とドラムの音色", () => {
   });
 
   it("項目がない版で保存した曲は、初期値で開ける", () => {
-    const { effects: _, drumKit: __, ...old } = EXAMPLE_SONG;
+    const { effects: _, ...old } = EXAMPLE_SONG;
     expect(songSchema.parse(fillMissingSongFields(old))).toEqual({
       ...EXAMPLE_SONG,
       effects: DEFAULT_EFFECTS,
-      drumKit: "standard",
     });
   });
 

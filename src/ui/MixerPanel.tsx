@@ -1,11 +1,9 @@
 import { useEffect } from "react";
-import { isAudible, MIX_TRACKS, type MixTrack } from "../core/mixer";
+import { isAudible, MIX_TRACK_NAMES, MIX_TRACKS } from "../core/mixer";
 import type { Song } from "../core/song";
 import type { Act } from "./App";
 import { activityStores } from "./layoutState";
 import "./mixer.css";
-
-const NAMES: Record<MixTrack, string> = { drums: "ドラム", bass: "ベース", melody: "メロディ", recording: "録音" };
 
 const SLIDERS = [
   { key: "pan", label: "左右", min: -100, hint: "音が聞こえる位置を、左か右へ動かします。" },
@@ -33,9 +31,9 @@ export function MixerPanel({ song, act }: { song: Song; act: Act }) {
   return (
     <section className="panel mixer" aria-label="ミキサー">
       {MIX_TRACKS.map((track) => (
-        <div key={track} className={`mixer-row ${track}`} role="group" aria-label={`${NAMES[track]}のミキサー`}>
+        <div key={track} className={`mixer-row ${track}`} role="group" aria-label={`${MIX_TRACK_NAMES[track]}のミキサー`}>
           <div className="mixer-name">
-            <strong>{NAMES[track]}</strong>
+            <strong>{MIX_TRACK_NAMES[track]}</strong>
             {!isAudible(mixer, track) && <small>いまは鳴りません</small>}
           </div>
           <div className="mixer-buttons">
@@ -66,7 +64,7 @@ export function MixerPanel({ song, act }: { song: Song; act: Act }) {
                   min={min}
                   max={100}
                   value={value}
-                  aria-label={`${NAMES[track]}の${label}`}
+                  aria-label={`${MIX_TRACK_NAMES[track]}の${label}`}
                   aria-valuetext={text}
                   onChange={(event) => void act("set_mixer", { track, [key]: Number(event.target.value) })}
                 />

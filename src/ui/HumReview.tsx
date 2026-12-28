@@ -21,7 +21,7 @@ const hasChord = (notes: readonly Note[]) =>
 function temporarySong(song: Song, part: NotePart, notes: readonly Note[], listen: Listen, mode: "add" | "replace"): Song {
   if (listen === "solo") {
     // ミュートやソロで聞こえないことがないように、ミキサーは最初の状態にする
-    return { ...song, drums: [], melody: [], bass: [], [part]: notes, recording: null, mixer: DEFAULT_MIX };
+    return { ...song, drums: {}, chords: [], melody: [], bass: [], [part]: notes, recording: null, mixer: DEFAULT_MIX };
   }
   const kept = mode === "add" ? song[part].filter((old) => !notes.some((note) => notesOverlap(old, note))) : [];
   return { ...song, [part]: [...kept, ...notes] };

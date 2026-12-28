@@ -1,0 +1,35 @@
+/* app.css より先に読まれるので、上書きする指定は .panel.melody で強くする */
+.panel.melody { --row-h: 20px; --out-h: 20px; }
+/* 指で押す画面では、押せる大きさを優先する */
+@media (pointer: coarse), (max-width: 600px) {
+  .panel.melody { --row-h: 24px; --out-h: 24px; }
+}
+.panel.melody .body > .outside { height: var(--out-h); }
+/* 閉じた段は、音のある高さだけを切り取る。行が多くても、高さはほとんど変えない */
+.panel.melody[data-mini] { --row-h: min(5px, 80px / var(--span)); --out-h: 0px; }
+.panel.melody[data-mini] .outside { overflow: hidden; }
+.panel.melody[data-mini] .cell { border-bottom: 0; }
+.panel.melody[data-mini] .note { top: 0; bottom: 0; border-width: 0; border-radius: 1px; }
+.panel.melody[data-mini] .note.ghost { display: none; }
+
+/* 行の名前。ドレミ、イロハ、ABC の3列 */
+.panel.melody .label > span { flex: none; text-align: center; }
+.panel.melody .label > :nth-child(1) { width: var(--name-1, auto); }
+.panel.melody .label > :nth-child(2) { width: var(--name-2, auto); color: var(--muted); font-size: 11px; }
+.panel.melody .label > :nth-child(3) { width: var(--name-3, auto); color: var(--muted); font-size: 10px; }
+
+/* スケールの音は明るく、外れた音は暗く、主音はキーの行と同じ色 */
+.panel.melody:not([data-mini]) {
+  .cell.out { background: #1a1d24; }
+  .cell.out:is(.beat-start, .bar-start) { background: #21252e; }
+  .cell.root { background: color-mix(in srgb, var(--key) 20%, var(--panel)); }
+  .cell.root:is(.beat-start, .bar-start) { background: color-mix(in srgb, var(--key) 28%, var(--beat-cell)); }
+  .row[data-role="out"] .label { color: var(--muted); }
+  .row[data-role="root"] .label { color: var(--key); font-weight: bold; }
+}
+@media (max-height: 700px) {
+  .panel.melody[data-mini] { --row-h: min(3px, 45px / var(--span)); }
+}
+@media (max-height: 500px) {
+  .panel.melody[data-mini] { --row-h: min(3px, 20px / var(--span)); }
+}

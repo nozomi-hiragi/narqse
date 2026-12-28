@@ -5,7 +5,7 @@ import {
   CHORD_NAME_MAX, chordName, chordPitches, FREE_CHORD_MAX, type Chord, type TypedChord,
 } from "../live/chords";
 import { blackStyle } from "./blackKey";
-import { editorStore, notePart } from "./layoutState";
+import { sectionStore, notePart } from "./layoutState";
 import { chordStore, useChords } from "./useChords";
 import "./presets.css";
 
@@ -58,7 +58,7 @@ export function ChordDialog({ engine, initialSlot, onClose }: { engine: Engine; 
   // previewNote は再生中に鳴らないので、noteOn で鳴らして自分で止める
   const listen = (pitches: readonly Pitch[]) => {
     stop();
-    const part = notePart(editorStore.get());
+    const part = notePart(sectionStore.get());
     sounding.current.offs = pitches.map((pitch) => engine.noteOn(pitch, part));
     sounding.current.timer = setTimeout(stop, LISTEN_MS);
   };

@@ -15,12 +15,12 @@ import { chordStore, pickStore, useChords, useChordView, usePick } from "./useCh
 import { WHITE_TOTAL, type Sizes } from "./touchSizes";
 import { hasKeys, isWide, shownLayout, slideState, type Box, type Layout, type Slide } from "./touchState";
 
-/** 番号0（PITCHESの先頭）は1オクターブ目。 */
-const FIRST_OCTAVE = 1;
+/** 番号0（PITCHESの先頭）は0オクターブ目。 */
+const FIRST_OCTAVE = 0;
 /** 白鍵14個以上ならC3、せまければC4から（白鍵の番号）。 */
 const WIDE_WHITES = 14;
-const WIDE_START = 14;
-const NARROW_START = 21;
+const WIDE_START = 21;
+const NARROW_START = 28;
 /** これよりせまい鍵とパッドは、字を小さくする（px）。 */
 const DENSE_KEY = 36;
 const DENSE_PAD = 48;
@@ -50,7 +50,7 @@ interface Props {
   /** nullは、幅に合わせた最初の位置。 */
   keyStart: number | null;
   gridStart: number;
-  drumRows: readonly DrumSound[];
+  drumSounds: readonly DrumSound[];
   onDrawn(drawn: Drawn): void;
   onMeasure(box: Box): void;
 }
@@ -67,7 +67,7 @@ function markPick(element: HTMLElement, { root, bass, choosingBass }: Pick): voi
 }
 
 /** 演奏面。中のボタンは命令的に作り、Reactの再描画で作り直して音が切れないようにする。 */
-export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, drumRows, onDrawn, onMeasure }: Props) {
+export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, keyStart, gridStart, drumSounds, onDrawn, onMeasure }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const drums = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -142,7 +142,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     if (box.width === 0) return;
     releaseAll();
     const options = { octave: FIRST_OCTAVE };
-    if (drums.current) drawPads(drums.current, drumRows.map((sound) => DRUM_SOUNDS.indexOf(sound)));
+    if (drums.current) drawPads(drums.current, drumSounds.map((sound) => DRUM_SOUNDS.indexOf(sound)));
     if (lower.current) {
       const { whites } = sizes;
       const dense = String(lower.current.clientWidth / whites < DENSE_KEY);
@@ -225,7 +225,7 @@ export function TouchSurface({ engine, layout, sizes, autoWhites, slide, turn, k
     shown, box.width, box.height, sizes.whites, sizes.cols, sizes.rows, keyStart, gridStart, turn,
     // 全部のコードでは、場所に置いても作り直さない
     shown === "chords" && view, shown === "chords" && view === "fit" && book, shown === "chords" && pick.more,
-    drumRows.join(),
+    drumSounds.join(),
   ]);
 
   // 選び直しても作り直さず（指の追跡と音が切れる）、印と、先に作る音だけを変える

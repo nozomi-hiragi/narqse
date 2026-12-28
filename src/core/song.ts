@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { DEFAULT_DRUM_ROWS, DRUM_SOUNDS, type DrumSound } from "./drums";
+import { CHORD_INTERVALS, CHORD_TYPES } from "./chordTypes";
+import { DEFAULT_DRUM_ROWS, DRUM_SOUNDS } from "./drums";
 import { DEFAULT_EFFECTS, effectsSchema } from "./effects";
 import { DEFAULT_MIX, mixSchema } from "./mixer";
 
@@ -15,7 +16,9 @@ export const MAX_STEPS = 8 * STEPS_PER_BAR;
 export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
 
-export { DEFAULT_DRUM_ROWS, DRUM_NAMES, DRUM_SHORT_NAMES, DRUM_SOUNDS, type DrumSound } from "./drums";
+export {
+  DEFAULT_DRUM_ROWS, DRUM_INFO, DRUM_NAMES, DRUM_ROLE_NAMES, DRUMS_BY_ROLE, DRUM_SHORT_NAMES, DRUM_SOUNDS, type DrumSound,
+} from "./drums";
 /** ドラムの音色の組。どれを選んでも、鳴らせる音の種類は DRUM_SOUNDS のまま。 */
 export const DRUM_KITS = ["standard", "electro", "live", "retro"] as const;
 export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
@@ -24,21 +27,23 @@ export const DRUM_KIT_NAMES: Record<(typeof DRUM_KITS)[number], string> = {
   live: "生ドラム風",
   retro: "レトロ",
 };
+/** キットを登録できる番号。 */
+export const KIT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const DRUM_ROWS_MAX = 32;
 
 /** 1オクターブの音の名前。C=0〜B=11の順。 */
 export const KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
-const OCTAVES = [1, 2, 3, 4, 5, 6, 7] as const;
-type PitchText = `${(typeof KEY_NAMES)[number]}${(typeof OCTAVES)[number]}` | "C8";
+const OCTAVES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+type PitchText = `${(typeof KEY_NAMES)[number]}${(typeof OCTAVES)[number]}`;
 
-/** 低い音から順の、C1〜C8の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
-export const PITCHES: readonly PitchText[] = [
-  ...OCTAVES.flatMap((octave) => KEY_NAMES.map((name) => `${name}${octave}` as const)),
-  "C8",
-];
+/** 低い音から順の、C0〜G9の半音ぜんぶ。G9はMIDIの一番高い音。黒鍵の名前はシャープだけを使う。 */
+export const PITCHES: readonly PitchText[] = OCTAVES
+  .flatMap((octave) => KEY_NAMES.map((name) => `${name}${octave}` as const))
+  .slice(0, 9 * KEY_NAMES.length + KEY_NAMES.indexOf("G") + 1);
 /** C3〜C6の37音。キー配置の置き場所、画面の鍵盤の基準、スマホの鍵盤。 */
 export const KEY_PITCHES: readonly PitchText[] = PITCHES.slice(PITCHES.indexOf("C3"), PITCHES.indexOf("C6") + 1);
 
-export const VOLUME_TARGETS = ["master", "drums", "bass", "melody", "recording"] as const;
+export const VOLUME_TARGETS = ["master", "drums", "chords", "melody", "bass", "recording"] as const;
 
 export const MELODY_SOUNDS = [
   "soft", "piano", "epiano", "organ", "guitar", "strings", "lead", "bell", "bass", "synthbass",
@@ -59,6 +64,9 @@ export const MELODY_SOUND_NAMES: Record<(typeof MELODY_SOUNDS)[number], string> 
 /** 音符を置ける列。どちらも同じ高さの範囲を使い、ベースは1オクターブ低く鳴る。 */
 export const NOTE_PARTS = ["melody", "bass"] as const;
 export const NOTE_PART_NAMES: Record<(typeof NOTE_PARTS)[number], string> = { melody: "メロディ", bass: "ベース" };
+/** 音の高さがある段。コードは、メロディの音色で鳴る。 */
+export const PITCHED_PARTS = [...NOTE_PARTS, "chords"] as const;
+export type PitchedPart = (typeof PITCHED_PARTS)[number];
 /** ベースの列で選べる音色。 */
 export const BASS_SOUNDS = ["bass", "synthbass"] as const satisfies readonly (typeof MELODY_SOUNDS)[number][];
 
@@ -75,10 +83,42 @@ export const lengthSchema = z.int().min(1).max(MAX_STEPS);
 export const tempoSchema = z.int().min(TEMPO_MIN).max(TEMPO_MAX);
 export const volumeSchema = z.int().min(0).max(100);
 
-export const drumHitSchema = z.strictObject({ sound: drumSoundSchema, step: stepSchema });
+export const kitSlotSchema = z.literal(KIT_SLOTS);
+export const drumRowIdSchema = z.string().regex(/^r[1-9]\d{0,5}$/);
+/** ドラムのマス目の1行。どの音を、何番のキットで鳴らすか。役割や名前は DRUM_INFO にある。 */
+export const drumRowSchema = z.strictObject({ id: drumRowIdSchema, sound: drumSoundSchema, slot: kitSlotSchema });
+/** 打った位置。行のIDごとの、鳴らすステップ。 */
+export const drumHitsSchema = z
+  .record(drumRowIdSchema, z.array(stepSchema).readonly())
+  .refine((hits) => Object.values(hits).every((steps) => new Set(steps).size === steps.length), "同じドラムが重なっています");
 export const noteSchema = z
   .strictObject({ pitch: pitchSchema, start: stepSchema, length: lengthSchema })
   .refine((note) => note.start + note.length <= MAX_STEPS, "音符が曲の終わりをはみ出しています");
+
+export const SCALES = ["major", "minor"] as const;
+export const SCALE_NAMES: Record<(typeof SCALES)[number], string> = { major: "メジャー", minor: "マイナー" };
+export const keyNameSchema = z.enum(KEY_NAMES);
+export const scaleSchema = z.enum(SCALES);
+/** 曲のキー。start から、次のキーの手前まで続く。 */
+export const songKeySchema = z.strictObject({ start: stepSchema, key: keyNameSchema, scale: scaleSchema });
+const keysSchema = z
+  .array(songKeySchema)
+  .min(1)
+  .readonly()
+  .refine((keys) => keys[0]?.start === 0, "最初のキーは曲の頭に置いてください")
+  .refine((keys) => keys.every((key, i) => i === 0 || keys[i - 1]!.start < key.start), "キーが前から順に並んでいません");
+
+/** 長調の音階での番号（主音が1）と、半音のずれ。短調のキーでは、同じ音を使う長調で数える。 */
+const degreeShape = { degree: z.int().min(1).max(7), shift: z.literal([-1, 1]).optional() };
+/** コードの段の1つ。キーの中の番号で覚えるので、キーを変えると名前と音も変わる。 */
+export const chordBlockSchema = z.strictObject({
+  ...degreeShape,
+  type: z.enum(CHORD_TYPES),
+  /** 一番低い音。なければルート。 */
+  bass: z.strictObject(degreeShape).optional(),
+  start: stepSchema,
+  length: lengthSchema,
+});
 
 /** パターンの記号。最大8つ。 */
 export const PATTERN_IDS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
@@ -100,6 +140,7 @@ export const recordingSchema = z.strictObject({
 export const DEFAULT_RECORDING_VOLUME = 80;
 /** ベースは耳に大きく届くので、ドラムとそろう大きさにする。 */
 export const DEFAULT_BASS_VOLUME = 65;
+export const DEFAULT_CHORDS_VOLUME = 70;
 
 export type Recording = Readonly<z.infer<typeof recordingSchema>>;
 export type Bars = z.infer<typeof barsSchema>;
@@ -109,14 +150,27 @@ export type NotePart = z.infer<typeof notePartSchema>;
 export type DrumKit = z.infer<typeof drumKitSchema>;
 export type Pitch = z.infer<typeof pitchSchema>;
 export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
-export type DrumHit = Readonly<z.infer<typeof drumHitSchema>>;
+export type KitSlot = z.infer<typeof kitSlotSchema>;
+export type DrumRow = Readonly<z.infer<typeof drumRowSchema>>;
+export type DrumHits = Readonly<z.infer<typeof drumHitsSchema>>;
+export type Scale = z.infer<typeof scaleSchema>;
+export type SongKey = Readonly<z.infer<typeof songKeySchema>>;
+export type ChordBlock = Readonly<z.infer<typeof chordBlockSchema>>;
 export type Note = Readonly<z.infer<typeof noteSchema>>;
 
 /** パターンの中身が、長さに収まっているか。 */
-function fitsBars(p: { bars: number; drums: readonly DrumHit[]; melody: readonly Note[]; bass: readonly Note[] }): boolean {
+function fitsBars(p: {
+  bars: number;
+  drums: DrumHits;
+  keys: readonly SongKey[];
+  chords: readonly ChordBlock[];
+  melody: readonly Note[];
+  bass: readonly Note[];
+}): boolean {
   return (
-    p.drums.every((hit) => hit.step < p.bars * STEPS_PER_BAR) &&
-    [...p.melody, ...p.bass].every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
+    Object.values(p.drums).every((steps) => steps.every((step) => step < p.bars * STEPS_PER_BAR)) &&
+    p.keys.every(({ start }) => start < p.bars * STEPS_PER_BAR) &&
+    [...p.chords, ...p.melody, ...p.bass].every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
   );
 }
 
@@ -125,12 +179,14 @@ export const patternSchema = z
     id: patternIdSchema,
     name: z.string().max(PATTERN_NAME_MAX),
     bars: barsSchema,
-    drums: z.array(drumHitSchema).readonly(),
+    drums: drumHitsSchema,
+    keys: keysSchema,
+    chords: z.array(chordBlockSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
   })
   .refine(fitsBars, "パターンの長さをはみ出しています")
-  .refine((p) => !hasDuplicateHits(p.drums), "同じドラムが重なっています")
+  .refine((p) => inOrder(p.chords), "コードが重なっています")
   .refine((p) => !hasOverlap(p.melody) && !hasOverlap(p.bass), "同じ高さの音符が重なっています");
 
 export type Pattern = Readonly<z.infer<typeof patternSchema>>;
@@ -143,22 +199,27 @@ export const songSchema = z
     volumes: z.strictObject({
       master: volumeSchema,
       drums: volumeSchema,
-      bass: volumeSchema,
+      chords: volumeSchema,
       melody: volumeSchema,
+      bass: volumeSchema,
       recording: volumeSchema,
     }),
     recording: recordingSchema.nullable(),
     mixer: mixSchema,
     effects: effectsSchema,
-    drumKit: drumKitSchema,
+    /** 番号を付けて登録したドラムのキット。替えると、その番号の行の音がまとめて変わる。 */
+    kits: z.partialRecord(z.enum(["1", "2", "3", "4", "5", "6", "7", "8"]), drumKitSchema).readonly(),
     melodySound: melodySoundSchema,
     bassSound: bassSoundSchema,
-    /** ドラムのマス目の行。上から順の、音の種類。どのパターンでも同じで、同じ音は1行だけ。 */
-    drumRows: z.array(drumSoundSchema).min(1).readonly(),
-    drums: z.array(drumHitSchema).readonly(),
+    /** ドラムのマス目の行。上から順。どのパターンでも同じ。 */
+    drumRows: z.array(drumRowSchema).min(1).max(DRUM_ROWS_MAX).readonly(),
+    drums: drumHitsSchema,
+    /** キーと転調。いつも頭に1つある。 */
+    keys: keysSchema,
+    chords: z.array(chordBlockSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
-    // bars / drums / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
+    // bars / drums / keys / chords / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
     patternId: patternIdSchema,
     patternName: z.string().max(PATTERN_NAME_MAX),
     otherPatterns: z.array(patternSchema).max(PATTERN_IDS.length - 1).readonly(),
@@ -169,14 +230,15 @@ export const songSchema = z
     const ids = [song.patternId, ...song.otherPatterns.map((p) => p.id)];
     return new Set(ids).size === ids.length && song.arrangement.every((id) => ids.includes(id));
   }, "パターンか並びが正しくありません")
-  .refine((song) => !hasDuplicateHits(song.drums), "同じドラムが重なっています")
+  .refine((song) => inOrder(song.chords), "コードが重なっています")
   .refine((song) => {
-    const rows = new Set(song.drumRows);
+    const rows = new Set(song.drumRows.map((row) => row.id));
     return (
       rows.size === song.drumRows.length &&
-      [song, ...song.otherPatterns].every((p) => p.drums.every((hit) => rows.has(hit.sound)))
+      song.drumRows.every((row) => song.kits[row.slot] !== undefined) &&
+      [song, ...song.otherPatterns].every((p) => Object.keys(p.drums).every((id) => rows.has(id)))
     );
-  }, "ドラムの行が正しくありません")
+  }, "ドラムの行かキットが正しくありません")
   .refine((song) => !hasOverlap(song.melody) && !hasOverlap(song.bass), "同じ高さの音符が重なっています");
 
 export type Song = Readonly<z.infer<typeof songSchema>>;
@@ -185,28 +247,96 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * 録音や音色の選択、ミキサー、エフェクト、パターン、ベース、ドラムの行がなかった版で保存した曲に、足りない項目を補う。
+ * 前の形: drumKit（曲に1つ）、drumRows（音の種類の一覧。もっと前の版にはない）、drums（{ sound, step } の一覧）。
+ * 読めない中身はそのまま残し、検証で断らせる。
+ */
+function withDrumSlots(data: Record<string, unknown>): Record<string, unknown> {
+  if ("kits" in data) return data;
+  const { drumKit = "standard", drumRows = DEFAULT_DRUM_ROWS, ...rest } = data;
+  const patterns = [data, ...(Array.isArray(data.otherPatterns) ? data.otherPatterns : [])].filter(isObject);
+  const isOldHits = (hits: unknown): hits is { sound: string; step: number }[] =>
+    Array.isArray(hits) && hits.every((hit) => isObject(hit) && typeof hit.sound === "string" && typeof hit.step === "number");
+  if (!Array.isArray(drumRows) || !patterns.every((p) => isOldHits(p.drums))) return data;
+  // 行がないのに打ってある音も、なくさない
+  const sounds: unknown[] = [...drumRows];
+  for (const p of patterns) for (const { sound } of p.drums as { sound: string }[]) if (!sounds.includes(sound)) sounds.push(sound);
+  const convert = (hits: { sound: string; step: number }[]) =>
+    Object.fromEntries(
+      sounds
+        .map((sound, i) => [
+          `r${i + 1}`,
+          hits.filter((hit) => hit.sound === sound).map((hit) => hit.step).sort((a, b) => a - b),
+        ] as const)
+        .filter(([, steps]) => steps.length > 0),
+    );
+  return {
+    ...rest,
+    kits: { 1: drumKit },
+    drumRows: sounds.map((sound, i) => ({ id: `r${i + 1}`, sound, slot: 1 })),
+    drums: convert(data.drums as { sound: string; step: number }[]),
+    ...(Array.isArray(data.otherPatterns) && {
+      otherPatterns: data.otherPatterns.map((p) => (isObject(p) ? { ...p, drums: convert(p.drums as { sound: string; step: number }[]) } : p)),
+    }),
+  };
+}
+
+/** 半音の数から、長調の音階での番号へ。 */
+const DEGREES = [
+  { degree: 1 }, { degree: 2, shift: -1 }, { degree: 2 }, { degree: 3, shift: -1 }, { degree: 3 }, { degree: 4 },
+  { degree: 4, shift: 1 }, { degree: 5 }, { degree: 6, shift: -1 }, { degree: 6 }, { degree: 7, shift: -1 }, { degree: 7 },
+] as const;
+
+/** 前の形のコード（名前と高さの一覧）を、Cメジャーでの番号に直す。鳴る高さは変わらない。 */
+function withChordDegrees(chords: unknown): unknown {
+  if (!Array.isArray(chords)) return chords;
+  return chords.map((chord) => {
+    if (!isObject(chord) || !Array.isArray(chord.pitches)) return chord;
+    const { name: _, pitches, ...rest } = chord;
+    const wanted = pitches.map((pitch) => (pitchSchema.safeParse(pitch).success ? pitchMidi(pitch) : NaN)).join();
+    for (let root = 0; root < 12; root++) {
+      for (const type of CHORD_TYPES) {
+        const notes = CHORD_INTERVALS[type].map((step) => 48 + root + step);
+        if (notes.join() === wanted) return { ...DEGREES[root], type, ...rest };
+        for (let down = 1; down <= 12; down++) {
+          if ([notes[0]! - down, ...notes].join() !== wanted) continue;
+          return { ...DEGREES[root], type, bass: DEGREES[(root - down + 24) % 12], ...rest };
+        }
+      }
+    }
+    return chord;
+  });
+}
+
+/** 初めのキー。キーがなかった版の曲も、これにする。 */
+export const DEFAULT_KEYS: readonly SongKey[] = [{ start: 0, key: "C", scale: "major" }];
+
+/**
+ * 録音や音色の選択、ミキサー、エフェクト、パターン、ベース、コードの段、キーがなかった版で保存した曲に、足りない項目を補う。
+ * ドラムを音の種類で覚えていた版の曲は、行のIDで覚える形に直す。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
-export function fillMissingSongFields(data: unknown): unknown {
-  if (!isObject(data) || !isObject(data.volumes)) return data;
+export function fillMissingSongFields(saved: unknown): unknown {
+  if (!isObject(saved) || !isObject(saved.volumes)) return saved;
+  const data = withDrumSlots(saved);
+  const { volumes } = saved;
   const { mixer, effects, otherPatterns } = data;
   return {
     recording: null,
     melodySound: "soft",
     bassSound: "bass",
     bass: [],
-    drumKit: "standard",
-    drumRows: DEFAULT_DRUM_ROWS,
+    keys: DEFAULT_KEYS,
     patternId: "A",
     patternName: "",
     arrangement: ["A"],
     ...data,
-    volumes: { recording: DEFAULT_RECORDING_VOLUME, bass: DEFAULT_BASS_VOLUME, ...data.volumes },
+    chords: withChordDegrees(data.chords ?? []),
+    volumes: { recording: DEFAULT_RECORDING_VOLUME, bass: DEFAULT_BASS_VOLUME, chords: DEFAULT_CHORDS_VOLUME, ...volumes },
     mixer: isObject(mixer) ? { ...DEFAULT_MIX, ...mixer } : (mixer ?? DEFAULT_MIX),
-    effects: isObject(effects) ? { ...DEFAULT_EFFECTS, ...effects } : (effects ?? DEFAULT_EFFECTS),
+    // コードは、前の版ではメロディと同じ加工で鳴っていた
+    effects: isObject(effects) ? { ...DEFAULT_EFFECTS, chords: effects.melody ?? DEFAULT_EFFECTS.chords, ...effects } : (effects ?? DEFAULT_EFFECTS),
     otherPatterns: Array.isArray(otherPatterns)
-      ? otherPatterns.map((pattern) => (isObject(pattern) ? { bass: [], ...pattern } : pattern))
+      ? otherPatterns.map((pattern) => (isObject(pattern) ? { bass: [], keys: DEFAULT_KEYS, ...pattern, chords: withChordDegrees(pattern.chords ?? []) } : pattern))
       : (otherPatterns ?? []),
   };
 }
@@ -241,18 +371,13 @@ export function notesOverlap(a: Note, b: Note): boolean {
   return a.pitch === b.pitch && a.start < b.start + b.length && b.start < a.start + a.length;
 }
 
-function hasDuplicateHits(hits: readonly DrumHit[]): boolean {
-  return new Set(hits.map((hit) => `${hit.sound}:${hit.step}`)).size !== hits.length;
+/** 前から順に並んでいて、重なっていないか。 */
+function inOrder(chords: readonly ChordBlock[]): boolean {
+  return chords.every((chord, i) => i === 0 || chords[i - 1]!.start + chords[i - 1]!.length <= chord.start);
 }
 
 function hasOverlap(notes: readonly Note[]): boolean {
   return notes.some((note, i) => notes.slice(i + 1).some((other) => notesOverlap(note, other)));
-}
-
-export function sortDrums(hits: readonly DrumHit[]): DrumHit[] {
-  return [...hits].sort(
-    (a, b) => a.step - b.step || DRUM_SOUNDS.indexOf(a.sound) - DRUM_SOUNDS.indexOf(b.sound),
-  );
 }
 
 export function sortNotes(notes: readonly Note[]): Note[] {
@@ -261,7 +386,8 @@ export function sortNotes(notes: readonly Note[]): Note[] {
   );
 }
 
-const hits = (sound: DrumSound, steps: number[]): DrumHit[] => steps.map((step) => ({ sound, step }));
+/** 初めの行。 */
+export const FIRST_DRUM_ROWS: readonly DrumRow[] = DEFAULT_DRUM_ROWS.map((sound, i) => ({ id: `r${i + 1}`, sound, slot: 1 }));
 const note = (pitch: Pitch, start: number, length: number): Note => ({ pitch, start, length });
 
 /** 初めて開いたときの見本。再生を押すだけで音が鳴るようにする。 */
@@ -269,20 +395,22 @@ export const EXAMPLE_SONG: Song = {
   version: 1,
   bars: DEFAULT_BARS,
   tempo: 110,
-  volumes: { master: 80, drums: 80, bass: DEFAULT_BASS_VOLUME, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
+  volumes: { master: 80, drums: 80, chords: DEFAULT_CHORDS_VOLUME, melody: 70, bass: DEFAULT_BASS_VOLUME, recording: DEFAULT_RECORDING_VOLUME },
   recording: null,
   melodySound: "soft",
   bassSound: "bass",
   mixer: DEFAULT_MIX,
   effects: DEFAULT_EFFECTS,
-  drumKit: "standard",
-  drumRows: DEFAULT_DRUM_ROWS,
-  drums: sortDrums([
-    ...hits("kick", [0, 8, 10, 16, 24, 26]),
-    ...hits("snare", [4, 12, 20, 28]),
-    ...hits("hihat", [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]),
-    ...hits("clap", [28]),
-  ]),
+  kits: { 1: "standard" },
+  drumRows: FIRST_DRUM_ROWS,
+  drums: {
+    r1: [0, 8, 10, 16, 24, 26],
+    r2: [4, 12, 20, 28],
+    r3: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+    r4: [28],
+  },
+  keys: DEFAULT_KEYS,
+  chords: [],
   melody: sortNotes([
     note("E4", 0, 2), note("G4", 3, 2), note("A4", 6, 2), note("C5", 8, 4), note("A4", 13, 2),
     note("G4", 16, 3), note("D4", 20, 2), note("E4", 22, 2), note("C4", 24, 6),

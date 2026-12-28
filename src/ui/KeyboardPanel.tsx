@@ -25,7 +25,7 @@ import { BenderControl } from "./BenderControl";
 import { blackStyle } from "./blackKey";
 import { ChordPads } from "./ChordPads";
 import { DrumPads } from "./DrumPads";
-import { activityStores, editorStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
+import { activityStores, sectionStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
 import { useStore } from "./store";
 import {
   chordStore, chordViewStore, pickStore, playedKeymap, useChords, useChordView, usePick, usePlayedKeymap,
@@ -74,7 +74,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   const [recording, setRecording] = useState(false);
   const [typing, setTyping] = useState(false);
   const narrow = useNarrow();
-  const part = notePart(useStore(editorStore));
+  const part = notePart(useStore(sectionStore));
   const through = useThrough(engine, song);
   const playKind = useStore(playKindStore);
   const noteKeymap = useKeymap();
@@ -121,7 +121,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
       engine,
       getSong: () => latest.current.song,
       isRecording: () => latest.current.recording,
-      getPart: () => notePart(editorStore.get()),
+      getPart: () => notePart(sectionStore.get()),
       place: createRecordBatch((name, input) => latest.current.act(name, input)),
       onChange: setHeld,
     }),
@@ -240,7 +240,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   useEffect(() => {
     if (opened.current) warm();
     opened.current = true;
-  }, [song.drumKit, song.melodySound, song.bassSound, part, chordBook, chordView, pick.root, pick.bass, pick.more]);
+  }, [song.kits, song.melodySound, song.bassSound, part, chordBook, chordView, pick.root, pick.bass, pick.more]);
 
   // どこから切り替えても、鳴っている音と上げ下げを残さない
   const onKindChange = useRef(() => {});
@@ -338,7 +338,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
         player,
         engine,
         getSong: () => latest.current.song,
-        getPart: () => notePart(editorStore.get()),
+        getPart: () => notePart(sectionStore.get()),
         isRecording: () => latest.current.recording,
         act: (name, input) => latest.current.act(name, input),
       }),
@@ -388,7 +388,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
     );
   };
   const hint = through
-    ? "記録は「このパターンをくり返す」のときだけできます。"
+    ? "記録は「並びを通して再生」を外しているときだけできます。"
     : typing && offset !== 0
       ? `高さは${offsetLabel(offset)}です。Escで終わります。`
       : typing

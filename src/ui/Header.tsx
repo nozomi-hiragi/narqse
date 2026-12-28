@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
@@ -11,20 +11,22 @@ import type { SongLibrary } from "../storage/library";
 import type { Act } from "./App";
 import { AboutDialog } from "./AboutDialog";
 import { ConnectDialog } from "./ConnectDialog";
-import { VolumeSlider } from "./grid";
+import { blurOnMouse as blur } from "./blur";
+import { Icon, VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
 import { HumDialog } from "./HumDialog";
 import { InstallDialog } from "./InstallDialog";
-import { editorStore, PANEL_NAMES, PANELS, panelStore, SHORT_QUERY, useCompact, useTouchScreen } from "./layoutState";
+import { isNoteSection, notePart, PANEL_NAMES, PANELS, panelStore, sectionStore, SHORT_QUERY, useCompact, useTouchScreen } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
+import { PatternBar } from "./PatternBar";
+import { useScaleOnly } from "./scaleOnly";
 import { SettingsDialog } from "./SettingsDialog";
 import { SongsDialog } from "./SongsDialog";
 import { useStore } from "./store";
 import { UpdateDialog, useUpdateState } from "./UpdateDialog";
 import { runUiAction, useUiAction, type UiAction } from "./uiActions";
-import { useMajorOnly } from "./useMajorOnly";
 import { useShortcutLabel } from "./useShortcuts";
 import "./header.css";
 
@@ -33,6 +35,11 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
   saving: "保存中…",
   failed: "保存できませんでした",
 };
+
+const HISTORY_ICONS = {
+  undo: ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
+  redo: ["m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"],
+} as const;
 
 interface Props {
   song: Song;
@@ -49,11 +56,6 @@ interface Props {
   pitch: PitchListener;
   onError(message: string | null): void;
 }
-
-/** マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない。 */
-const blur = (event: MouseEvent<HTMLElement>) => {
-  if (event.detail !== 0) event.currentTarget.blur();
-};
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
 export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, hum, pitch, onError }: Props) {
@@ -78,12 +80,13 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
   const picking = useSyncExternalStore(pitch.subscribe, () => pitch.getState().phase !== "off");
   const togglePicking = () => {
     if (picking) return pitch.stop();
-    // メロディのマス目を出してから使う
-    if (editorStore.get() === "drums") editorStore.set("melody");
+    // 音符の段を開いてから使う
+    if (!isNoteSection(sectionStore.get())) sectionStore.set(notePart(sectionStore.get()));
     if (window.matchMedia(SHORT_QUERY).matches) panelStore.set("none");
     void pitch.start();
   };
-  const [majorOnly, setMajorOnly] = useMajorOnly();
+  const [melodyScale, setMelodyScale] = useScaleOnly("melody");
+  const [bassScale, setBassScale] = useScaleOnly("bass");
   const exporting = useExportWav(song, onError);
   const settingsRef = useRef<HTMLDialogElement>(null);
 
@@ -122,7 +125,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
   ];
   const view: MenuEntry[] = [
     call("タッチで弾く", "touch-play"),
-    { label: "ドレミだけ表示", checked: majorOnly, run: () => setMajorOnly(!majorOnly) },
+    { label: "メロディはスケールのみ", checked: melodyScale, run: () => setMelodyScale(!melodyScale) },
+    { label: "ベースはスケールのみ", checked: bassScale, run: () => setBassScale(!bassScale) },
     separator,
     ...PANELS.map((id) => ({
       label: PANEL_NAMES[id],
@@ -180,13 +184,15 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
     <button
       type="button"
       className="play"
+      aria-label={playing ? "停止" : "再生"}
+      title={playing ? "停止" : "再生"}
       data-hint={`曲をくり返し流します。${playKey ? `${playKey}キーでも、再生と停止ができます。` : ""}`}
       onClick={(event) => {
         blur(event);
         void act(playing ? "stop" : "play");
       }}
     >
-      <span aria-hidden="true">{playing ? "■" : "▶"}</span> {playing ? "停止" : "再生"}
+      <span aria-hidden="true">{playing ? "■" : "▶"}</span>
     </button>
   );
   const touchButton = touchScreen && (
@@ -205,13 +211,13 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
   );
   const historyButtons = (["undo", "redo"] as const).map((command) => {
     const label = command === "undo" ? "元に戻す" : "やり直す";
-    const mark = command === "undo" ? "↶" : "↷";
     return (
       <button
         key={command}
         type="button"
-        className={compact ? "header-icon" : undefined}
-        aria-label={compact ? label : undefined}
+        className="header-icon"
+        aria-label={label}
+        title={label}
         disabled={command === "undo" ? !canUndo : !canRedo}
         data-hint={command === "undo" ? "1つ前の状態に戻します。" : "「元に戻す」で戻したものを、もう一度やり直します。"}
         onClick={(event) => {
@@ -219,7 +225,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
           void act(command);
         }}
       >
-        {compact ? mark : `${mark} ${label}`}
+        <Icon size={20} paths={HISTORY_ICONS[command]} />
       </button>
     );
   });
@@ -241,10 +247,10 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
         <div className="header-bar">
           <h1 className="menu-sr">Narqse ならせ</h1>
           <MenuBar menus={[all]} label="メニュー" />
+          {historyButtons}
           {playButton}
           {touchButton}
-          {historyButtons}
-          <Tempo tempo={song.tempo} act={act} compact />
+          <Tempo tempo={song.tempo} act={act} />
           <span className="save save-failed" role="status">
             {saveStatus === "failed" ? "保存失敗" : exporting ? "書出中…" : ""}
           </span>
@@ -285,13 +291,17 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
             <span className={`save save-${saveStatus}`} role="status">{SAVE_TEXT[saveStatus]}</span>
           </div>
           <div className="header-bar">
-            {playButton}
-            {touchButton}
             {historyButtons}
+            {playButton}
+            <Tempo tempo={song.tempo} act={act} />
+            {bars}
+            <PatternBar song={song} act={act} />
+            {touchButton}
             <button
               type="button"
+              className="header-presets"
               aria-haspopup="dialog"
-              data-hint="リズムやコードの見本を、マス目に入れられます。"
+              data-hint="リズムやコード、ベースの見本を、マス目に入れられます。"
               onClick={(event) => {
                 blur(event);
                 runUiAction("presets");
@@ -299,23 +309,7 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
             >
               お手本から選ぶ
             </button>
-            <Tempo tempo={song.tempo} act={act} />
-            {bars}
             {volume}
-            {/* 増やしたあとは、打ち込み画面の上に出る行で操作する */}
-            {!isArranged(song) && (
-              <button
-                type="button"
-                className="add-pattern"
-                data-hint="Aメロやサビのような別のパターンを作り、並べて1曲にできます。"
-                onClick={(event) => {
-                  blur(event);
-                  void act("add_pattern");
-                }}
-              >
-                ＋ パターンを増やす
-              </button>
-            )}
           </div>
         </>
       )}
@@ -374,7 +368,7 @@ function useExportWav(song: Song, onError: (message: string | null) => void): bo
   return busy;
 }
 
-function Tempo({ tempo, act, compact = false }: { tempo: number; act: Act; compact?: boolean }) {
+function Tempo({ tempo, act }: { tempo: number; act: Act }) {
   // 打ち込み途中の「1」などを命令に渡さないよう、確定するまで手元に持つ
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -383,20 +377,10 @@ function Tempo({ tempo, act, compact = false }: { tempo: number; act: Act; compa
   };
   return (
     <div className="control header-tempo" data-hint="曲の速さです。数字が大きいほど速くなります。">
-      <span>テンポ</span>
-      {!compact && (
-        <input
-          type="range"
-          aria-label="テンポ"
-          min={TEMPO_MIN}
-          max={TEMPO_MAX}
-          value={tempo}
-          onChange={(event) => void act("set_tempo", { tempo: Number(event.target.value) })}
-        />
-      )}
+      <span>BPM</span>
       <input
         type="number"
-        aria-label="テンポの数値（BPM）"
+        aria-label="テンポ（BPM）"
         title="テンポ（BPM）"
         min={TEMPO_MIN}
         max={TEMPO_MAX}
@@ -408,7 +392,6 @@ function Tempo({ tempo, act, compact = false }: { tempo: number; act: Act; compa
           if (event.key === "Escape") setDraft(null);
         }}
       />
-      {!compact && <span>BPM</span>}
     </div>
   );
 }

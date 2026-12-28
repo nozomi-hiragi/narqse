@@ -1,3 +1,5 @@
+import { chordLaneNotes } from "../core/chordLane";
+import { drumHits } from "../core/drumRows";
 import { allPatterns } from "../core/patterns";
 import type { DrumKit, DrumSound, MelodySound, Pitch, Song } from "../core/song";
 import type { Bend } from "./bend";
@@ -289,8 +291,8 @@ function melodyTone(ctx: BaseAudioContext, out: AudioNode, pitch: Pitch, sound: 
 export function prepareSounds(ctx: BaseAudioContext, song: Song): void {
   const tone = TONES[song.melodySound];
   for (const pattern of allPatterns(song)) {
-    for (const { sound } of pattern.drums) drumBuffer(ctx, song.drumKit, sound);
-    if ("plucked" in tone) for (const { pitch } of pattern.melody) pluckedBuffer(ctx, tone.plucked, pitch);
+    for (const { sound, kit } of drumHits(song, pattern)) drumBuffer(ctx, kit, sound);
+    if ("plucked" in tone) for (const { pitch } of [...pattern.melody, ...chordLaneNotes(pattern)]) pluckedBuffer(ctx, tone.plucked, pitch);
   }
 }
 

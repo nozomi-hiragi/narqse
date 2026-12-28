@@ -9,6 +9,7 @@ import { stepSeconds } from "./timing";
 export interface Mixer {
   master: GainNode;
   drums: GainNode;
+  chords: GainNode;
   bass: GainNode;
   melody: GainNode;
   recording: GainNode;
@@ -29,6 +30,7 @@ const SMOOTH_SEC = 0.02;
 /** 迫力の曲線。列ごとに、入ってくる音の大きさに合わせる。 */
 const DRIVE: Record<MixTrack, { amount: number; level: number }> = {
   drums: { amount: 4, level: 0.6 },
+  chords: { amount: 5, level: 0.33 },
   bass: { amount: 5, level: 0.33 },
   melody: { amount: 5, level: 0.33 },
   recording: { amount: 5, level: 0.33 },
@@ -155,6 +157,7 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
   };
   const tracks: Record<MixTrack, ReturnType<typeof track>> = {
     drums: track("drums"),
+    chords: track("chords"),
     bass: track("bass"),
     melody: track("melody"),
     recording: track("recording"),
@@ -192,11 +195,13 @@ export function createMixer(ctx: BaseAudioContext, song: Song): Mixer {
   return {
     master,
     drums: tracks.drums.input,
+    chords: tracks.chords.input,
     bass: tracks.bass.input,
     melody: tracks.melody.input,
     recording: tracks.recording.input,
     reverbFor: {
       drums: tracks.drums.directReverb,
+      chords: tracks.chords.directReverb,
       bass: tracks.bass.directReverb,
       melody: tracks.melody.directReverb,
       recording: tracks.recording.directReverb,

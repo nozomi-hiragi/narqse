@@ -139,6 +139,19 @@ function follow(track: HTMLElement, step: number, steps: number): void {
   scroller.scrollTo({ left: target, behavior: still ? "auto" : "smooth" });
 }
 
+/** 線で描いた小さい絵。 */
+export function Icon({ size, paths }: { size: number; paths: readonly string[] }) {
+  return (
+    <svg
+      viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+    >
+      {paths.map((path) => <path key={path} d={path} />)}
+    </svg>
+  );
+}
+
+/** 音量のつまみ。スピーカーの絵の下に、小さく数字を出す。 */
 export function VolumeSlider({ label, target, value, act }: {
   label: string;
   target: VolumeTarget;
@@ -146,16 +159,19 @@ export function VolumeSlider({ label, target, value, act }: {
   act: Act;
 }) {
   return (
-    <label className="control" data-hint={`${label}を変えます。`}>
-      <span>{label}</span>
+    <label className="control volume" title={label} data-hint={`${label}を変えます。`}>
+      <span className="volume-mark">
+        <Icon size={11} paths={["M11 5 6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"]} />
+        <span className="value">{value}</span>
+      </span>
       <input
         type="range"
+        aria-label={label}
         min={0}
         max={100}
         value={value}
         onChange={(event) => void act("set_volume", { target, volume: Number(event.target.value) })}
       />
-      <span className="value">{value}</span>
     </label>
   );
 }
@@ -253,6 +269,13 @@ export function useRovingGrid(rows: number, cols: number) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
   return { cursorCol, onCursor, gridProps: { onKeyDown, onMouseDown } };
+}
+
+/** 行が見えていなければ、真ん中に出す。 */
+export function showRow(scroller: HTMLElement, row: HTMLElement): void {
+  const height = scroller.clientHeight - bodyTop(scroller, row.parentElement!);
+  if (row.offsetTop >= scroller.scrollTop && row.offsetTop + row.offsetHeight <= scroller.scrollTop + height) return;
+  scroller.scrollTop = row.offsetTop - (height - row.offsetHeight) / 2;
 }
 
 /** 縦にスクロールしても上に残る、目盛りの高さ。offsetTop は、ドラムと並ぶ表示では基準が変わるので使わない。 */

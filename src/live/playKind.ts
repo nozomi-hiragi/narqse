@@ -60,7 +60,7 @@ export const KEY_SETS: Record<PlayKind, KeySet> = {
     defaults: {
       KeyF: 0, KeyJ: 0, KeyD: 1, KeyK: 1, KeyS: 2, KeyL: 2, KeyA: 3, Semicolon: 3,
       // あとから足した音は、1つずつ
-      KeyG: 4, KeyH: 4, KeyW: 5, KeyE: 6, KeyR: 7, KeyT: 8, KeyU: 9, KeyI: 10, KeyO: 11, KeyP: 12,
+      KeyG: 4, KeyH: 4, KeyW: 5, KeyE: 6, KeyR: 7, KeyT: 8, KeyU: 9, KeyI: 10, KeyO: 11, KeyP: 12, KeyQ: 13,
     },
   },
 };

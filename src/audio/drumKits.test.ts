@@ -16,6 +16,7 @@ const PEAK_RANGES: Record<DrumSound, [number, number]> = {
   ride: [0.25, 0.35],
   cowbell: [0.3, 0.45],
   shaker: [0.18, 0.3],
+  noise: [0.25, 0.4],
 };
 
 describe.each(DRUM_KITS)("ドラム %s", (kit) => {

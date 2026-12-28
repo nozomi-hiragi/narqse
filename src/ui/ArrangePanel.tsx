@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { allPatterns, isArranged } from "../core/patterns";
-import { ARRANGEMENT_MAX, PATTERN_IDS, PATTERN_NAME_MAX, type PatternId, type Song } from "../core/song";
+import { ARRANGEMENT_MAX, type PatternId, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
+import { blurOnMouse as blur } from "./blur";
+import { useCompact } from "./layoutState";
+import { PatternBar, patternLabel } from "./PatternBar";
 import { useThrough } from "./useThrough";
 import "./arrange.css";
-
-/** マウスで押したあとにフォーカスが残ると、次のSpaceが再生にならない。 */
-const blur = (event: MouseEvent<HTMLElement>) => {
-  if (event.detail !== 0) event.currentTarget.blur();
-};
 
 /** 通し再生で今鳴っている、並びの中の位置。 */
 function usePlayingEntry(engine: Engine): number | null {
@@ -35,13 +33,12 @@ function usePlayingEntry(engine: Engine): number | null {
   return entry;
 }
 
-/** パターンを増やして、並べて1曲にする。増やすまでは出さない。 */
+/** パターンを並べて1曲にする行。パターンを増やすまでは出さない。せまい画面では、パターンのタブもここに出す。 */
 export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine; act: Act }) {
   const through = useThrough(engine, song);
   const playing = usePlayingEntry(engine);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  useEffect(() => setDraft(null), [song.patternId]);
+  const compact = useCompact();
   const order = useRef<HTMLOListElement>(null);
   // 鳴っている所が行からはみ出したら、行の中だけを横に動かす
   useEffect(() => {
@@ -58,11 +55,9 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
   if (!isArranged(song)) return null;
 
   const patterns = allPatterns(song);
-  const names = new Map(patterns.map((p) => [p.id, p.name]));
-  const label = (id: PatternId) => (names.get(id) ? `${id} ${names.get(id)}` : id);
+  const label = (id: PatternId) => patternLabel(patterns.find((p) => p.id === id)!);
   const { arrangement } = song;
   const at = chosen !== null && chosen < arrangement.length ? chosen : null;
-  const full = patterns.length >= PATTERN_IDS.length;
 
   const arrange = (next: readonly PatternId[]) => act("set_arrangement", { arrangement: next });
   const move = (from: number, delta: number) => {
@@ -94,65 +89,9 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
       requestAnimationFrame(focus);
     } else focus();
   };
-  const rename = () => {
-    if (draft !== null && draft.trim() !== song.patternName) void act("rename_pattern", { name: draft });
-    setDraft(null);
-  };
-
   return (
     <section className="panel arrange" aria-label="パターンと並び">
-      <div className="arrange-row">
-        <h2>パターン</h2>
-        <div className="arrange-chips" role="group" aria-label="編集するパターン">
-          {patterns.map(({ id }) => (
-            <button
-              key={id}
-              type="button"
-              className="arrange-chip"
-              aria-pressed={id === song.patternId}
-              onClick={(event) => { blur(event); void act("select_pattern", { id }); }}
-            >
-              {label(id)}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-label="空のパターンを足す" disabled={full} onClick={(event) => { blur(event); void act("add_pattern"); }}>
-          ＋
-        </button>
-        <button type="button" disabled={full} onClick={(event) => { blur(event); void act("add_pattern", { copy: true }); }}>
-          複製
-        </button>
-        {draft === null ? (
-          <button type="button" onClick={() => setDraft(song.patternName)}>名前</button>
-        ) : (
-          <input
-            autoFocus
-            aria-label={`パターン${song.patternId}の名前`}
-            placeholder="サビ など"
-            maxLength={PATTERN_NAME_MAX}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={rename}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === "Enter") rename();
-              if (event.key === "Escape") setDraft(null);
-            }}
-          />
-        )}
-        <button type="button" disabled={patterns.length === 1} onClick={(event) => { blur(event); void act("remove_pattern"); }}>
-          削除
-        </button>
-        <span className="arrange-modes" role="group" aria-label="再生のしかた">
-          <button type="button" className="arrange-mode" aria-pressed={!through} onClick={(event) => { blur(event); engine.setPlayMode("pattern"); }}>
-            このパターンをくり返す
-          </button>
-          <button type="button" className="arrange-mode" aria-pressed={through} onClick={(event) => { blur(event); engine.setPlayMode("song"); }}>
-            並びを通しで再生
-          </button>
-        </span>
-      </div>
-
+      {compact && <PatternBar song={song} act={act} />}
       <div className="arrange-row">
         <h2>並び</h2>
         <ol className="arrange-chips arrange-order" ref={order}>
@@ -177,28 +116,30 @@ export function ArrangePanel({ song, engine, act }: { song: Song; engine: Engine
             </li>
           ))}
         </ol>
-        <button
-          type="button"
+        <select
+          className="arrange-add"
+          aria-label="並びに足す"
+          value=""
           disabled={arrangement.length >= ARRANGEMENT_MAX}
-          onClick={(event) => {
-            blur(event);
+          onChange={(event) => {
             setChosen(arrangement.length);
-            void arrange([...arrangement, song.patternId]);
+            void arrange([...arrangement, event.target.value as PatternId]);
           }}
         >
-          ＋ {song.patternId}を足す
-        </button>
-        <span className="arrange-edit">
-          <button type="button" aria-label="選んだ所を左へ" disabled={at === null || at === 0} onClick={() => move(at!, -1)}>
-            ◀
-          </button>
-          <button type="button" aria-label="選んだ所を右へ" disabled={at === null || at === arrangement.length - 1} onClick={() => move(at!, 1)}>
-            ▶
-          </button>
-          <button type="button" disabled={at === null || arrangement.length === 1} onClick={() => remove(at!)}>
-            並びから外す
-          </button>
-        </span>
+          <option value="">＋ 並びに足す</option>
+          {patterns.map(({ id }) => <option key={id} value={id}>{label(id)}</option>)}
+        </select>
+        {at !== null && (
+          <span className="arrange-edit">
+            <button type="button" aria-label="選んだ所を左へ" disabled={at === 0} onClick={() => move(at, -1)}>←</button>
+            <button type="button" aria-label="選んだ所を右へ" disabled={at === arrangement.length - 1} onClick={() => move(at, 1)}>→</button>
+            <button type="button" aria-label="並びから外す" disabled={arrangement.length === 1} onClick={() => remove(at)}>外す</button>
+          </span>
+        )}
+        <label className="arrange-through">
+          <input type="checkbox" checked={through} onClick={blur} onChange={(event) => engine.setPlayMode(event.target.checked ? "song" : "pattern")} />
+          並びを通して再生
+        </label>
       </div>
     </section>
   );

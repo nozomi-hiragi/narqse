@@ -280,7 +280,7 @@ function connect(
     show(added.id, added.raw, next);
   }
 
-  const emptySong = (): Song => ({ ...EXAMPLE_SONG, drums: [], melody: [], bass: [] });
+  const emptySong = (): Song => ({ ...EXAMPLE_SONG, drums: {}, chords: [], melody: [], bass: [] });
   const nextName = () => {
     const used = new Set(list().map((entry) => entry.name));
     let i = 1;

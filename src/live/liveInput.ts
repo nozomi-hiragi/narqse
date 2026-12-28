@@ -1,4 +1,5 @@
 import { songSteps, type DrumKit, type DrumSound, type MelodySound, type NotePart, type Pitch, type Song } from "../core/song";
+import { firstSlot, rowSounds } from "../core/drumRows";
 import type { Engine } from "../core/types";
 import type { How, Player } from "./player";
 import { backdate } from "./quantize";
@@ -11,7 +12,7 @@ export interface LiveInput {
   drum(sound: DrumSound, how?: How): void;
   /** 今弾くと鳴る音色。ベースの列を開いていれば、ベースの音色。 */
   sounds(): { sound: MelodySound; kit: DrumKit };
-  /** 曲のドラムの行。 */
+  /** 曲のドラムの行にある音。同じ音は1つにまとめる。 */
   rows(): readonly DrumSound[];
   /** 利用者の操作の中で呼び、音を出せる状態にする。 */
   unlock(): void;
@@ -38,9 +39,9 @@ export function createLiveInput({ player, engine, getSong, getPart = () => "melo
     releasePrefix: (prefix) => player.releasePrefix(prefix),
     sounds() {
       const song = getSong();
-      return { sound: getPart() === "bass" ? song.bassSound : song.melodySound, kit: song.drumKit };
+      return { sound: getPart() === "bass" ? song.bassSound : song.melodySound, kit: song.kits[firstSlot(song)]! };
     },
-    rows: () => getSong().drumRows,
+    rows: () => rowSounds(getSong()),
     drum(sound, { silent = false, ago = 0 } = {}) {
       if (!silent) engine.hitDrum(sound);
       if (!isRecording() || !engine.isPlaying()) return;
@@ -52,7 +53,8 @@ export function createLiveInput({ player, engine, getSong, getPart = () => "melo
       if (position < -0.5) return;
       // 一番近いマスに付ける。曲の終わりに丸まったら、先頭のマス
       const step = Math.round(Math.max(0, position)) % songSteps(song);
-      if (!song.drums.some((hit) => hit.sound === sound && hit.step === step)) {
+      const row = song.drumRows.find((each) => each.sound === sound);
+      if (!row || !song.drums[row.id]?.includes(step)) {
         void act("set_drum", { sound, step, on: true });
       }
     },

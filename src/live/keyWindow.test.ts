@@ -14,13 +14,13 @@ describe("横にスクロールする鍵盤", () => {
   });
 
   it("端より先には動かない", () => {
-    expect(names(clampLeft(-7, 22), 22)).toEqual(["C1", "C4"]);
-    expect(names(clampLeft(99, 22), 22)).toEqual(["C5", "C8"]);
+    expect(names(clampLeft(-7, 22), 22)).toEqual(["C0", "C3"]);
+    expect(names(clampLeft(99, 22), 22)).toEqual(["G6", "G9"]);
   });
 
   it("範囲は、半分以上見えている白鍵で決める", () => {
-    expect(names(14.4, 22)).toEqual(["C3", "C6"]);
-    expect(names(14.6, 22)).toEqual(["D3", "D6"]);
+    expect(names(21.4, 22)).toEqual(["C3", "C6"]);
+    expect(names(21.6, 22)).toEqual(["D3", "D6"]);
   });
 
   it("弾く高さを四捨五入したオクターブだけ動かす", () => {
@@ -39,6 +39,6 @@ describe("横にスクロールする鍵盤", () => {
   });
 
   it("見えている音では動かない", () => {
-    expect(revealLeft(21, 11, "C#4")).toBe(21);
+    expect(revealLeft(28, 11, "C#4")).toBe(28);
   });
 });

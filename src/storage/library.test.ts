@@ -96,7 +96,7 @@ describe("曲の一覧", () => {
     expect(history.getSong()).toEqual(saved);
     songs.remove(FIRST_ID);
     expect(data.has(SAVE_KEY)).toBe(false);
-    expect(history.getSong().drums).toEqual([]);
+    expect(history.getSong().drums).toEqual({});
     expect(songs.list()).toHaveLength(1);
   });
 

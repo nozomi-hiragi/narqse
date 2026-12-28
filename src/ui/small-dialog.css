@@ -1,0 +1,8 @@
+.small-dialog { box-sizing: border-box; width: min(24rem, calc(100vw - 24px)); padding: 0; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); }
+.small-dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.small-dialog > div { padding: 16px; }
+.small-dialog h2 { margin: 0; font-size: 16px; }
+.small-dialog p { margin: 8px 0 14px; font-size: 14px; }
+.small-dialog button { min-height: 40px; margin-right: 8px; }
+.small-dialog .danger { border-color: var(--danger); color: var(--danger-text); }
+.small-dialog select { min-height: 40px; margin: 0 8px 14px 0; }

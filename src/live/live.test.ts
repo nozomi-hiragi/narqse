@@ -14,10 +14,9 @@ describe("音の高さの変換", () => {
     expect(midiToPitch(84)).toBe("C6");
   });
   it("範囲外はオクターブ単位で中に入れる", () => {
-    expect([midiToPitch(24), midiToPitch(108)]).toEqual(["C1", "C8"]);
-    expect(midiToPitch(23)).toBe("B1");
-    expect(midiToPitch(13)).toBe("C#1");
-    expect(midiToPitch(109)).toBe("C#7");
+    expect([midiToPitch(12), midiToPitch(127)]).toEqual(["C0", "G9"]);
+    expect(midiToPitch(11)).toBe("B0");
+    expect(midiToPitch(1)).toBe("C#0");
     for (let midi = 0; midi < 128; midi++) expect(PITCHES).toContain(midiToPitch(midi));
   });
   it("A〜Zと数字の全部のキーに、低い音から半音ずつ割り当てる", () => {
@@ -247,7 +246,7 @@ describe("スマホから弾く", () => {
     const live = createLiveInput({
       player: setup().player,
       engine: { hitDrum, position: () => 10, isPlaying: () => true },
-      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150, drums: [] }),
+      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150, drums: {} }),
       isRecording: () => true,
       act,
     });

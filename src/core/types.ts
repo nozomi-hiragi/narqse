@@ -1,4 +1,4 @@
-import type { DrumSound, NotePart, Pitch, Song } from "./song";
+import type { DrumKit, DrumSound, NotePart, Pitch, PitchedPart, Song } from "./song";
 
 /** WebMCPのツールと同じ形。画面も、外からつなぐ部分も、この形だけを知っていればよい。 */
 export interface Command {
@@ -68,14 +68,14 @@ export interface Engine extends Transport {
    * 通し再生で、選んでいるパターン以外が鳴っている間もnull。
    */
   currentStep(): number | null;
-  /** 停止中だけ試聴音を鳴らす。再生中は何もしない。 */
-  previewDrum(sound: DrumSound): void;
+  /** 停止中だけ試聴音を鳴らす。再生中は何もしない。kit を省くと、その音の一番上の行のキット。 */
+  previewDrum(sound: DrumSound, kit?: DrumKit): void;
   /** part を省くとメロディの音色。 */
   previewNote(pitch: Pitch, part?: NotePart): void;
   /** 外から叩いたドラム用。再生中も鳴る。 */
-  hitDrum(sound: DrumSound): void;
-  /** 鍵盤用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
-  noteOn(pitch: Pitch, part?: NotePart): () => void;
+  hitDrum(sound: DrumSound, kit?: DrumKit): void;
+  /** 鍵盤用と、コード進行の試聴用。離すまで鳴らし続ける。戻り値を呼ぶと音を止める。再生中も鳴る。 */
+  noteOn(pitch: Pitch, part?: PitchedPart): () => void;
   /** noteOn で鳴らした音を変える。鳴っている音にも、これから鳴らす音にも効く。nullは使っていない状態で、元の音に戻る。 */
   setBender(state: BenderState | null): void;
   /**
