@@ -29,6 +29,20 @@ export function putKey(keys: readonly SongKey[], added: SongKey): SongKey[] {
   return [...keys.filter(({ start }) => start !== added.start), added].sort((a, b) => a.start - b.start);
 }
 
+/**
+ * start のキーを to へ動かす。to に別のキーがあれば、2つを入れ替える。
+ * 曲の頭には必ずキーがいるので、頭のキーを空いた所へ動かしたときは、頭にも残す。
+ */
+export function moveKey(keys: readonly SongKey[], start: number, to: number): SongKey[] {
+  const held = keys.find((each) => each.start === start);
+  if (!held || start === to) return [...keys];
+  const target = keys.find((each) => each.start === to);
+  const rest = keys.filter((each) => each !== held && each !== target);
+  if (target) rest.push({ ...target, start });
+  else if (start === 0) rest.push(held);
+  return [...rest, { ...held, start: to }].sort((a, b) => a.start - b.start);
+}
+
 /** 主音だけを、長調で数えて root に合わせる。長調か短調かは変えない。 */
 export function withMajorRoot(key: SongKey, root: number): SongKey {
   return { ...key, key: KEY_NAMES[(root + (key.scale === "minor" ? 9 : 0)) % 12]! };

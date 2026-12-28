@@ -32,3 +32,8 @@
 .drum-add { padding: 3px 10px; border-style: dashed; background: none; color: var(--muted); font-size: 13px; }
 .drum-add:hover { color: var(--text); }
 .drum-add option, .drum-add optgroup { background: var(--control); color: var(--text); }
+
+/* つかんで動かしている音と、その行き先 */
+.panel:is(.drums, .melody):not([data-mini]) .cell[aria-pressed="true"] { cursor: grab; }
+.panel.drums .cell[data-lift] { opacity: 0.35; }
+.panel.drums .cell[data-drop], .panel.drums .cell[data-drop][aria-pressed="true"] { opacity: 1; background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel), 0 0 0 2px var(--play); }

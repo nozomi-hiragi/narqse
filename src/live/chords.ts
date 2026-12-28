@@ -125,7 +125,7 @@ function spellAs(pc: number, letter: number): string | null {
   return Math.abs(accidental) > 1 ? null : `${LETTERS[index]}${accidental === 1 ? "#" : accidental === -1 ? "♭" : ""}`;
 }
 
-const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11] as const;
+export const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11] as const;
 const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10] as const;
 
 /** そのキーの音階にある音なら、音階での書き方。 */

@@ -147,5 +147,5 @@ export function shinkoBlocks(progression: Shinko, bars: number): ChordBlock[] {
 
 /** パターンの長さぶんの和音を、その場所のキーで音符にする。 */
 export function shinkoNotes(progression: Shinko, keys: readonly SongKey[], bars: number): Note[] {
-  return sortNotes(chordLaneNotes({ keys, chords: shinkoBlocks(progression, bars) }));
+  return sortNotes(chordLaneNotes({ keys, chords: shinkoBlocks(progression, bars), bars: BARS_OPTIONS.find((each) => each >= bars) ?? BARS_OPTIONS.at(-1)! }));
 }

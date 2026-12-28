@@ -3,9 +3,70 @@
 .chords .body > .key-row { height: calc(var(--row-h) * 5 / 6); }
 .chords .key-row .cell { background: color-mix(in srgb, var(--key) 14%, var(--panel)); }
 .chords .key-row .cell.key-mark { padding: 0; overflow: visible; border-radius: 4px; background: var(--key); color: var(--on-accent); font-size: 12px; font-weight: bold; text-align: center; white-space: nowrap; }
-.chords .chord-chip, .chords .chord-empty { grid-row: 1; box-sizing: border-box; min-width: 0; margin: 0 1px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.chords .chord-chip, .chords .chord-empty { box-sizing: border-box; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-align: left; }
 .chords .chord-chip { border: 0; border-left: 3px solid var(--bar); background: var(--chord); color: var(--on-accent); font-weight: bold; }
 .chords .chord-chip[data-now] { background: var(--play); }
 .chords .chord-empty { border: 1px dashed var(--beat); background: none; color: var(--muted); font-size: 13px; }
 .chords:is([data-mini], [data-moving]) :is(.chord-chip, .chord-empty) { padding-block: 0; line-height: 1; }
 .chords[data-mini] .cells button { font-size: 0; }
+.chords:not([data-mini]) .key-mark { cursor: grab; }
+.chords .key-mark[data-lift] { box-shadow: 0 0 0 2px var(--play); cursor: grabbing; }
+.key-cells { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.panel.chords .scroll { overflow-y: auto; overscroll-behavior: contain; }
+.chords .chord-cells { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chords .chord-chip { position: absolute; top: 1px; bottom: 1px; z-index: 1; min-height: 0; border-radius: 5px; box-shadow: 0 0 0 1px var(--panel); }
+.chords:not([data-mini]) .chord-chip { cursor: grab; }
+/* 右の端。つかむと長さが変わる */
+.chords .chord-grip { position: absolute; top: 0; right: 0; bottom: 0; width: min(10px, 40%); cursor: ew-resize; border-right: 3px solid rgb(0 0 0 / 0.35); }
+@media (pointer: coarse) { .chords .chord-grip { width: min(20px, 45%); } }
+.chords .chord-empty { position: relative; grid-column: 1 / -1; display: flex; align-items: center; border-radius: 6px; }
+.chords .chord-empty select, .chords .chord-track-name select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.chords[data-mini] .chord-empty { font-size: 0; }
+.chords :is(.chord-empty, .chord-track-name):has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chords .chord-track-name { position: relative; max-width: 8.5em; }
+.chords .chord-track-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chords .chord-track-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.panel.chords .chord-track-remove { margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 20px; }
+.panel.chords .chord-track-remove:hover { color: var(--text); }
+.panel.chords .chord-style { min-height: 0; height: 22px; max-width: 8em; padding: 0 2px; font-size: 11px; }
+.chords[data-mini] .chord-style { display: none; }
+.panel.chords .chord-notes-head .chord-style { max-width: 12em; }
+.chords .chord-hit { position: absolute; height: 2px; border-radius: 1px; background: currentColor; opacity: 0.8; pointer-events: none; }
+.chords[data-mini] .chord-hit { display: none; }
+@media (max-width: 600px) { .chords .chord-track-name { max-width: 5.5em; } .panel.chords .chord-style { max-width: 5.5em; } }
+.chords .chord-chip[aria-expanded="true"] { outline: 2px solid var(--text); outline-offset: -2px; }
+/* 押したコードの中。行は、そのコードの音だけ */
+.chords .chord-notes { --row-h: 22px; padding-bottom: 6px; border-block: 1px solid var(--beat); background: color-mix(in srgb, var(--chord) 8%, var(--panel)); }
+@media (pointer: coarse) { .chords .chord-notes { --row-h: 30px; } }
+.chords .chord-notes .row { height: var(--row-h); }
+.chords .chord-notes .label { justify-content: flex-end; padding-right: 6px; box-sizing: border-box; }
+.chords .chord-notes [data-root] .label { font-weight: bold; }
+.chords .chord-notes .cells { grid-template-rows: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chords .chord-notes .cell { background-color: var(--panel); }
+.chords .chord-notes [data-here] { background-color: color-mix(in srgb, var(--chord) 16%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--chord) 45%, var(--line)); }
+.chords .chord-notes [data-here]:not(.beat-start):not(.bar-start) { border-left-color: color-mix(in srgb, var(--chord) 45%, var(--line)); }
+.chords .chord-notes [data-off] { background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
+.chords .chord-notes .cell small { position: relative; padding-left: 3px; color: var(--muted); font-size: 10px; pointer-events: none; }
+.chords .chord-notes .cell { overflow: visible; text-align: left; white-space: nowrap; }
+.panel.chords .chord-note { overflow: hidden; padding: 0 4px; color: var(--on-accent); font-size: 11px; text-align: left; white-space: nowrap; }
+.panel.chords .chord-note { position: absolute; top: 1px; bottom: 1px; z-index: 1; box-sizing: border-box; min-width: 0; min-height: 0; border: 0; border-radius: 4px; background: var(--chord); box-shadow: 0 0 0 1px var(--panel); cursor: grab; }
+.chords .chord-notes-head { display: flex; }
+.chords .chord-notes-head > div { position: sticky; left: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 4px 6px; font-size: 13px; }
+.chords .chord-notes-head span { color: var(--muted); font-size: 12px; }
+.panel.chords .chord-notes-head button { padding: 2px 8px; font-size: 12px; }
+/* コードの境目のつなぎ */
+.chords .chord-link { position: absolute; bottom: 1px; z-index: 3; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--beat); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 10px; line-height: 1; transform: translateX(-50%); }
+.chords .chord-link[data-last] { transform: translateX(-100%); }
+.chords .chord-link[data-kind] { border-color: var(--text); background: var(--text); color: var(--panel); font-weight: bold; }
+.chords .chord-link select { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.chords .chord-link:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chords[data-mini] .chord-link { display: none; }
+.chords .chord-link-zone { position: absolute; top: 0; right: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.25) 0 3px, transparent 3px 6px); pointer-events: none; }
+@media (pointer: coarse) { .chords .chord-link { width: 26px; height: 26px; } }
+/* つなぎの範囲の左の端。つまむと長さが変わる */
+.chords .chord-link-grip { position: absolute; top: 0; left: -5px; bottom: 0; width: 12px; cursor: ew-resize; pointer-events: auto; }
+.chords .chord-link-grip::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 4px; width: 4px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px var(--panel); }
+@media (pointer: coarse) { .chords .chord-link-grip { left: -12px; width: 26px; } .chords .chord-link-grip::before { left: 11px; } }
+.chords[data-mini] .chord-link-zone { display: none; }
+.chords .chord-notes [data-shade] { background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--chord) 35%, transparent) 5px 7px); }
+.panel.chords .chord-notes-head button[aria-pressed="true"] { border-color: var(--chord); background: var(--chord); color: var(--on-accent); }

@@ -110,12 +110,96 @@ const keysSchema = z
 
 /** 長調の音階での番号（主音が1）と、半音のずれ。短調のキーでは、同じ音を使う長調で数える。 */
 const degreeShape = { degree: z.int().min(1).max(7), shift: z.literal([-1, 1]).optional() };
-/** コードの段の1つ。キーの中の番号で覚えるので、キーを変えると名前と音も変わる。 */
-export const chordBlockSchema = z.strictObject({
+const chordShape = {
   ...degreeShape,
   type: z.enum(CHORD_TYPES),
   /** 一番低い音。なければルート。 */
   bass: z.strictObject(degreeShape).optional(),
+};
+/** 進行の中のコード1つ。キーの中の番号で覚えるので、キーを変えると名前と音も変わる。 */
+export const trackChordSchema = z.strictObject(chordShape);
+export type TrackChord = Readonly<z.infer<typeof trackChordSchema>>;
+/** コードの中に打ち込んだ音。コードの何番目の音かで覚えるので、別のコードに替わっても、そのコードの音で鳴る。 */
+export const chordHitSchema = z.strictObject({
+  /** コードの低いほうから数えた番号。0が一番下。 */
+  tone: z.int().min(0).max(7),
+  /** もとの高さから、何オクターブずらすか。 */
+  octave: z.int().min(-1).max(1),
+  /** コードの頭から数えたステップ。 */
+  start: stepSchema,
+  length: lengthSchema,
+});
+export type ChordHit = Readonly<z.infer<typeof chordHitSchema>>;
+export const chordHitsSchema = z.array(chordHitSchema).max(512).readonly();
+/** コードの弾き方。hold は伸ばす。dandadun は、左でルートを1音、右で和音を刻む。 */
+export const CHORD_STYLES = ["hold", "quarter", "eighth", "offbeat", "dotted", "zuncha", "dandadun", "drive", "arp-up", "arp-turn"] as const;
+export const CHORD_STYLE_NAMES: Record<(typeof CHORD_STYLES)[number], string> = {
+  hold: "伸ばす", quarter: "1拍ずつ", eighth: "8分で刻む", offbeat: "裏で鳴らす", dotted: "3・3・2",
+  zuncha: "ズンチャ", dandadun: "ダンダドゥン", drive: "左で8分、右は伸ばす", "arp-up": "アルペジオ（上がる）", "arp-turn": "アルペジオ（上がって下がる）",
+};
+export const chordStyleSchema = z.enum(CHORD_STYLES);
+/** 自分で作った刻み。length ステップごとにくり返す。 */
+export const chordBeatSchema = z.strictObject({ name: z.string().min(1).max(30), length: lengthSchema, hits: chordHitsSchema });
+export type ChordBeat = Readonly<z.infer<typeof chordBeatSchema>>;
+/** コードの段のトラックの番号。 */
+export const trackIdSchema = z.int().min(0).max(99);
+/** コードの段のトラック。進行を1つ持ち、ノートへ前から順にコードを付ける。 */
+export const chordTrackSchema = z.strictObject({
+  id: trackIdSchema,
+  name: z.string().max(30),
+  progression: z.array(trackChordSchema).max(64).readonly(),
+  /** ノートの置き方を変えたか。変えていれば、進行を選び直しても置き方を残す。 */
+  edited: z.boolean().optional(),
+  /** 弾き方。省略すると伸ばす。 */
+  style: chordStyleSchema.optional(),
+  /** 自分で作った刻み。あれば、弾き方の代わりに使う。 */
+  beat: chordBeatSchema.optional(),
+});
+export type ChordTrack = Readonly<z.infer<typeof chordTrackSchema>>;
+const chordTracksSchema = z
+  .array(chordTrackSchema)
+  .max(6)
+  .readonly()
+  .refine((tracks) => new Set(tracks.map(({ id }) => id)).size === tracks.length)
+  .optional();
+/** 次のコードへのつなぎ方。 */
+export const CHORD_LINKS = ["walk", "early", "twofive"] as const;
+export const CHORD_LINK_NAMES: Record<(typeof CHORD_LINKS)[number], string> = { walk: "ウォーキング", early: "先取り", twofive: "ツーファイブ" };
+/** つなぎを選んだときの長さ（1拍）。あとから端をつまんで変えられる。 */
+export const CHORD_LINK_LENGTH = 4;
+export const chordLinkSchema = z.strictObject({
+  kind: z.enum(CHORD_LINKS),
+  length: lengthSchema,
+  /** 音を直したときの長さ。あとでこれより長くした所は、コードの音のまま鳴らす。 */
+  made: lengthSchema.optional(),
+  /** 自分で直した音。省略すると、種類に合わせて作る。 */
+  notes: z
+    .array(
+      z.strictObject({
+        /** 次のコードのルート（オクターブ3）から、何半音上か。 */
+        offset: z.int().min(-60).max(84),
+        /** 次のコードの何ステップ前に鳴らすか。 */
+        before: lengthSchema,
+        length: lengthSchema,
+      }),
+    )
+    .max(512)
+    .readonly()
+    .optional(),
+});
+export type ChordLink = Readonly<z.infer<typeof chordLinkSchema>>;
+/** コードの段のノート1つと、付いているコード。 */
+export const chordBlockSchema = z.strictObject({
+  ...chordShape,
+  /** 入っているトラック。省略すると0。 */
+  track: trackIdSchema.optional(),
+  /** このコードだけの刻み。どちらもなければ、トラックの刻みで鳴る。 */
+  style: chordStyleSchema.optional(),
+  beat: chordBeatSchema.optional(),
+  /** 自分で打ち込んだ音。あれば、刻みの代わりに鳴る。 */
+  hits: chordHitsSchema.optional(),
+  /** 次のコードへのつなぎ。すぐ後ろにコードが続くときだけ鳴る。 */
+  link: chordLinkSchema.optional(),
   start: stepSchema,
   length: lengthSchema,
 });
@@ -182,6 +266,7 @@ export const patternSchema = z
     drums: drumHitsSchema,
     keys: keysSchema,
     chords: z.array(chordBlockSchema).readonly(),
+    chordTracks: chordTracksSchema,
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
   })
@@ -217,6 +302,7 @@ export const songSchema = z
     /** キーと転調。いつも頭に1つある。 */
     keys: keysSchema,
     chords: z.array(chordBlockSchema).readonly(),
+    chordTracks: chordTracksSchema,
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
     // bars / drums / keys / chords / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
@@ -373,7 +459,10 @@ export function notesOverlap(a: Note, b: Note): boolean {
 
 /** 前から順に並んでいて、重なっていないか。 */
 function inOrder(chords: readonly ChordBlock[]): boolean {
-  return chords.every((chord, i) => i === 0 || chords[i - 1]!.start + chords[i - 1]!.length <= chord.start);
+  return chords.every((chord, i) => {
+    const before = chords[i - 1];
+    return !before || (before.track ?? 0) !== (chord.track ?? 0) || before.start + before.length <= chord.start;
+  });
 }
 
 function hasOverlap(notes: readonly Note[]): boolean {
