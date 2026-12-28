@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { namedChords } from "../core/chordLane";
 import { songSteps, STEPS_PER_BAR, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { Fold, useLabelWidth } from "./Fold";
-import { columns, Playhead, sheetStyle, useSyncedScroll } from "./grid";
+import { columns, Playhead, Ruler, sheetStyle, useSyncedScroll, VolumeSlider } from "./grid";
+import { KeyRow } from "./KeyRow";
 import { ProgressionDialog } from "./ProgressionDialog";
 import "./chord-lane.css";
 
@@ -32,7 +34,7 @@ function usePlayingChip(engine: Engine, playing: boolean) {
   return ref;
 }
 
-/** コードの段。コード進行を選んで入れ、メロディとは別に鳴らす。 */
+/** コードの段。キーを決め、コード進行を選んで入れる。メロディとは別に鳴る。 */
 export function ChordLane({ song, open, engine, playing, act }: {
   song: Song;
   open: boolean;
@@ -44,7 +46,7 @@ export function ChordLane({ song, open, engine, playing, act }: {
   const scrollRef = useSyncedScroll();
   const lane = usePlayingChip(engine, playing);
   const [choosing, setChoosing] = useState(false);
-  const { chords } = song;
+  const chords = namedChords(song);
   const choose = () => setChoosing(true);
   useLabelWidth(scrollRef, open, "コード");
   const emptyBars = Array.from({ length: song.bars }, (_, bar) => bar * STEPS_PER_BAR).filter(
@@ -58,6 +60,7 @@ export function ChordLane({ song, open, engine, playing, act }: {
         open={open}
         title="コード"
         className="chords"
+        volume={<VolumeSlider label="コードの音量" target="chords" value={song.volumes.chords} act={act} />}
         tools={<>
           <button type="button" aria-haspopup="dialog" data-hint="名前のあるコード進行を、聴きながら選べます。" onClick={choose}>
             {chords.length > 0 ? "進行を変える" : "進行を選ぶ"}
@@ -77,7 +80,9 @@ export function ChordLane({ song, open, engine, playing, act }: {
       >
         <div className="scroll" ref={scrollRef}>
           <div className="sheet" style={sheetStyle(steps)}>
+            <Ruler steps={steps} />
             <div className="body">
+              <KeyRow keys={song.keys} steps={steps} act={act} />
               <div className="row">
                 <div className="label"><span>コード</span></div>
                 <div className="cells" ref={lane} style={columns(steps)}>

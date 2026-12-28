@@ -2,8 +2,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { pitchName, solfege, type Pitch } from "../core/song";
 import type { PitchListener, PitchState } from "../hum/listener";
-import { revealRange } from "../live/melodyRange";
-import { bodyTop } from "./grid";
+import { showRow } from "./grid";
 import { createStore, useStore } from "./store";
 import "./pick.css";
 
@@ -82,36 +81,27 @@ function whenFree(busy: () => boolean, run: () => void): () => void {
 }
 
 /**
- * 光る行が見えるように、音域と縦の位置を動かす。
+ * 光る行が見えるように、縦の位置を動かす。
  * 返す shown は行の出し入れに使う高さで、触っている間は変えない（指の下の行がずれないように）。
  */
 export function usePickFollow(
   ref: RefObject<HTMLDivElement | null>,
   lit: Pitch | null,
-  low: number,
-  rows: number,
-  setLow: (move: (low: number) => number) => void,
+  /** 行の出し方が変わると変わる値。 */
+  rows: boolean,
 ): Pitch | null {
   const { held, busy } = useHands(ref);
   const shown = useRef(lit);
   if (!held.current) shown.current = lit;
 
   useEffect(() => {
-    if (lit) return whenFree(busy, () => setLow((now) => revealRange(now, lit)));
-  }, [lit]);
-
-  useEffect(() => {
     if (!lit) return;
     return whenFree(busy, () => {
       const scroller = ref.current;
       const row = scroller?.querySelector<HTMLElement>(".row[data-lit]");
-      const body = row?.parentElement;
-      if (!scroller || !row || !body) return;
-      const height = scroller.clientHeight - bodyTop(scroller, body);
-      if (row.offsetTop >= scroller.scrollTop && row.offsetTop + row.offsetHeight <= scroller.scrollTop + height) return;
-      scroller.scrollTop = row.offsetTop - (height - row.offsetHeight) / 2;
+      if (scroller && row) showRow(scroller, row);
     });
-  }, [lit, low, rows]);
+  }, [lit, rows]);
 
   return shown.current;
 }

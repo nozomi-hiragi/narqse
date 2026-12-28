@@ -1,7 +1,8 @@
 import {
-  chordNameByDegree, chordOfDegree, chordPitches, type DegreeChord, type TypedChord,
+  chordNameByDegree, chordOfDegree, type DegreeChord, type TypedChord,
 } from "../../live/chords";
-import { BARS_OPTIONS, sortNotes, STEPS_PER_BAR, type Bars, type ChordBlock, type Note } from "../../core/song";
+import { BARS_OPTIONS, sortNotes, STEPS_PER_BAR, type Bars, type ChordBlock, type Note, type SongKey } from "../../core/song";
+import { chordLaneNotes } from "../../core/chordLane";
 import p4536 from "./p4536.json";
 import p6451 from "./p6451.json";
 import p15634145 from "./p15634145.json";
@@ -127,26 +128,24 @@ export function barsForShinko(progression: Shinko, bars: Bars): Bars {
 }
 
 /** パターンの長さぶんの、コードの段の中身。余る分は頭からくり返し、はみ出す分は切る。 */
-export function shinkoBlocks(progression: Shinko, keyRoot: number, bars: number): ChordBlock[] {
+export function shinkoBlocks(progression: Shinko, bars: number): ChordBlock[] {
   const total = bars * STEPS_PER_BAR;
   const once = shinkoSteps(progression);
-  const slots = shinkoSlots(progression, keyRoot);
   const blocks: ChordBlock[] = [];
   for (let offset = 0; offset < total; offset += once) {
-    for (const { chord, name, start, length } of slots) {
-      const at = offset + start;
+    let at = offset;
+    for (const each of progression.chords) {
       if (at >= total) break;
-      blocks.push({ name, pitches: chordPitches(chord), start: at, length: Math.min(length, total - at) });
+      const { bars: _, ...chord } = each;
+      const length = chordSteps(each);
+      blocks.push({ ...chord, start: at, length: Math.min(length, total - at) });
+      at += length;
     }
   }
   return blocks;
 }
 
-/** パターンの長さぶんの和音を、音符にする。 */
-export function shinkoNotes(progression: Shinko, keyRoot: number, bars: number): Note[] {
-  return sortNotes(
-    shinkoBlocks(progression, keyRoot, bars).flatMap(({ pitches, start, length }) =>
-      pitches.map((pitch) => ({ pitch, start, length })),
-    ),
-  );
+/** パターンの長さぶんの和音を、その場所のキーで音符にする。 */
+export function shinkoNotes(progression: Shinko, keys: readonly SongKey[], bars: number): Note[] {
+  return sortNotes(chordLaneNotes({ keys, chords: shinkoBlocks(progression, bars) }));
 }

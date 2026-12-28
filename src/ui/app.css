@@ -10,8 +10,9 @@
   --bar: #98a0b2;
   --drum: #f2935a;
   --melody: #62adff;
-  --bass: #6fd6a0;
+  --bass: #b794f6;
   --chord: #6fd6a0;
+  --key: #f48fb8;
   --recording: #d09af0;
   --play: #f5c451;
   /* --drum などの明るい色の上に置く文字 */
@@ -52,7 +53,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .panel.drums { --accent: var(--drum); }
 /* --ghost は、薄く出すもう一方の列の色 */
 .panel.melody { --accent: var(--melody); --ghost: var(--bass); --note-edge: #d6eaff; }
-.panel.melody.bass { --accent: var(--bass); --ghost: var(--melody); --note-edge: #dcf7e9; accent-color: var(--bass); }
+.panel.melody.bass { --accent: var(--bass); --ghost: var(--melody); --note-edge: #e9dcff; accent-color: var(--bass); }
 .panel-head { display: flex; align-items: center; gap: 4px 16px; min-width: 0; margin-bottom: 2px; }
 .panel-head h2 { margin: 0; font-size: 15px; color: var(--accent); white-space: nowrap; }
 /* 2つ以上から1つを選ぶ、小さい切り替え */
@@ -60,31 +61,28 @@ button:disabled { opacity: 0.45; cursor: default; }
 .part-switch button { padding: 1px 10px; font-size: 13px; white-space: nowrap; }
 .part-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .panel-head button:not(.fold-title) { flex: none; padding: 1px 10px; font-size: 13px; white-space: nowrap; }
-/* 出す3オクターブを動かす。行の高さは増やさない */
-.range-switch { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
-.range-switch button { padding: 1px 8px; font-size: 13px; white-space: nowrap; }
-.range-switch button[data-outside="true"] { border-color: var(--accent); color: var(--accent); font-weight: bold; }
 .panel-head .control { flex: none; flex-wrap: nowrap; gap: 6px; font-size: 13px; white-space: nowrap; }
 .panel-head select { padding: 1px 4px; }
 .panel-head input[type="range"] { margin-block: 0; }
 .fold-tools > .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .editors { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-.editors .melody:not([data-mini]) { flex: 1; }
-.editors .melody:not([data-mini]) .fold-body { flex: 1; }
+.editors .melody:not([data-mini], [data-moving]), .editors .melody:not([data-mini], [data-moving]) .fold-body { flex: 1; }
 
 /* 縦のバーがメロディだけに出ても、ドラムと列がずれないように場所を空けておく */
 .scroll { overflow-x: auto; overflow-y: hidden; scrollbar-gutter: stable; scroll-padding-left: var(--label); }
-.melody .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
-.melody .sheet { flex: 1 0 auto; display: flex; flex-direction: column; }
+.melody .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
 /* 幅の下限は、曲の長さに合わせて画面側で指定する */
 .body { position: relative; }
 .row { display: flex; }
+.body > .row { height: var(--row-h); }
+.body > .row .cells { grid-template-rows: 100%; }
+.body .cell { height: auto; min-height: 0; }
 .label { flex: 0 0 var(--label); position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; background: var(--panel); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .label small { color: var(--muted); font-size: 10px; }
 .cells { flex: 1; position: relative; display: grid; }
 
-.cell { box-sizing: border-box; min-width: 0; height: clamp(18px, 2.7dvh, 40px); padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.cell { box-sizing: border-box; min-width: 0; padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .cell.beat-start { border-left-color: var(--beat); background: var(--beat-cell); }
 .cell.bar-start { border-left: 3px solid var(--bar); background: var(--beat-cell); }
 .ruler { position: sticky; top: 0; z-index: 5; flex: none; background: var(--panel); }
@@ -92,31 +90,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 
-/* 37行を高さに合わせて伸び縮みさせる。入らないときだけ縦にスクロールする */
-.melody .body { --row-min: 11px; flex: 1 0 auto; display: grid; grid-auto-rows: minmax(var(--row-min), 1fr); max-height: max(calc(var(--rows) * 30px), calc(var(--rows) * var(--row-min))); }
-.melody .body .row { min-height: 0; }
-.melody .body .cells { grid-template-rows: 100%; }
-.melody .body .cell { height: auto; min-height: 0; }
-.melody .label { font-size: 10px; line-height: 1; }
-.melody .label small { font-size: 9px; }
-.melody .row.black .label { box-sizing: border-box; padding-left: 6px; color: var(--muted); }
-.melody .row.black .cell { background: #20242c; }
-.melody .row.black .cell.beat-start, .melody .row.black .cell.bar-start { background: #272c36; }
-/* 指で押す画面では、押せる大きさを優先する */
-@media (pointer: coarse), (max-width: 600px) {
-  .melody .body { --row-min: 24px; }
-  .melody .label { font-size: 11px; }
-}
-/* 閉じた段。行が多くても、高さはほとんど変えない */
-.melody[data-mini] .scroll, .melody[data-mini] .sheet { display: block; flex: none; }
-.melody[data-mini] .body { grid-auto-rows: min(5px, 110px / var(--rows)); }
-.melody[data-mini] .note { top: 0; bottom: 0; border-width: 0; border-radius: 1px; }
-.melody[data-mini] .cell { border-bottom: 0; }
-@media (max-height: 700px) {
-  .melody[data-mini] .body { grid-auto-rows: min(3px, 60px / var(--rows)); }
-}
 .melody .body .cells { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.melody .row.octave .cell { border-bottom-color: var(--beat); }
 .note { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; border-radius: 4px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid var(--note-edge); pointer-events: none; z-index: 1; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
@@ -134,18 +108,18 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 800px), (max-height: 500px) {
   .fold-tools > .hint { display: none; }
 }
-/* 見出しの行を折り返さないように、言葉と音量のつまみを縮める */
-@media (max-width: 1100px) {
-  .panel.melody .panel-head .wide, .range-name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .panel.melody .panel-head input[type="range"] { width: 80px; }
-}
 @media (max-width: 600px) {
-  /* 音域の文字は、マス目の左の音名で分かる */
-  .range-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .range-switch button { padding-inline: 5px; }
-  .panel-head .control > span:not(.value, .major-only), .panel-head .value, .fold-tools .wide { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .panel-head input[type="range"] { width: 44px; }
+  .panel-head .control > span:not(.volume-mark, .scale-only), .fold-tools .wide { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   .panel-head select { max-width: 110px; }
+}
+
+/* 音量。右端に寄せ、スピーカーの絵の下に数字を置く */
+.control.volume { flex-wrap: nowrap; margin-left: auto; order: 9; }
+.volume-mark { display: inline-flex; flex-direction: column; align-items: center; min-width: 2em; line-height: 1; font-size: 9px; }
+.control.volume .value { min-width: 0; }
+.control.volume input[type="range"] { width: 100px; margin-block: 0; }
+@media (max-width: 800px) {
+  .control.volume input[type="range"] { width: 56px; }
 }
 
 .connect-open.connected { border: 2px solid var(--text); font-weight: bold; }

@@ -1,5 +1,5 @@
 import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
-import { soundingMelody } from "../core/chordLane";
+import { chordLaneNotes } from "../core/chordLane";
 import { drumHits } from "../core/drumRows";
 import { patternOf, selectedPattern } from "../core/patterns";
 import { createMixer, effectTailSec } from "./graph";
@@ -52,7 +52,7 @@ export async function renderSong(
   const longest = Math.max(DRUM_MAX_SEC, ...sections.flatMap((section) => drumHits(song, section).map((hit) => drumSeconds(hit.sound))));
   const seconds = total + TAIL_SEC + (longest - DRUM_MAX_SEC) + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
-  const { drums, bass, melody, recording } = createMixer(ctx, song);
+  const { drums, chords, bass, melody, recording } = createMixer(ctx, song);
   const buffer = audio && toAudioBuffer(ctx, audio);
 
   const at = (steps: number) => steps * step;
@@ -67,7 +67,10 @@ export async function renderSong(
     for (const hit of drumHits(song, section)) {
       playDrum(ctx, drums, hit.sound, at(first + hit.step), hit.kit);
     }
-    for (const note of soundingMelody(section)) {
+    for (const note of chordLaneNotes(section)) {
+      playNote(ctx, chords, note.pitch, at(first + note.start), note.length * step, song.melodySound);
+    }
+    for (const note of section.melody) {
       playNote(ctx, melody, note.pitch, at(first + note.start), note.length * step, song.melodySound);
     }
     for (const note of section.bass) {

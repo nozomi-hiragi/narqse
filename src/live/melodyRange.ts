@@ -1,53 +1,26 @@
-import { PITCHES, type Note, type Pitch } from "../core/song";
+import { scaleRole } from "../core/keys";
+import { PITCHES, type Note, type Pitch, type SongKey } from "../core/song";
 
-/*
- * 打ち込み画面に出す音の範囲。いつも3オクターブ（ドから3つ上のドまで）で、
- * 一番低いドのオクターブの番号（C3〜C6なら3）で表す。
- */
+/* 打ち込み画面に出す行。いつも全部の高さを出し、縦にスクロールする。 */
 
-export const MIN_LOW = 1;
-export const MAX_LOW = 5;
-export const DEFAULT_LOW = 3;
-const SIZE = 37;
+/** 音符がないときに見せる範囲。 */
+const EMPTY: readonly [Pitch, Pitch] = ["C4", "G4"];
 
-const lowIndex = (low: number) => (low - MIN_LOW) * 12;
-const clamp = (low: number) => Math.min(MAX_LOW, Math.max(MIN_LOW, low));
-
-/** 低い音から順の、範囲の音。 */
-export function rangePitches(low: number): readonly Pitch[] {
-  return PITCHES.slice(lowIndex(low), lowIndex(low) + SIZE);
+/** 出す行。高い音から順。scaleOnly なら、どのキーでもスケールから外れる音を隠す。keep の音は隠さない。 */
+export function shownRows(keys: readonly SongKey[], scaleOnly: boolean, keep: ReadonlySet<Pitch>): Pitch[] {
+  return PITCHES
+    .filter((pitch) => !scaleOnly || keep.has(pitch) || keys.some((key) => scaleRole(pitch, key) !== "out"))
+    .reverse();
 }
 
-/** 範囲より下と上にある音符の数。 */
-export function countOutside(notes: readonly Note[], low: number): { below: number; above: number } {
-  const from = lowIndex(low);
-  const at = notes.map((note) => PITCHES.indexOf(note.pitch));
-  return {
-    below: at.filter((index) => index < from).length,
-    above: at.filter((index) => index >= from + SIZE).length,
-  };
+/** 音符のある高さの、一番低い音から一番高い音まで。閉じた段と、開いたときに真ん中に出す所に使う。 */
+export function usedRange(notes: readonly Note[]): { low: number; high: number } {
+  const at = notes.length > 0 ? notes.map(({ pitch }) => PITCHES.indexOf(pitch)) : EMPTY.map((pitch) => PITCHES.indexOf(pitch));
+  return { low: Math.min(...at), high: Math.max(...at) };
 }
 
-/** 曲や列を開いたときの範囲。一番多く入る所で、同じ数なら最初の範囲に近い方。 */
-export function fitRange(notes: readonly Note[]): number {
-  const outside = (low: number) => {
-    const { below, above } = countOutside(notes, low);
-    return below + above;
-  };
-  // 並びは最初の範囲に近い順
-  return [DEFAULT_LOW, 2, 4, 1, 5].reduce((best, low) => (outside(low) < outside(best) ? low : best));
-}
-
-/** その音が見える範囲。見えていれば動かさず、動かすときは最小限にする。 */
-export function revealRange(low: number, pitch: Pitch): number {
-  const index = PITCHES.indexOf(pitch);
-  if (index < lowIndex(low)) return clamp(MIN_LOW + Math.floor(index / 12));
-  if (index >= lowIndex(low) + SIZE) return clamp(MIN_LOW + Math.ceil((index - SIZE + 1) / 12));
-  return low;
-}
-
-/** 足された音符が見える範囲。場所（高さと始まり）が前になかったものを、足されたとみなす。 */
-export function revealAdded(low: number, before: readonly Note[], after: readonly Note[]): number {
-  const had = new Set(before.map((note) => `${note.pitch}:${note.start}`));
-  return after.filter((note) => !had.has(`${note.pitch}:${note.start}`)).reduce((current, note) => revealRange(current, note.pitch), low);
+/** 足された音符。場所（高さと始まり）が前になかったものを、足されたとみなす。 */
+export function addedNotes(before: readonly Note[], after: readonly Note[]): Note[] {
+  const had = new Set(before.map(({ pitch, start }) => `${pitch}:${start}`));
+  return after.filter(({ pitch, start }) => !had.has(`${pitch}:${start}`));
 }

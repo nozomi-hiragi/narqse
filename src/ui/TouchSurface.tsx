@@ -15,12 +15,12 @@ import { chordStore, pickStore, useChords, useChordView, usePick } from "./useCh
 import { WHITE_TOTAL, type Sizes } from "./touchSizes";
 import { hasKeys, isWide, shownLayout, slideState, type Box, type Layout, type Slide } from "./touchState";
 
-/** 番号0（PITCHESの先頭）は1オクターブ目。 */
-const FIRST_OCTAVE = 1;
+/** 番号0（PITCHESの先頭）は0オクターブ目。 */
+const FIRST_OCTAVE = 0;
 /** 白鍵14個以上ならC3、せまければC4から（白鍵の番号）。 */
 const WIDE_WHITES = 14;
-const WIDE_START = 14;
-const NARROW_START = 21;
+const WIDE_START = 21;
+const NARROW_START = 28;
 /** これよりせまい鍵とパッドは、字を小さくする（px）。 */
 const DENSE_KEY = 36;
 const DENSE_PAD = 48;

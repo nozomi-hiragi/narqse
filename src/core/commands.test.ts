@@ -4,7 +4,7 @@ import { createHistory } from "./history";
 import { DEFAULT_EFFECTS } from "./effects";
 import { DEFAULT_MIX } from "./mixer";
 import {
-  DEFAULT_BASS_VOLUME, EXAMPLE_SONG, fillMissingSongFields, MAX_STEPS, STEPS_PER_BEAT, TEMPO_MIN, recordingSchema,
+  DEFAULT_BASS_VOLUME, DEFAULT_CHORDS_VOLUME, DEFAULT_KEYS, EXAMPLE_SONG, fillMissingSongFields, MAX_STEPS, STEPS_PER_BEAT, TEMPO_MIN, recordingSchema,
   songSchema, type Song,
 } from "./song";
 import { CommandError } from "./types";
@@ -23,7 +23,7 @@ describe("共通の命令", () => {
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "add_drum_row", "remove_drum_row", "change_drum_row", "write_pattern", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
-      "apply_effect_preset", "set_drum_kit", "remove_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_rhythm", "apply_chords", "apply_progression", "clear_chords", "apply_bass",
+      "apply_effect_preset", "set_drum_kit", "remove_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_rhythm", "apply_chords", "apply_progression", "set_key", "remove_key", "clear_chords", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
@@ -333,10 +333,11 @@ describe("ベースがなかった版の曲", () => {
       ...old,
       bass: [],
       bassSound: "bass",
-      volumes: { ...old.volumes, bass: DEFAULT_BASS_VOLUME },
-      mixer: { ...old.mixer, bass: DEFAULT_MIX.bass },
-      effects: { ...old.effects, bass: DEFAULT_EFFECTS.bass },
-      otherPatterns: [{ ...old.otherPatterns[0], bass: [] }],
+      volumes: { ...old.volumes, bass: DEFAULT_BASS_VOLUME, chords: DEFAULT_CHORDS_VOLUME },
+      mixer: { ...old.mixer, bass: DEFAULT_MIX.bass, chords: DEFAULT_MIX.chords },
+      // コードの段は、これまでどおりメロディと同じ加工で鳴る
+      effects: { ...old.effects, bass: DEFAULT_EFFECTS.bass, chords: effect },
+      otherPatterns: [{ ...old.otherPatterns[0], keys: DEFAULT_KEYS, bass: [] }],
     });
   });
 });

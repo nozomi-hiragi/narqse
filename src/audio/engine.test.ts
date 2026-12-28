@@ -405,7 +405,7 @@ describe("並びの通し再生", () => {
     tempo: 120,
     drums: { r1: [0] },
     melody: [],
-    otherPatterns: [{ id: "B", name: "", bars: 4, drums: { r1: [0] }, chords: [], melody: [], bass: [] }],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: { r1: [0] }, keys: EXAMPLE_SONG.keys, chords: [], melody: [], bass: [] }],
     arrangement: ["A", "B", "A"],
   };
 
@@ -483,7 +483,7 @@ describe("並びの通し再生", () => {
 
   it("開くパターンを変えても、通し再生の音は変わらない", async () => {
     const { engine, change } = await start();
-    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, chords: [], melody: [], bass: [] }] });
+    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, keys: EXAMPLE_SONG.keys, chords: [], melody: [], bass: [] }] });
     await run(4.1);
     expect(times()).toEqual([0.05, 4.05]);
     expect(sources[0]!.stoppedAt).not.toBeLessThan(sources[0]!.startedAt);

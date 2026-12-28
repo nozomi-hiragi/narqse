@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { callCommand, createCommands } from "../../core/commands";
 import { createHistory } from "../../core/history";
-import { BARS_OPTIONS, EXAMPLE_SONG, pitchMidi, songSchema } from "../../core/song";
+import { BARS_OPTIONS, EXAMPLE_SONG, KEY_NAMES, pitchMidi, songSchema } from "../../core/song";
 import { CHORD_TYPES, chordPitches } from "../../live/chords";
 import { findShinko, SHINKO, shinkoNotes, shinkoSlots, shinkoSteps } from ".";
 import schema from "./shinko.schema.json";
@@ -67,10 +67,10 @@ describe("長さ", () => {
 
   it.each(BARS_OPTIONS)("%i小節で、全部の進行が全部のキーで曲の決まりを守り、終わりまで埋まる", (bars) => {
     for (const each of SHINKO) {
-      for (let key = 0; key < 12; key++) {
-        const melody = shinkoNotes(each, key, bars);
+      for (const [at, key] of KEY_NAMES.entries()) {
+        const melody = shinkoNotes(each, [{ start: 0, key, scale: "major" }], bars);
         expect(Math.max(...melody.map((n) => n.start + n.length))).toBe(bars * 16);
-        if (key === 0) {
+        if (at === 0) {
           expect(songSchema.safeParse({ ...EXAMPLE_SONG, bars, drums: {}, melody }).error, each.id).toBeUndefined();
         }
       }
@@ -88,7 +88,7 @@ describe("apply_progression", () => {
   it("入る長さまでパターンを伸ばし、ドラムもくり返し、undo 1回で戻る", async () => {
     const { history, call } = setup();
     expect(await call({ progression: "p4536", key: "D#", mode: "replace" })).toEqual({ changed: true, bars: 4, cut: false });
-    expect(history.getSong().melody).toEqual(shinkoNotes(findShinko("p4536")!, 3, 4));
+    expect(history.getSong().melody).toEqual(shinkoNotes(findShinko("p4536")!, [{ start: 0, key: "D#", scale: "major" }], 4));
     expect(history.getSong().drums.r1).toHaveLength(EXAMPLE_SONG.drums.r1!.length * 2);
     history.undo();
     expect(history.getSong()).toEqual(EXAMPLE_SONG);

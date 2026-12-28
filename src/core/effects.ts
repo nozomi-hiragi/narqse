@@ -26,6 +26,7 @@ export const trackEffectsSchema = z.strictObject({
 export const effectsSchema = z.strictObject({
   space: spaceSchema,
   drums: trackEffectsSchema,
+  chords: trackEffectsSchema,
   bass: trackEffectsSchema,
   melody: trackEffectsSchema,
   recording: trackEffectsSchema,
@@ -38,6 +39,7 @@ export const NO_EFFECTS: TrackEffects = { tone: 0, low: 0, drive: 0, width: 0 };
 export const DEFAULT_EFFECTS: Effects = {
   space: "hall",
   drums: NO_EFFECTS,
+  chords: NO_EFFECTS,
   bass: NO_EFFECTS,
   melody: NO_EFFECTS,
   recording: NO_EFFECTS,
@@ -51,7 +53,7 @@ export const EFFECT_PRESETS: Record<EffectPresetId, { name: string; detail: stri
   plain: {
     name: "そのまま",
     detail: "加工を全部やめる",
-    tracks: { drums: NO_EFFECTS, bass: NO_EFFECTS, melody: NO_EFFECTS, recording: NO_EFFECTS },
+    tracks: { drums: NO_EFFECTS, chords: NO_EFFECTS, bass: NO_EFFECTS, melody: NO_EFFECTS, recording: NO_EFFECTS },
   },
   warm: {
     name: "あたたかい",
@@ -59,6 +61,7 @@ export const EFFECT_PRESETS: Record<EffectPresetId, { name: string; detail: stri
     tracks: {
       drums: { tone: -35, low: 20, drive: 15, width: 0 },
       bass: { tone: -20, low: 10, drive: 15, width: 0 },
+      chords: { tone: -30, low: 20, drive: 15, width: 30 },
       melody: { tone: -30, low: 20, drive: 15, width: 30 },
       recording: { tone: -15, low: 15, drive: 10, width: 0 },
     },
@@ -69,6 +72,7 @@ export const EFFECT_PRESETS: Record<EffectPresetId, { name: string; detail: stri
     tracks: {
       drums: { tone: 35, low: 0, drive: 0, width: 0 },
       bass: { tone: 25, low: 0, drive: 0, width: 0 },
+      chords: { tone: 40, low: -15, drive: 0, width: 25 },
       melody: { tone: 40, low: -15, drive: 0, width: 25 },
       recording: { tone: 35, low: -25, drive: 0, width: 0 },
     },
@@ -79,6 +83,7 @@ export const EFFECT_PRESETS: Record<EffectPresetId, { name: string; detail: stri
     tracks: {
       drums: { tone: 15, low: 40, drive: 50, width: 0 },
       bass: { tone: 15, low: 15, drive: 40, width: 0 },
+      chords: { tone: 10, low: 15, drive: 45, width: 40 },
       melody: { tone: 10, low: 15, drive: 45, width: 40 },
       recording: { tone: 15, low: 0, drive: 25, width: 0 },
     },
@@ -89,6 +94,7 @@ export const EFFECT_PRESETS: Record<EffectPresetId, { name: string; detail: stri
     tracks: {
       drums: { tone: -75, low: -45, drive: 60, width: 0 },
       bass: { tone: -50, low: -30, drive: 40, width: 0 },
+      chords: { tone: -70, low: -50, drive: 45, width: 0 },
       melody: { tone: -70, low: -50, drive: 45, width: 0 },
       recording: { tone: -60, low: -70, drive: 40, width: 0 },
     },

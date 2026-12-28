@@ -1,7 +1,7 @@
 /* 音程モード。拾っている行ははっきり、途切れたあとは薄く光らせる */
-.panel.melody .body .row[data-lit] .cell, .panel.melody .row[data-lit] .label { border-bottom-color: var(--play); background: color-mix(in srgb, var(--play) 22%, var(--panel)); color: var(--text); }
-.panel.melody .body .row[data-lit="live"] .cell, .panel.melody .row[data-lit="live"] .label { background: color-mix(in srgb, var(--play) 60%, var(--panel)); color: var(--on-accent); }
-.panel.melody .row[data-lit="live"] .label small { color: var(--on-accent); }
+.panel.melody .body .row[data-lit] .cell.cell.cell, .panel.melody .row[data-lit] .label { border-bottom-color: var(--play); background: color-mix(in srgb, var(--play) 22%, var(--panel)); color: var(--text); }
+.panel.melody .body .row[data-lit="live"] .cell.cell.cell, .panel.melody .row[data-lit="live"] .label { background: color-mix(in srgb, var(--play) 60%, var(--panel)); color: var(--on-accent); }
+.panel.melody .row[data-lit="live"] .label > span { color: var(--on-accent); }
 .pick-toggle { flex: none; padding: 1px 8px; font-size: 13px; white-space: nowrap; }
 .panel-head .pick-toggle[aria-pressed="true"] { border-color: var(--play); background: var(--play); color: var(--on-accent); font-weight: bold; }
 

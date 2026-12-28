@@ -1,38 +1,34 @@
 /* app.css より先に読まれるので、上書きする指定は .panel.drums などで強くする */
 .panel.drums .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 18px; }
-.panel.drums .body { display: grid; grid-auto-rows: clamp(24px, 3.4dvh, 34px); }
-.panel.drums .cells { grid-template-rows: 100%; }
-.panel.drums .cells .cell { height: auto; min-height: 0; }
-.panel.drums[data-mini] .body { grid-auto-rows: 5px; }
+.panel.drums:not([data-mini]) { --row-h: clamp(24px, 3.4dvh, 34px); }
 .panel.drums[data-mini] .cell[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--panel); }
 @media (pointer: coarse) {
-  .panel.drums:not([data-mini]) .body:not([data-moving]) { grid-auto-rows: 32px; }
+  .panel.drums:not([data-mini]) { --row-h: 32px; }
 }
 
-/* 左の音の名前。上に重ねた透明な選択欄で、音やキットを変える */
-.drum-name, .drum-slot { position: relative; }
-.drum-name select, .drum-slot select { position: absolute; inset: -4px 0; width: 100%; height: calc(100% + 8px); padding: 0; opacity: 0; cursor: pointer; }
-/* 透明な欄の外枠の代わりに、字のほうに出す */
-.drum-name:has(select:focus-visible), .drum-slot:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
-.drum-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* 左のスロットの番号。上に重ねた透明な選択欄で変える */
+.drum-slot { position: relative; display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1px solid var(--beat); border-radius: 4px; font-size: 11px; line-height: 1; }
+.drum-slot[data-first="false"] { border-color: var(--text); background: var(--text); color: var(--on-accent); font-weight: bold; }
+.drum-slot select { position: absolute; inset: -4px 0; width: 100%; height: calc(100% + 8px); padding: 0; opacity: 0; cursor: pointer; }
+/* 透明な欄の外枠の代わりに、番号のほうに出す */
+.drum-slot:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.panel.drums .drum-name { padding: 0; border: 0; background: none; font-size: inherit; }
+.panel.drums .drum-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.drum-sounds { max-height: 60dvh; margin-bottom: 14px; overflow-y: auto; }
+.drum-sounds h3 { margin: 10px 0 4px; font-size: 14px; }
+.small-dialog .drum-sounds button { margin: 0 6px 6px 0; }
+.small-dialog .drum-sounds button[aria-pressed="true"] { border-color: var(--drum); background: var(--drum); color: var(--on-accent); font-weight: bold; }
 .panel.drums .drum-remove { margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 20px; }
 .panel.drums .drum-remove:hover { color: var(--text); }
 .panel.drums .drum-remove:focus-visible { outline-offset: -3px; }
 
-.kit-number { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; border-radius: 4px; background: var(--drum); color: var(--on-accent); font-size: 11px; font-weight: bold; line-height: 1; }
+.kit-number { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; border-radius: 4px; background: var(--text); color: var(--on-accent); font-size: 11px; font-weight: bold; line-height: 1; }
 .kit-slots { display: flex; align-items: center; gap: 4px 8px; font-size: 13px; white-space: nowrap; }
 .kit-slots label { display: inline-flex; align-items: center; gap: 4px; }
 .panel-head .kit-slots button { padding: 1px 8px; font-size: 13px; }
+.panel-head .kit-slots .kit-remove { padding: 1px 4px; border: 0; background: none; color: var(--muted); }
 
 .fold-foot { flex: none; padding: 4px 0 2px; }
 .drum-add { padding: 3px 10px; border-style: dashed; background: none; color: var(--muted); font-size: 13px; }
 .drum-add:hover { color: var(--text); }
 .drum-add option, .drum-add optgroup { background: var(--control); color: var(--text); }
-
-.drum-confirm { box-sizing: border-box; width: min(24rem, calc(100vw - 24px)); padding: 0; border: 1px solid var(--beat); border-radius: 10px; background: var(--panel); color: var(--text); }
-.drum-confirm::backdrop { background: rgb(0 0 0 / 0.6); }
-.drum-confirm > div { padding: 16px; }
-.drum-confirm h2 { margin: 0; font-size: 16px; }
-.drum-confirm p { margin: 8px 0 14px; font-size: 14px; }
-.drum-confirm button { min-height: 40px; margin-right: 8px; }
-.drum-confirm .danger { border-color: var(--danger); color: var(--danger-text); }

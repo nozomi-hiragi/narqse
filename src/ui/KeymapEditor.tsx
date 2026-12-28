@@ -13,7 +13,7 @@ import {
 import { createPlayer } from "../live/player";
 import { drumOf, KEY_SETS, MY_CHORD_BASE, PLAY_KIND_NAMES, PLAY_KINDS, type PlayKind } from "../live/playKind";
 import { KeymapKeys, KeymapNotes, type KeyInfo, type KeymapViewProps } from "./KeymapBoard";
-import { editorStore, notePart, playKindStore } from "./layoutState";
+import { sectionStore, notePart, playKindStore } from "./layoutState";
 import { useStore } from "./store";
 import { runUiAction } from "./uiActions";
 import { chordStore, useChords } from "./useChords";
@@ -110,7 +110,7 @@ function KindEditor({ engine, cancelRef, playKind }: EditorProps & { playKind: P
       // 記録しないので、曲と置き場所は使わない
       getSong: () => EXAMPLE_SONG,
       isRecording: () => false,
-      getPart: () => notePart(editorStore.get()),
+      getPart: () => notePart(sectionStore.get()),
       place: () => {},
       onChange: () => {},
     }),
@@ -159,7 +159,7 @@ function KindEditor({ engine, cancelRef, playKind }: EditorProps & { playKind: P
     }
     const chord = playKind === "chord" ? chordOf(slot) : null;
     const pitches = playKind === "note" ? [KEY_PITCHES[slot]!] : chord ? chordPitches(chord) : [];
-    for (const pitch of pitches) engine.previewNote(pitch, notePart(editorStore.get()));
+    for (const pitch of pitches) engine.previewNote(pitch, notePart(sectionStore.get()));
   };
 
   /** 選んでいるときに押したShift。Shift+Tabに使うことがあるので、単独で離したときに置く。 */

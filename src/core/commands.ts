@@ -27,6 +27,7 @@ import {
   drumKitSchema,
   drumRowIdSchema,
   drumSoundSchema,
+  keyNameSchema,
   kitSlotSchema,
   lengthSchema,
   melodySoundSchema,
@@ -34,6 +35,9 @@ import {
   notePartSchema,
   patternIdSchema,
   pitchSchema,
+  SCALES,
+  SCALE_NAMES,
+  scaleSchema,
   songSteps,
   sortNotes,
   stepSchema,
@@ -44,6 +48,7 @@ import {
   type DrumHits,
   type KitSlot,
   type Note,
+  type Pattern,
   type PatternId,
   type Song,
 } from "./song";
@@ -53,7 +58,8 @@ import {
 import {
   EFFECT_PRESETS, EFFECT_PRESET_IDS, SPACE_NAMES, SPACES, amountSchema, balanceSchema, spaceSchema,
 } from "./effects";
-import { cutChords } from "./chordLane";
+import { cutChords, namedChords } from "./chordLane";
+import { putKey, withMajorRoot } from "./keys";
 import {
   addDrumRow, applyRhythm, changeDrumRow, countAllHits, countHits, firstSlot, kitSlots, mapHits, removeDrumRow, removeKit, rowForSound,
   setKit, tidyHits,
@@ -88,7 +94,7 @@ function define<S extends z.ZodType>(
   };
 }
 
-const pitch = pitchSchema.describe("音の高さ。C1（いちばん低いド）から C8（いちばん高いド）までの半音。中央のドは C4。ふつうの曲は C3〜C6 あたりを使う。C=ド、D=レ、E=ミ。黒鍵は C#4 のようにシャープで書く（Db4 は使えない）");
+const pitch = pitchSchema.describe("音の高さ。C0（いちばん低いド）から G9（いちばん高いソ）までの半音。中央のドは C4。ふつうの曲は C3〜C6 あたりを使う。C=ド、D=レ、E=ミ。黒鍵は C#4 のようにシャープで書く（Db4 は使えない）");
 const step = stepSchema.describe(
   `位置。16分音符を1ステップとして0始まり。4ステップで1拍、16ステップで1小節。使えるのは 0〜（get_song の totalSteps - 1）で、最大は${MAX_STEPS - 1}`,
 );
@@ -131,6 +137,10 @@ function resizePattern(song: Song, bars: Bars, fill: "repeat" | "empty"): Song {
     drums: mapHits(song.drums, (steps) =>
       offsets.flatMap((offset) => steps.map((step) => step + offset)).filter((step) => step < to),
     ),
+    // キーが1つなら、のばした所へもそのまま続く
+    keys: (song.keys.length > 1 ? offsets : [0])
+      .flatMap((offset) => song.keys.map((key) => ({ ...key, start: key.start + offset })))
+      .filter((key) => key.start < to),
     chords: cutChords(offsets.flatMap((offset) => song.chords.map((c) => ({ ...c, start: c.start + offset }))), to),
     melody: resize(song.melody),
     bass: resize(song.bass),
@@ -197,7 +207,7 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、音の加工と響きの場所（effects）が分かる。kits は番号を付けて登録したドラムのキット、drumRows はドラムの行（上から順。id、音の種類 sound、キットの番号 slot）で、どちらもどのパターンでも同じ。drums は行のIDごとの、鳴らすステップ。chords はコードの段で、メロディの音色で一緒に鳴る。song の drums、chords、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、音の加工と響きの場所（effects）が分かる。kits は番号を付けて登録したドラムのキット、drumRows はドラムの行（上から順。id、音の種類 sound、キットの番号 slot）で、どちらもどのパターンでも同じ。drums は行のIDごとの、鳴らすステップ。keys はキーで、start から次のキーの手前まで続く。chords はコードの段で、メロディの音色で一緒に鳴る。コードは長調で数えた番号（degree。短調のキーでは、半音3つ上の長調で数える）で覚えていて、name と pitches は今のキーでの名前と高さ。song の drums、keys、chords、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();
@@ -207,10 +217,11 @@ export function createCommands({
           ...(isArranged(song) && { pattern: song.recording.pattern ?? "A" }),
         };
         const { patternId: selectedPattern, patternName: _, otherPatterns: __, arrangement, ...rest } = song;
+        const named = <P extends Pick<Pattern, "keys" | "chords">>(pattern: P) => ({ ...pattern, chords: namedChords(pattern) });
         return {
-          song: { ...rest, recording },
+          song: { ...named(rest), recording },
           totalSteps: songSteps(song),
-          patterns: allPatterns(song),
+          patterns: allPatterns(song).map(named),
           selectedPattern,
           arrangement,
         };
@@ -377,7 +388,7 @@ export function createCommands({
         return { changed, melody: song.melody.length, bass: song.bass.length, drums: countAllHits(song.drums) };
       },
     ),
-    define("clear_song", "選んでいるパターンの音符（メロディとベース）とコードの段、ドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ドラムの行、ほかのパターンは残る。undo で戻せる。", none, () => ({
+    define("clear_song", "選んでいるパターンの音符（メロディとベース）とコードの段、ドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、キー、ドラムの行、ほかのパターンは残る。undo で戻せる。", none, () => ({
       changed: apply((song) => ({
         ...song,
         drums: {},
@@ -401,7 +412,7 @@ export function createCommands({
     ),
     define(
       "set_volume",
-      "音量を変える。target は master（全体）、drums（ドラム）、melody（メロディ）、bass（ベース）、recording（声の録音）。volume は0（無音）〜100の整数。",
+      "音量を変える。target は master（全体）、drums（ドラム）、chords（コード）、melody（メロディ）、bass（ベース）、recording（声の録音）。volume は0（無音）〜100の整数。",
       z.strictObject({
         target: volumeTargetSchema.describe("音量を変える対象"),
         volume: volumeSchema.describe("音量（0〜100）"),
@@ -415,9 +426,9 @@ export function createCommands({
     ),
     define(
       "set_mixer",
-      "ドラム、ベース、メロディ、声の録音ごとのミキサー設定を変える。変えたい項目だけ渡す。mute=ミュート、solo=ソロ（どれかがソロなら、ソロの列だけ鳴る。mute が優先）、pan=左右（-100で左、0で中央、100で右）、reverb=響き（0〜100）、delay=やまびこ（0〜100）。音量は set_volume を使う。今の値は get_song の mixer で分かる。undo で戻せる。",
+      "ドラム、コード、メロディ、ベース、声の録音ごとのミキサー設定を変える。変えたい項目だけ渡す。mute=ミュート、solo=ソロ（どれかがソロなら、ソロの列だけ鳴る。mute が優先）、pan=左右（-100で左、0で中央、100で右）、reverb=響き（0〜100）、delay=やまびこ（0〜100）。音量は set_volume を使う。今の値は get_song の mixer で分かる。undo で戻せる。",
       z.strictObject({
-        track: mixTrackSchema.describe("変える列。drums=ドラム、bass=ベース、melody=メロディ、recording=声の録音"),
+        track: mixTrackSchema.describe("変える列。drums=ドラム、chords=コード、melody=メロディ、bass=ベース、recording=声の録音"),
         mute: z.boolean().optional().describe("true でミュート"),
         solo: z.boolean().optional().describe("true でソロ"),
         pan: panSchema.optional().describe("左右（-100〜100）"),
@@ -443,9 +454,9 @@ export function createCommands({
     ),
     define(
       "set_effects",
-      "ドラム、ベース、メロディ、声の録音ごとの音の加工を変える。変えたい項目だけ渡す。tone=明るさ（-100でこもる、0でそのまま、100ではっきり）、low=低音（-100で少なく、0でそのまま、100で多く）、drive=迫力（0〜100。太く、少しざらついた音）、width=広がり（0〜100。左右に広げる）。左右の位置、響き、やまびこは set_mixer を使う。今の値は get_song の effects で分かる。undo で戻せる。",
+      "ドラム、コード、メロディ、ベース、声の録音ごとの音の加工を変える。変えたい項目だけ渡す。tone=明るさ（-100でこもる、0でそのまま、100ではっきり）、low=低音（-100で少なく、0でそのまま、100で多く）、drive=迫力（0〜100。太く、少しざらついた音）、width=広がり（0〜100。左右に広げる）。左右の位置、響き、やまびこは set_mixer を使う。今の値は get_song の effects で分かる。undo で戻せる。",
       z.strictObject({
-        track: mixTrackSchema.describe("変える列。drums=ドラム、bass=ベース、melody=メロディ、recording=声の録音"),
+        track: mixTrackSchema.describe("変える列。drums=ドラム、chords=コード、melody=メロディ、bass=ベース、recording=声の録音"),
         tone: balanceSchema.optional().describe("明るさ（-100〜100、0でそのまま）"),
         low: balanceSchema.optional().describe("低音の量（-100〜100、0でそのまま）"),
         drive: amountSchema.optional().describe("迫力（0〜100、0でかけない）"),
@@ -472,7 +483,7 @@ export function createCommands({
     ),
     define(
       "apply_effect_preset",
-      `4つの列の音の加工（tone、low、drive、width）を、おまかせの設定にまとめて置き換える。響きの場所（space）とミキサーは変えない。undo 1回で戻せる。preset は ${EFFECT_PRESET_IDS.map((id) => `${id}=${EFFECT_PRESETS[id].name}（${EFFECT_PRESETS[id].detail}）`).join("、")}。`,
+      `5つの列の音の加工（tone、low、drive、width）を、おまかせの設定にまとめて置き換える。響きの場所（space）とミキサーは変えない。undo 1回で戻せる。preset は ${EFFECT_PRESET_IDS.map((id) => `${id}=${EFFECT_PRESETS[id].name}（${EFFECT_PRESETS[id].detail}）`).join("、")}。`,
       z.strictObject({ preset: z.enum(EFFECT_PRESET_IDS).describe("おまかせの設定の名前") }),
       ({ preset }) => ({
         changed: apply((song) => ({ ...song, effects: { ...song.effects, ...EFFECT_PRESETS[preset].tracks } })),
@@ -499,7 +510,7 @@ export function createCommands({
     ),
     define(
       "set_bars",
-      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符とコードは消え、またぐ音符とコードは曲の終わりで切れる。録音は残る。undo で戻せる。",
+      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符とコードとキーは消え、またぐ音符とコードは曲の終わりで切れる。録音は残る。undo で戻せる。",
       z.strictObject({
         bars: barsSchema.describe("曲の長さ（小節数）。1小節は16ステップ"),
         fill: z
@@ -566,27 +577,63 @@ export function createCommands({
     ),
     define(
       "apply_progression",
-      `名前のあるコード進行を、キーを選んで入れる。to が melody（省略時）なら和音の音符としてメロディに、chords ならコードの段に入る（今の段の中身は置き換わる）。コードの長さは進行ごとに決まっていて、多くは1つ1小節。1回ぶんがパターンに入らなければ、パターンを4か8小節に伸ばし、伸ばした所は今の中身をくり返して埋める。8小節より長い進行は、最初の8小節だけ入る（cut が true）。パターンが余れば頭からくり返す。undo 1回で戻せる。progression は ${SHINKO.map(({ id, name }) => `${id}=${name}`).join("、")}。`,
+      `名前のあるコード進行を、曲のキー（get_song の keys）で入れる。to が melody（省略時）なら和音の音符としてメロディに、chords ならコードの段に入る（今の段の中身は置き換わる）。コードの長さは進行ごとに決まっていて、多くは1つ1小節。1回ぶんがパターンに入らなければ、パターンを4か8小節に伸ばし、伸ばした所は今の中身をくり返して埋める。8小節より長い進行は、最初の8小節だけ入る（cut が true）。パターンが余れば頭からくり返す。undo 1回で戻せる。progression は ${SHINKO.map(({ id, name }) => `${id}=${name}`).join("、")}。`,
       z.strictObject({
         progression: z.enum(SHINKO_IDS).describe("コード進行のID"),
-        key: z.enum(KEY_NAMES).optional().describe("長調のキーの主音（省略時は C）。短調の曲では、主音の半音3つ上を選ぶ（Am なら C）"),
+        key: keyNameSchema.optional().describe("別のキーで入れるときの、長調の主音（省略時は曲のキー）。短調の曲では、主音の半音3つ上を選ぶ（Am なら C）。to が chords なら、曲の頭のキーもこれに変わる"),
         to: z.enum(["melody", "chords"]).optional().describe("入れる所。melody=メロディ（省略時）、chords=コードの段"),
         mode: z
           .enum(["add", "replace"])
           .optional()
           .describe("to が melody のときだけ使う。add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
       }),
-      ({ progression: id, key = "C", to = "melody", mode = "add" }) => {
+      ({ progression: id, key, to = "melody", mode = "add" }) => {
         const progression = findShinko(id)!;
         const changed = apply((song) => {
           const bars = barsForShinko(progression, song.bars);
           const resized = resizePattern(song, bars, "repeat");
-          if (to === "chords") return { ...resized, chords: shinkoBlocks(progression, KEY_NAMES.indexOf(key), bars) };
-          const chords = shinkoNotes(progression, KEY_NAMES.indexOf(key), bars);
+          const [first, ...later] = resized.keys;
+          const moved = key ? withMajorRoot(first!, KEY_NAMES.indexOf(key)) : first!;
+          if (to === "chords") return { ...resized, keys: [moved, ...later], chords: shinkoBlocks(progression, bars) };
+          const chords = shinkoNotes(progression, key ? [moved] : resized.keys, bars);
           return { ...resized, melody: mode === "add" ? addChordNotes(resized.melody, chords) : chords };
         });
         const { bars } = history.getSong();
         return { changed, bars, cut: shinkoSteps(progression) > bars * STEPS_PER_BAR };
+      },
+    ),
+    define(
+      "set_key",
+      `選んでいるパターンのキーを決める。start から、次にキーを入れた所の手前まで続くので、途中に入れると転調になる。その間のコードの段は、名前と音が新しいキーに変わる。置いてある音符（メロディとベース）は動かない。undo で戻せる。scale は ${SCALES.map((s) => `${s}=${SCALE_NAMES[s]}`).join("、")}。`,
+      z.strictObject({
+        key: keyNameSchema.describe("主音。黒鍵は C# のようにシャープで書く"),
+        scale: scaleSchema.describe("スケールの種類"),
+        start: step.optional().describe("キーが始まるステップ。省略時は 0（曲の頭）"),
+      }),
+      ({ key, scale, start = 0 }) => {
+        checkRange("set_key", start + 1);
+        return {
+          changed: apply((song) => {
+            const old = song.keys.find((each) => each.start === start);
+            if (old?.key === key && old.scale === scale) return song;
+            return { ...song, keys: putKey(song.keys, { start, key, scale }) };
+          }),
+        };
+      },
+    ),
+    define(
+      "remove_key",
+      "途中に入れたキー（転調）を消す。そこからは、1つ前のキーが続く。曲の頭のキーは消せない。undo で戻せる。",
+      z.strictObject({ start: step.describe("消すキーが始まるステップ") }),
+      ({ start }) => {
+        if (start === 0) throw new CommandError("曲の頭のキーは消せません。set_key で変えてください");
+        return {
+          changed: apply((song) =>
+            song.keys.some((each) => each.start === start)
+              ? { ...song, keys: song.keys.filter((each) => each.start !== start) }
+              : song,
+          ),
+        };
       },
     ),
     define("clear_chords", "選んでいるパターンのコードの段を空にする。undo で戻せる。", none, () => ({

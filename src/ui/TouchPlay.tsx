@@ -5,7 +5,7 @@ import type { Engine } from "../core/types";
 import { getLiveInput } from "../live/liveInput";
 import { createScreenLock, preventGestures } from "../touch/guard";
 import type { Act } from "./App";
-import { editorStore, notePart, recordingStore } from "./layoutState";
+import { sectionStore, notePart, recordingStore } from "./layoutState";
 import { useStore } from "./store";
 import { ChordDialog } from "./ChordDialog";
 import { ChordViewSwitch, PickedName, PickerButtons, SavePickDialog } from "./ChordPicker";
@@ -39,7 +39,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
   const layout = useStore(layoutStore);
   const slide = useStore(slideStore);
   const turn = useStore(turnStore);
-  const part = notePart(useStore(editorStore));
+  const part = notePart(useStore(sectionStore));
   const recording = useStore(recordingStore);
   const through = useThrough(engine, song);
   const [panel, setPanel] = useState<"sizes" | "chords" | "settings" | null>(null);

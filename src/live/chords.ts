@@ -1,13 +1,8 @@
+import { CHORD_INTERVALS, CHORD_TYPES, type ChordType } from "../core/chordTypes";
 import { PITCHES, pitchMidi, type Pitch } from "../core/song";
 import { KEY_CHORDS, MY_CHORD_BASE, MY_CHORDS } from "./playKind";
 
-/** コードの種類。 */
-export const CHORD_TYPES = [
-  "major", "minor", "7", "maj7", "m7", "sus4", "sus2", "dim", "m7b5", "aug", "6", "add9",
-  "5", "m6", "madd9", "69", "m69", "dim7", "mMaj7", "augMaj7", "7sus4", "9", "maj9", "m9", "mMaj9", "9sus4",
-  "11", "m11", "maj7#11", "13", "maj13", "m13", "7b5", "aug7", "7b9", "7#9", "7#11", "7b13",
-] as const;
-export type ChordType = (typeof CHORD_TYPES)[number];
+export { CHORD_TYPES, type ChordType };
 
 /** 「全部のコード」で最初に出す種類と、「もっと見る」の種類（近いものを隣に）。 */
 export const COMMON_TYPES: readonly ChordType[] = ["major", "minor", "7", "maj7", "m7", "sus4", "dim", "aug", "add9", "6"];
@@ -96,47 +91,6 @@ export const CHORD_TYPE_NAMES: Record<ChordType, string> = {
   "7b13": "フラットサーティーン（切なく進む）",
 };
 
-const INTERVALS: Record<ChordType, readonly number[]> = {
-  major: [0, 4, 7],
-  minor: [0, 3, 7],
-  "7": [0, 4, 7, 10],
-  maj7: [0, 4, 7, 11],
-  m7: [0, 3, 7, 10],
-  sus4: [0, 5, 7],
-  sus2: [0, 2, 7],
-  dim: [0, 3, 6],
-  m7b5: [0, 3, 6, 10],
-  aug: [0, 4, 8],
-  "6": [0, 4, 7, 9],
-  add9: [0, 4, 7, 14],
-  "5": [0, 7],
-  m6: [0, 3, 7, 9],
-  madd9: [0, 3, 7, 14],
-  "69": [0, 4, 7, 9, 14],
-  m69: [0, 3, 7, 9, 14],
-  dim7: [0, 3, 6, 9],
-  mMaj7: [0, 3, 7, 11],
-  augMaj7: [0, 4, 8, 11],
-  "7sus4": [0, 5, 7, 10],
-  "9": [0, 4, 7, 10, 14],
-  maj9: [0, 4, 7, 11, 14],
-  m9: [0, 3, 7, 10, 14],
-  mMaj9: [0, 3, 7, 11, 14],
-  "9sus4": [0, 5, 7, 10, 14],
-  "11": [0, 4, 7, 10, 14, 17],
-  m11: [0, 3, 7, 10, 14, 17],
-  "maj7#11": [0, 4, 7, 11, 18],
-  "13": [0, 4, 10, 14, 21],
-  maj13: [0, 4, 11, 14, 21],
-  m13: [0, 3, 10, 14, 21],
-  "7b5": [0, 4, 6, 10],
-  aug7: [0, 4, 8, 10],
-  "7b9": [0, 4, 7, 10, 13],
-  "7#9": [0, 4, 7, 10, 15],
-  "7#11": [0, 4, 7, 10, 18],
-  "7b13": [0, 4, 7, 10, 20],
-};
-
 const SUFFIXES: Record<ChordType, string> = {
   major: "", minor: "m", "7": "7", maj7: "maj7", m7: "m7", sus4: "sus4", sus2: "sus2",
   dim: "dim", m7b5: "m7-5", aug: "aug", "6": "6", add9: "add9",
@@ -191,7 +145,7 @@ function symbol(root: number, type: ChordType, bass: number, key?: ChordKey): st
   const base = `${name}${SUFFIXES[type]}`;
   if (bass === root) return base;
   // オンコードの低い音は、和音にない音のこともある
-  const interval = INTERVALS[type].find((step) => mod(root + step, 12) === bass);
+  const interval = CHORD_INTERVALS[type].find((step) => mod(root + step, 12) === bass);
   const letter = LETTERS.indexOf(name.charAt(0) as (typeof LETTERS)[number]);
   const spelled = interval === undefined ? null : spellAs(bass, letter + LETTER_STEPS[interval]!);
   return `${base}/${(key && scaleName(bass, key)) ?? spelled ?? rootName(bass, null)}`;
@@ -268,6 +222,10 @@ export function chordNameByDegree(chord: DegreeChord, keyRoot: number): string {
   return !bass || degreePitch(bass, keyRoot) === degreePitch(chord, keyRoot) ? base : `${base}/${degreeName(bass, keyRoot)}`;
 }
 
+/** キーの短い名前（「C」「Am」）。短調の文字は、同じ音を使う長調の6番目として書き、コードの名前とそろえる。 */
+export const keyLabel = (root: number, minor: boolean): string =>
+  minor ? `${degreeName({ degree: 6 }, mod(root + 3, 12))}m` : degreeName({ degree: 1 }, root);
+
 /** 番号（playKind.ts のコードの番号）のコード。空きならnull。 */
 export function chordAt(book: ChordBook, slot: number): Chord | null {
   if (slot >= 0 && slot < KEY_CHORDS) return keyChords(book.key)[slot] ?? null;
@@ -276,13 +234,13 @@ export function chordAt(book: ChordBook, slot: number): Chord | null {
 
 const LOWEST = pitchMidi(PITCHES[0]!);
 
-/** 鳴らす音。低い順で、重なりなし。使える音（C1〜C8）の外は除く。 */
+/** 鳴らす音。低い順で、重なりなし。使える音（C0〜G9）の外は除く。 */
 export function chordPitches(chord: Chord): Pitch[] {
   let numbers: number[];
   if ("pitches" in chord) numbers = chord.pitches.map(pitchMidi);
   else {
     const base = (chord.octave + 1) * 12 + chord.root;
-    const notes = INTERVALS[chord.type].map((step) => base + step).sort((a, b) => a - b);
+    const notes = CHORD_INTERVALS[chord.type].map((step) => base + step).sort((a, b) => a - b);
     for (let turn = 0; turn < Math.min(chord.inversion, notes.length - 1); turn++) notes.push(notes.shift()! + 12);
     if (chord.bass !== undefined) notes.unshift(notes[0]! - (mod(notes[0]! - chord.bass, 12) || 12));
     numbers = notes;
@@ -298,7 +256,7 @@ function freeName(pitches: readonly Pitch[], key?: ChordKey): string {
   // 同じ音の組が2つの名前を持つとき（C6とAm7など）は、一番低い音をルートにする
   for (const root of classes) {
     const type = CHORD_TYPES.find((each) => {
-      const wanted = new Set(INTERVALS[each].map((step) => (root + step) % 12));
+      const wanted = new Set(CHORD_INTERVALS[each].map((step) => (root + step) % 12));
       return wanted.size === classes.length && classes.every((pc) => wanted.has(pc));
     });
     if (type) return symbol(root, type, bass, key);

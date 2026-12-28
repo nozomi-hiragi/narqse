@@ -145,7 +145,7 @@ describe("書き出しの長さ", () => {
   const arranged: Song = {
     ...EXAMPLE_SONG,
     tempo: 120,
-    otherPatterns: [{ id: "B", name: "", bars: 4, drums: {}, chords: [], melody: [], bass: [] }],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: {}, keys: EXAMPLE_SONG.keys, chords: [], melody: [], bass: [] }],
     arrangement: ["A", "B", "A"],
   };
 

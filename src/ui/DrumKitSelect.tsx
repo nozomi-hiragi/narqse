@@ -1,5 +1,5 @@
 import { firstSlot, kitSlots } from "../core/drumRows";
-import { DRUM_KITS, DRUM_KIT_NAMES, KIT_SLOTS, type KitSlot, type Song } from "../core/song";
+import { DRUM_KITS, DRUM_KIT_NAMES, KIT_SLOTS, type DrumKit, type KitSlot, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { blurOnMouse } from "./blur";
@@ -16,46 +16,56 @@ export function DrumKitSelect({ song, engine, act }: Props) {
   };
   return (
     <label className="control">
-      <span>{kitSlots(song).length > 1 ? `キット${slot}` : "音色"}</span>
+      <span>{kitSlots(song).length > 1 ? `スロット${slot}` : "音色"}</span>
       <select value={song.kits[slot]} onChange={(event) => void choose(event.target.value)}>{kitOptions}</select>
     </label>
   );
 }
 
-/** 番号を付けて登録したキット。替えると、その番号の行の音がまとめて変わる。 */
+/** 番号を付けたスロットに入れたキット。替えると、その番号の行の音がまとめて変わる。 */
 export function DrumKitSlots({ song, engine, act }: Props) {
   const slots = kitSlots(song);
   const free = KIT_SLOTS.find((slot) => !slots.includes(slot));
-  const change = async (slot: KitSlot, value: string) => {
-    if (value === "remove") {
-      await act("remove_drum_kit", { slot });
-      return;
-    }
-    const kit = DRUM_KITS.find((each) => each === value);
-    if (kit && (await act("set_drum_kit", { kit, slot }))) engine.previewDrum("snare", kit);
+  const last = slots.at(-1)!;
+  const change = async (slot: KitSlot, kit: DrumKit) => {
+    if (await act("set_drum_kit", { kit, slot })) engine.previewDrum("snare", kit);
   };
   return (
-    <div className="kit-slots" role="group" aria-label="キット">
-      <span>キット</span>
+    <div className="kit-slots" role="group" aria-label="キットのスロット">
+      <span>スロット</span>
       {slots.map((slot) => (
         <label key={slot} data-hint={`${slot}番を使う行の音が、まとめて変わります。打った場所はそのままです。`}>
           <b className="kit-number">{slot}</b>
-          <select aria-label={`キット${slot}`} value={song.kits[slot]} onChange={(event) => void change(slot, event.target.value)}>
+          <select aria-label={`スロット${slot}のキット`} value={song.kits[slot]} onChange={(event) => void change(slot, event.target.value as DrumKit)}>
             {kitOptions}
-            {slots.length > 1 && <option value="remove">この番号を外す</option>}
           </select>
         </label>
       ))}
+      {slots.length > 1 && (
+        <button
+          type="button"
+          className="kit-remove"
+          aria-label={`スロット${last}を削除`}
+          title={`スロット${last}を削除`}
+          data-hint={`スロット${last}を外します。使っていた行は${slots[0]}番に移ります。`}
+          onClick={(event) => {
+            blurOnMouse(event);
+            void act("remove_drum_kit", { slot: last });
+          }}
+        >
+          ×
+        </button>
+      )}
       {free !== undefined && (
         <button
           type="button"
-          aria-label="キットを足す"
-          data-hint="キットを足すと、行の名前の横の番号で、行ごとに選べます。"
+          aria-label="スロットを増やす"
+          title="スロットを増やす"
+          data-hint="スロットを増やすと、行の名前の左の番号で、行ごとにキットを選べます。"
           onClick={(event) => {
             blurOnMouse(event);
             // まだ使っていないキットを先に出す
-            const kit = DRUM_KITS.find((each) => !slots.some((slot) => song.kits[slot] === each)) ?? "standard";
-            void change(free, kit);
+            void change(free, DRUM_KITS.find((each) => !slots.some((slot) => song.kits[slot] === each)) ?? "standard");
           }}
         >
           ＋

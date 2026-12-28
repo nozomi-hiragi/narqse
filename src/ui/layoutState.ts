@@ -16,26 +16,21 @@ export const panelStore = createStore<Panel | "none">(lowAtStart ? "none" : "key
 );
 
 /** 打ち込み画面の段。いつも、どれか1つだけが開いている。 */
-export type Section = "drums" | "chords" | "melody";
-/** 開いている段。音符の段は、メロディとベースのどちらを打ち込むかまで分ける。 */
-export type Editor = "drums" | "chords" | NotePart;
-export const editorStore = createStore<Editor>("drums");
+export type Section = "drums" | "chords" | NotePart;
+/** 開いている段。ほかの段は縮む。 */
+export const sectionStore = createStore<Section>("drums");
 
-// 音符の段を閉じている間も、メロディとベースのどちらだったかを覚えておく
+export const isNoteSection = (section: Section): section is NotePart => section === "melody" || section === "bass";
+
+// ドラムやコードを開いている間も、メロディとベースのどちらだったかを覚えておく
 let lastNotePart: NotePart = "melody";
-editorStore.subscribe(() => {
-  const editor = editorStore.get();
-  if (editor === "melody" || editor === "bass") lastNotePart = editor;
+sectionStore.subscribe(() => {
+  const section = sectionStore.get();
+  if (isNoteSection(section)) lastNotePart = section;
 });
 
-export const sectionOf = (editor: Editor): Section => (editor === "bass" ? "melody" : editor);
-/** 音符を置く列。ほかの段を開いているときは、最後に選んだ列。 */
-export const notePart = (editor: Editor): NotePart => (editor === "melody" || editor === "bass" ? editor : lastNotePart);
-
-/** 段を開く。前に開いていた段は縮む。 */
-export function openSection(section: Section): void {
-  if (sectionOf(editorStore.get()) !== section) editorStore.set(section === "melody" ? lastNotePart : section);
-}
+/** 弾いた音や鼻歌を入れる段。ドラムかコードを開いているときは、最後に開いた方。 */
+export const notePart = (section: Section): NotePart => (isNoteSection(section) ? section : lastNotePart);
 
 /** 鍵盤の弾き方。単音、コード、ドラム。 */
 export const playKindStore = createStore<PlayKind>("note", "narqse:play-kind", (text) => PLAY_KINDS.find((kind) => kind === text) ?? null);

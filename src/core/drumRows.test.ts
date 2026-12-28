@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRhythmStore, nextRhythmName } from "../storage/rhythms";
-import { soundingMelody } from "./chordLane";
+import { chordLaneNotes, namedChords } from "./chordLane";
 import { callCommand, createCommands } from "./commands";
 import { applyRhythm, drumHits, drumRowNames, kitForSound, rhythmOf } from "./drumRows";
 import { createHistory } from "./history";
@@ -10,7 +10,7 @@ import { DRUM_SOUNDS, DRUMS_BY_ROLE, EXAMPLE_SONG, fillMissingSongFields, FIRST_
 const TWO: Song = {
   ...EXAMPLE_SONG,
   drums: { r1: [0], r2: [4] },
-  otherPatterns: [{ id: "B", name: "", bars: 2, drums: { r1: [2, 6] }, chords: [], melody: [], bass: [] }],
+  otherPatterns: [{ id: "B", name: "", bars: 2, drums: { r1: [2, 6] }, keys: EXAMPLE_SONG.keys, chords: [], melody: [], bass: [] }],
   arrangement: ["A", "B"],
 };
 
@@ -172,10 +172,10 @@ describe("コードの段", () => {
   it("apply_progression で入れると、メロディは変わらず、一緒に鳴る", async () => {
     const { call, song } = setup();
     await call("apply_progression", { progression: "p4536", to: "chords" });
-    expect(song().chords.map(({ name, start }) => [name, start])).toEqual([["F", 0], ["G", 16], ["Em", 32], ["Am", 48]]);
+    expect(namedChords(song()).map(({ name, start }) => [name, start])).toEqual([["F", 0], ["G", 16], ["Em", 32], ["Am", 48]]);
     expect(song().melody).toHaveLength(EXAMPLE_SONG.melody.length * 2);
     expect(songSchema.safeParse(song()).success).toBe(true);
-    expect(soundingMelody(song()).length).toBeGreaterThan(song().melody.length);
+    expect(chordLaneNotes(song()).length).toBeGreaterThan(4 * 2);
     // 長さを変えると、コードも切れる、くり返す
     await call("set_bars", { bars: 2 });
     expect(song().chords).toHaveLength(2);
@@ -183,12 +183,6 @@ describe("コードの段", () => {
     expect(song().chords).toHaveLength(8);
     await call("clear_chords");
     expect(song().chords).toEqual([]);
-  });
-
-  it("メロディと同じ高さで重なる音は、メロディだけを鳴らす", () => {
-    const melody = [{ pitch: "C4" as const, start: 4, length: 2 }];
-    const chords = [{ name: "C", pitches: ["C4" as const, "E4" as const], start: 0, length: 16 }];
-    expect(soundingMelody({ melody, chords })).toEqual([...melody, { pitch: "E4", start: 0, length: 16 }]);
   });
 });
 

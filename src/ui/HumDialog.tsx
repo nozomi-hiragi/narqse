@@ -6,7 +6,7 @@ import { HUM_SOUNDS, type HumSession, type HumSound } from "../hum/session";
 import type { Act } from "./App";
 import { HumReview } from "./HumReview";
 import { HumSing } from "./HumSing";
-import { editorStore, notePart } from "./layoutState";
+import { sectionStore, notePart } from "./layoutState";
 import { createStore, useStore } from "./store";
 import { useUiAction } from "./uiActions";
 import "./hum.css";
@@ -33,7 +33,7 @@ export function HumDialog(props: Props) {
   const [part, setPart] = useState<NotePart | null>(null);
 
   useUiAction("hum", () => {
-    setPart(notePart(editorStore.get()));
+    setPart(notePart(sectionStore.get()));
     dialogRef.current?.showModal();
   });
 

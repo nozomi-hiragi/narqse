@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
+import { NOTE_PARTS } from "../core/song";
 import type { AppProps } from "../core/types";
 import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
@@ -12,7 +13,7 @@ import { Header } from "./Header";
 import { MelodyGrid } from "./MelodyGrid";
 import { ChordLane } from "./ChordLane";
 import { useFoldMotion } from "./Fold";
-import { editorStore, notePart, panelStore, sectionOf, useShort } from "./layoutState";
+import { isNoteSection, panelStore, sectionStore, useShort } from "./layoutState";
 import { useStore } from "./store";
 import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
@@ -53,8 +54,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   );
   const short = useShort();
   const panel = useStore(panelStore);
-  const editor = useStore(editorStore);
-  const section = sectionOf(editor);
+  const section = useStore(sectionStore);
   useFoldMotion(section);
   // 高さがない画面では、打ち込みと下のパネルを一度に出せないので、開いた方を大きく出す
   const panelOnly = short && panel !== "none";
@@ -76,7 +76,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   const touch = useTouchMode();
   useUiAction("touch-play", touch.show);
   // マス目が見えなくなったら、音程モードのマイクも止める
-  const gridHidden = panelOnly || touch.open || section !== "melody";
+  const gridHidden = panelOnly || touch.open || !isNoteSection(section);
   useEffect(() => {
     if (gridHidden) pitch.stop();
   }, [gridHidden, pitch]);
@@ -124,16 +124,19 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
             <main className="editors">
               <DrumGrid song={song} open={section === "drums"} engine={engine} playing={playing} act={act} />
               <ChordLane song={song} open={section === "chords"} engine={engine} playing={playing} act={act} />
-              <MelodyGrid
-                song={song}
-                part={notePart(editor)}
-                open={section === "melody"}
-                engine={engine}
-                playing={playing}
-                act={act}
-                songKey={`${songId}:${song.patternId}`}
-                listener={pitch}
-              />
+              {NOTE_PARTS.map((part) => (
+                <MelodyGrid
+                  key={part}
+                  song={song}
+                  part={part}
+                  open={section === part}
+                  engine={engine}
+                  playing={playing}
+                  act={act}
+                  songKey={`${songId}:${song.patternId}`}
+                  listener={pitch}
+                />
+              ))}
               <Tour />
             </main>
           </>

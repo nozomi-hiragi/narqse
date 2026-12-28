@@ -79,7 +79,7 @@ export function RecordingPanel({ song, engine, recorder, act }: {
 
       {phase === "idle" && (
         <p>
-          {through && "録音は「このパターンをくり返す」のときだけできます。"}
+          {through && "録音は「並びを通して再生」を外しているときだけできます。"}
           {recording && isArranged(song) &&
             `パターン${recording.pattern ?? "A"}で録った録音です。通しで再生すると、${recording.pattern ?? "A"}の所で鳴ります。`}
           {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : `声などを曲の1周分（${song.bars}小節）録れます。`}

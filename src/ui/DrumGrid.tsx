@@ -1,11 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { countHits, drumRowNames, kitOfRow, kitSlots } from "../core/drumRows";
 import {
   DRUM_KIT_NAMES, DRUM_ROWS_MAX, DRUM_SHORT_NAMES, DRUMS_BY_ROLE, songSteps, type DrumKit, type DrumRow, type DrumSound, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
-import { blurOnMouse } from "./blur";
+import { ConfirmDialog, SmallDialog } from "./ConfirmDialog";
 import { DrumKitSlots } from "./DrumKitSelect";
 import { Fold, useLabelWidth } from "./Fold";
 import {
@@ -23,7 +23,8 @@ const soundOptions = DRUMS_BY_ROLE.map(({ role, name, sounds }) => (
 
 interface RowActions {
   toggle(row: DrumRow, kit: DrumKit, step: number, next: boolean): void;
-  setSound(row: DrumRow, kit: DrumKit, sound: string): void;
+  /** 音を選ぶ画面を出す。 */
+  pickSound(row: DrumRow): void;
   setSlot(row: DrumRow, slot: string): void;
   remove(row: DrumRow): void;
 }
@@ -45,21 +46,27 @@ const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pat
   return (
     <div className="row">
       <div className="label">
-        {/* 見えている字の上に、透明な選択欄を重ねる */}
-        <span className="drum-name" data-hint="押すと、この行の音を変えられます。打った場所はそのままです。">
-          {name}
-          <select aria-label={`${name}の音`} value={row.sound} onChange={(event) => actions.setSound(row, kit, event.target.value)}>
-            {soundOptions}
+        {/* 見えている番号の上に、透明な選択欄を重ねる */}
+        <span
+          className="drum-slot"
+          data-first={slots[0]![0] === String(row.slot)}
+          data-hint={slots.length > 1 ? "この行で使うスロットです。" : "上の「スロット」の＋で増やすと、行ごとに切り替えられます。"}
+        >
+          {row.slot}
+          <select aria-label={`${name}のスロット（${DRUM_KIT_NAMES[kit]}）`} value={row.slot} onChange={(event) => actions.setSlot(row, event.target.value)}>
+            {slots.map(([slot, id]) => <option key={slot} value={slot}>{slot} {DRUM_KIT_NAMES[id]}</option>)}
           </select>
         </span>
-        {slots.length > 1 && (
-          <span className="kit-number drum-slot" data-hint="この行で使うキットの番号です。">
-            {row.slot}
-            <select aria-label={`${name}のキット`} value={row.slot} onChange={(event) => actions.setSlot(row, event.target.value)}>
-              {slots.map(([slot, id]) => <option key={slot} value={slot}>{slot} {DRUM_KIT_NAMES[id]}</option>)}
-            </select>
-          </span>
-        )}
+        <button
+          type="button"
+          className="drum-name"
+          aria-label={`${name}の音を変える`}
+          aria-haspopup="dialog"
+          data-hint="押すと、この行の音を変えられます。打った場所はそのままです。"
+          onClick={() => actions.pickSound(row)}
+        >
+          {name}
+        </button>
         {removable && (
           <button type="button" className="drum-remove" aria-label={`${name}を削除`} onClick={() => actions.remove(row)}>×</button>
         )}
@@ -97,6 +104,8 @@ export function DrumGrid({ song, open, engine, playing, act }: {
   const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
   /** 消してよいかを聞いている行。 */
   const [asking, setAsking] = useState<DrumRow | null>(null);
+  /** 音を選んでいる行。 */
+  const [picking, setPicking] = useState<DrumRow | null>(null);
   useLabelWidth(scrollRef, open, `${[...names.values()].join()}|${kits}`);
 
   // 足した行は一番下に出るので、ドラムの中だけをそこまで動かす
@@ -113,9 +122,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
     async toggle(row, kit, step, next) {
       if ((await act("set_drum", { row: row.id, step, on: next })) && next) engine.previewDrum(row.sound, kit);
     },
-    async setSound(row, kit, sound) {
-      if (await act("change_drum_row", { row: row.id, sound })) engine.previewDrum(sound as DrumSound, kit);
-    },
+    pickSound: setPicking,
     async setSlot(row, value) {
       const slot = Number(value) as DrumRow["slot"];
       if (await act("change_drum_row", { row: row.id, slot })) engine.previewDrum(row.sound, songRef.current.kits[slot]);
@@ -142,8 +149,8 @@ export function DrumGrid({ song, open, engine, playing, act }: {
         tools={<>
           <RhythmSelect song={song} act={act} />
           <DrumKitSlots song={song} engine={engine} act={act} />
-          <VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />
         </>}
+        volume={<VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />}
       >
         <div className="scroll" ref={scrollRef}>
           <div className="sheet" style={sheetStyle(steps)}>
@@ -152,7 +159,6 @@ export function DrumGrid({ song, open, engine, playing, act }: {
               className="body"
               role="group"
               aria-label="ドラムのマス目"
-              style={{ "--rows": rows.length } as CSSProperties}
               {...gridProps}
               // 選択欄は、マウスを押したときの動きを止めると開かない
               onMouseDown={(event) => {
@@ -197,48 +203,45 @@ export function DrumGrid({ song, open, engine, playing, act }: {
           </select>
         </div>
       </Fold>
+      {picking && (
+        <SmallDialog title={`「${names.get(picking.id)}」の音を変える`} onClose={() => setPicking(null)}>
+          {(close) => (
+            <>
+              <div className="drum-sounds">
+                {DRUMS_BY_ROLE.map(({ role, name, sounds }) => (
+                  <div key={role} role="group" aria-label={name}>
+                    <h3>{name}</h3>
+                    {sounds.map((sound) => (
+                      <button
+                        key={sound}
+                        type="button"
+                        aria-pressed={sound === picking.sound}
+                        onClick={async () => {
+                          close();
+                          const kit = kitOfRow(song, picking);
+                          if (await act("change_drum_row", { row: picking.id, sound })) engine.previewDrum(sound, kit);
+                        }}
+                      >
+                        {DRUM_SHORT_NAMES[sound]}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <button type="button" onClick={close}>閉じる</button>
+            </>
+          )}
+        </SmallDialog>
+      )}
       {asking && (
-        <RemoveDialog
-          name={names.get(asking.id) ?? ""}
-          elsewhere={song.otherPatterns.some((p) => p.drums[asking.id])}
+        <ConfirmDialog
+          title={`「${names.get(asking.id)}」を削除しますか？`}
           onClose={() => setAsking(null)}
-          onRemove={() => void act("remove_drum_row", { row: asking.id })}
-        />
+          onYes={() => void act("remove_drum_row", { row: asking.id })}
+        >
+          打った音も一緒に消えます。{song.otherPatterns.some((p) => p.drums[asking.id]) && "ほかのパターンに打った音も消えます。"}
+        </ConfirmDialog>
       )}
     </>
-  );
-}
-
-/** 音を打ってある行を消す前に、1回だけ聞く。 */
-function RemoveDialog({ name, elsewhere, onClose, onRemove }: {
-  name: string;
-  /** 開いていないパターンにも打ってあるか。 */
-  elsewhere: boolean;
-  onClose(): void;
-  onRemove(): void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
-  const close = () => ref.current?.close();
-  return (
-    <dialog
-      ref={ref}
-      className="drum-confirm"
-      aria-labelledby="drum-confirm-title"
-      onClose={onClose}
-      // 中身が全体を覆うので、dialog自身が押されるのは外側だけ
-      onClick={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <div>
-        <h2 id="drum-confirm-title">「{name}」を削除しますか？</h2>
-        <p>打った音も一緒に消えます。{elsewhere && "ほかのパターンに打った音も消えます。"}</p>
-        <button type="button" onClick={(event) => { blurOnMouse(event); close(); }}>やめる</button>
-        <button type="button" className="danger" onClick={() => { onRemove(); close(); }}>削除</button>
-      </div>
-    </dialog>
   );
 }

@@ -12,8 +12,8 @@ describe("タッチで弾く画面の大きさ", () => {
     expect(sizeLimits("pads", { width: 2000, height: 1200 }, 35).cols).toEqual({ min: 3, max: 24, auto: 16 });
   });
 
-  it("2段の鍵盤は、2段でC1〜C8に収まる数まで", () => {
-    expect(sizeLimits("keys2", { width: 4000, height: 900 }, 35).whites.max).toBe(25);
+  it("2段の鍵盤は、2段でC0〜G9に収まる数まで", () => {
+    expect(sizeLimits("keys2", { width: 4000, height: 900 }, 35).whites.max).toBe(34);
   });
 
   it("横長でドラムと並べるときは、残りの幅で鍵盤の数を決める", () => {

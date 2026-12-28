@@ -4,7 +4,7 @@ import {
 import { firstSlot } from "../core/drumRows";
 import { TURN_LABELS, type Turn } from "../touch/turn";
 import type { Act } from "./App";
-import { editorStore, notePart } from "./layoutState";
+import { sectionStore, notePart } from "./layoutState";
 import { useStore } from "./store";
 import {
   fits, LAYOUT_NAMES, LAYOUTS, layoutStore, SLIDES, slideName, slideStore, turnStore, type Box,
@@ -33,7 +33,7 @@ export function Choices<T extends string>({ label, value, options, onSelect, dis
 }
 
 export function TouchSettings({ song, act, box }: { song: Song; act: Act; box: Box }) {
-  const part = notePart(useStore(editorStore));
+  const part = notePart(useStore(sectionStore));
   const bass = part === "bass";
   const sounds = bass ? BASS_SOUNDS : MELODY_SOUNDS;
   return (
@@ -50,7 +50,7 @@ export function TouchSettings({ song, act, box }: { song: Song; act: Act; box: B
         label="弾いた音を入れる列"
         value={part}
         options={NOTE_PARTS.map((id) => [id, NOTE_PART_NAMES[id]] as const)}
-        onSelect={(id) => editorStore.set(id)}
+        onSelect={(id) => sectionStore.set(id)}
       />
       <Choices
         label={`${NOTE_PART_NAMES[part]}の音色`}

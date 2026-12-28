@@ -11,30 +11,21 @@
 
 .header-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 46px; }
 .header-bar button { padding: 5px 10px; font-size: 14px; white-space: nowrap; }
-.header-bar .play { position: static; min-width: 110px; padding: 5px 20px; font-size: 18px; font-weight: bold; background: var(--play); border-color: var(--play); color: var(--on-accent); box-shadow: none; }
+.header-bar :is(.header-icon, .play) { display: grid; place-items: center; width: 40px; height: 34px; padding: 0; }
+.header-bar .play { color: var(--play); font-size: 16px; }
 .header-bar .touch-enter { background: var(--melody); border-color: var(--melody); color: var(--on-accent); font-weight: bold; }
 .header .control { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
-.header-bar .control input[type="range"] { width: 100px; }
 .header-tempo input[type="number"] { width: 4em; }
 
 /* せまい画面は1行だけ。幅375pxに収める */
 .header-compact .header-bar { gap: 6px; min-height: 48px; padding: 0 2px; }
 .header-compact .header-bar button { height: 40px; }
 .header-compact .menubar .menu-title { min-width: 40px; padding: 0; font-size: 20px; border-color: var(--beat); background: var(--control); }
-.header-compact .header-bar .play { min-width: 0; padding: 0 14px; font-size: 16px; }
-.header-compact .header-bar .header-icon { width: 40px; padding: 0; font-size: 18px; }
 .header-compact .header-tempo input[type="number"] { box-sizing: border-box; width: 3.8em; height: 40px; text-align: center; }
 .header-compact .control { gap: 4px; font-size: 12px; }
 .header-compact .save { font-size: 11px; }
 
-/* タッチの画面の広い帯は、テンポのつまみを数字だけにして、「タッチで弾く」の場所を空ける */
-@media (max-width: 1240px) {
-  .header:not(.header-compact) .header-bar:has(.touch-enter) .header-tempo input[type="range"] { display: none; }
-  .header-bar:has(.touch-enter) .add-pattern { display: none; }
-  .header:not(.header-compact) .header-bar:has(.touch-enter) .control input[type="range"] { width: 44px; }
-}
-
-/* 「弾く」も1行に入るように、360pxくらいでは「テンポ」の字を隠す */
+/* 「弾く」も1行に入るように、360pxくらいでは「BPM」の字を隠す */
 @media (max-width: 400px) {
   .header-compact .header-bar:has(.touch-enter) { gap: 4px; }
   .header-compact .header-bar:has(.touch-enter) .header-tempo > span { display: none; }
@@ -50,17 +41,12 @@
 .tour ol { margin: 4px 0 0; padding-left: 1.4em; line-height: 1.6; }
 .editors .tour { position: absolute; right: 22px; bottom: 8px; max-height: calc(100% - 16px); }
 
-/* 小さめのノートPCでも、操作の帯を1行に収める */
+/* 小さめのノートPCでも、操作の帯をなるべく1行に収める */
 @media (max-width: 1240px) {
   .header-bar { gap: 4px 8px; }
-  .header-bar .control input[type="range"] { width: 64px; }
-  .header-bar .play { min-width: 90px; padding: 5px 12px; }
-}
-@media (max-width: 1140px) {
-  /* 「編集」のメニューからも増やせる */
-  .header-bar .add-pattern { display: none; }
+  /* 「編集」のメニューからも開ける */
+  .header-bar .header-presets { display: none; }
 }
 @media (max-width: 960px) {
-  .header-bar .control input[type="range"] { width: 44px; }
   .header:not(.header-compact) .header-bar button { padding-inline: 6px; font-size: 13px; }
 }

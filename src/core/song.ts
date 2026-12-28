@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHORD_INTERVALS, CHORD_TYPES } from "./chordTypes";
 import { DEFAULT_DRUM_ROWS, DRUM_SOUNDS } from "./drums";
 import { DEFAULT_EFFECTS, effectsSchema } from "./effects";
 import { DEFAULT_MIX, mixSchema } from "./mixer";
@@ -32,18 +33,17 @@ export const DRUM_ROWS_MAX = 32;
 
 /** 1オクターブの音の名前。C=0〜B=11の順。 */
 export const KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
-const OCTAVES = [1, 2, 3, 4, 5, 6, 7] as const;
-type PitchText = `${(typeof KEY_NAMES)[number]}${(typeof OCTAVES)[number]}` | "C8";
+const OCTAVES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+type PitchText = `${(typeof KEY_NAMES)[number]}${(typeof OCTAVES)[number]}`;
 
-/** 低い音から順の、C1〜C8の半音ぜんぶ。黒鍵の名前はシャープだけを使う。 */
-export const PITCHES: readonly PitchText[] = [
-  ...OCTAVES.flatMap((octave) => KEY_NAMES.map((name) => `${name}${octave}` as const)),
-  "C8",
-];
+/** 低い音から順の、C0〜G9の半音ぜんぶ。G9はMIDIの一番高い音。黒鍵の名前はシャープだけを使う。 */
+export const PITCHES: readonly PitchText[] = OCTAVES
+  .flatMap((octave) => KEY_NAMES.map((name) => `${name}${octave}` as const))
+  .slice(0, 9 * KEY_NAMES.length + KEY_NAMES.indexOf("G") + 1);
 /** C3〜C6の37音。キー配置の置き場所、画面の鍵盤の基準、スマホの鍵盤。 */
 export const KEY_PITCHES: readonly PitchText[] = PITCHES.slice(PITCHES.indexOf("C3"), PITCHES.indexOf("C6") + 1);
 
-export const VOLUME_TARGETS = ["master", "drums", "bass", "melody", "recording"] as const;
+export const VOLUME_TARGETS = ["master", "drums", "chords", "melody", "bass", "recording"] as const;
 
 export const MELODY_SOUNDS = [
   "soft", "piano", "epiano", "organ", "guitar", "strings", "lead", "bell", "bass", "synthbass",
@@ -64,6 +64,9 @@ export const MELODY_SOUND_NAMES: Record<(typeof MELODY_SOUNDS)[number], string> 
 /** 音符を置ける列。どちらも同じ高さの範囲を使い、ベースは1オクターブ低く鳴る。 */
 export const NOTE_PARTS = ["melody", "bass"] as const;
 export const NOTE_PART_NAMES: Record<(typeof NOTE_PARTS)[number], string> = { melody: "メロディ", bass: "ベース" };
+/** 音の高さがある段。コードは、メロディの音色で鳴る。 */
+export const PITCHED_PARTS = [...NOTE_PARTS, "chords"] as const;
+export type PitchedPart = (typeof PITCHED_PARTS)[number];
 /** ベースの列で選べる音色。 */
 export const BASS_SOUNDS = ["bass", "synthbass"] as const satisfies readonly (typeof MELODY_SOUNDS)[number][];
 
@@ -92,11 +95,27 @@ export const noteSchema = z
   .strictObject({ pitch: pitchSchema, start: stepSchema, length: lengthSchema })
   .refine((note) => note.start + note.length <= MAX_STEPS, "音符が曲の終わりをはみ出しています");
 
-export const CHORD_LABEL_MAX = 30;
-/** コードの段の1つ。名前と、鳴らす高さ。 */
+export const SCALES = ["major", "minor"] as const;
+export const SCALE_NAMES: Record<(typeof SCALES)[number], string> = { major: "メジャー", minor: "マイナー" };
+export const keyNameSchema = z.enum(KEY_NAMES);
+export const scaleSchema = z.enum(SCALES);
+/** 曲のキー。start から、次のキーの手前まで続く。 */
+export const songKeySchema = z.strictObject({ start: stepSchema, key: keyNameSchema, scale: scaleSchema });
+const keysSchema = z
+  .array(songKeySchema)
+  .min(1)
+  .readonly()
+  .refine((keys) => keys[0]?.start === 0, "最初のキーは曲の頭に置いてください")
+  .refine((keys) => keys.every((key, i) => i === 0 || keys[i - 1]!.start < key.start), "キーが前から順に並んでいません");
+
+/** 長調の音階での番号（主音が1）と、半音のずれ。短調のキーでは、同じ音を使う長調で数える。 */
+const degreeShape = { degree: z.int().min(1).max(7), shift: z.literal([-1, 1]).optional() };
+/** コードの段の1つ。キーの中の番号で覚えるので、キーを変えると名前と音も変わる。 */
 export const chordBlockSchema = z.strictObject({
-  name: z.string().min(1).max(CHORD_LABEL_MAX),
-  pitches: z.array(pitchSchema).min(1).max(12).readonly(),
+  ...degreeShape,
+  type: z.enum(CHORD_TYPES),
+  /** 一番低い音。なければルート。 */
+  bass: z.strictObject(degreeShape).optional(),
   start: stepSchema,
   length: lengthSchema,
 });
@@ -121,6 +140,7 @@ export const recordingSchema = z.strictObject({
 export const DEFAULT_RECORDING_VOLUME = 80;
 /** ベースは耳に大きく届くので、ドラムとそろう大きさにする。 */
 export const DEFAULT_BASS_VOLUME = 65;
+export const DEFAULT_CHORDS_VOLUME = 70;
 
 export type Recording = Readonly<z.infer<typeof recordingSchema>>;
 export type Bars = z.infer<typeof barsSchema>;
@@ -133,6 +153,8 @@ export type VolumeTarget = z.infer<typeof volumeTargetSchema>;
 export type KitSlot = z.infer<typeof kitSlotSchema>;
 export type DrumRow = Readonly<z.infer<typeof drumRowSchema>>;
 export type DrumHits = Readonly<z.infer<typeof drumHitsSchema>>;
+export type Scale = z.infer<typeof scaleSchema>;
+export type SongKey = Readonly<z.infer<typeof songKeySchema>>;
 export type ChordBlock = Readonly<z.infer<typeof chordBlockSchema>>;
 export type Note = Readonly<z.infer<typeof noteSchema>>;
 
@@ -140,12 +162,14 @@ export type Note = Readonly<z.infer<typeof noteSchema>>;
 function fitsBars(p: {
   bars: number;
   drums: DrumHits;
+  keys: readonly SongKey[];
   chords: readonly ChordBlock[];
   melody: readonly Note[];
   bass: readonly Note[];
 }): boolean {
   return (
     Object.values(p.drums).every((steps) => steps.every((step) => step < p.bars * STEPS_PER_BAR)) &&
+    p.keys.every(({ start }) => start < p.bars * STEPS_PER_BAR) &&
     [...p.chords, ...p.melody, ...p.bass].every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
   );
 }
@@ -156,6 +180,7 @@ export const patternSchema = z
     name: z.string().max(PATTERN_NAME_MAX),
     bars: barsSchema,
     drums: drumHitsSchema,
+    keys: keysSchema,
     chords: z.array(chordBlockSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
@@ -174,8 +199,9 @@ export const songSchema = z
     volumes: z.strictObject({
       master: volumeSchema,
       drums: volumeSchema,
-      bass: volumeSchema,
+      chords: volumeSchema,
       melody: volumeSchema,
+      bass: volumeSchema,
       recording: volumeSchema,
     }),
     recording: recordingSchema.nullable(),
@@ -188,10 +214,12 @@ export const songSchema = z
     /** ドラムのマス目の行。上から順。どのパターンでも同じ。 */
     drumRows: z.array(drumRowSchema).min(1).max(DRUM_ROWS_MAX).readonly(),
     drums: drumHitsSchema,
+    /** キーと転調。いつも頭に1つある。 */
+    keys: keysSchema,
     chords: z.array(chordBlockSchema).readonly(),
     melody: z.array(noteSchema).readonly(),
     bass: z.array(noteSchema).readonly(),
-    // bars / drums / chords / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
+    // bars / drums / keys / chords / melody / bass は、選んでいるパターンの中身。ほかのパターンは otherPatterns に置く。
     patternId: patternIdSchema,
     patternName: z.string().max(PATTERN_NAME_MAX),
     otherPatterns: z.array(patternSchema).max(PATTERN_IDS.length - 1).readonly(),
@@ -252,8 +280,38 @@ function withDrumSlots(data: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/** 半音の数から、長調の音階での番号へ。 */
+const DEGREES = [
+  { degree: 1 }, { degree: 2, shift: -1 }, { degree: 2 }, { degree: 3, shift: -1 }, { degree: 3 }, { degree: 4 },
+  { degree: 4, shift: 1 }, { degree: 5 }, { degree: 6, shift: -1 }, { degree: 6 }, { degree: 7, shift: -1 }, { degree: 7 },
+] as const;
+
+/** 前の形のコード（名前と高さの一覧）を、Cメジャーでの番号に直す。鳴る高さは変わらない。 */
+function withChordDegrees(chords: unknown): unknown {
+  if (!Array.isArray(chords)) return chords;
+  return chords.map((chord) => {
+    if (!isObject(chord) || !Array.isArray(chord.pitches)) return chord;
+    const { name: _, pitches, ...rest } = chord;
+    const wanted = pitches.map((pitch) => (pitchSchema.safeParse(pitch).success ? pitchMidi(pitch) : NaN)).join();
+    for (let root = 0; root < 12; root++) {
+      for (const type of CHORD_TYPES) {
+        const notes = CHORD_INTERVALS[type].map((step) => 48 + root + step);
+        if (notes.join() === wanted) return { ...DEGREES[root], type, ...rest };
+        for (let down = 1; down <= 12; down++) {
+          if ([notes[0]! - down, ...notes].join() !== wanted) continue;
+          return { ...DEGREES[root], type, bass: DEGREES[(root - down + 24) % 12], ...rest };
+        }
+      }
+    }
+    return chord;
+  });
+}
+
+/** 初めのキー。キーがなかった版の曲も、これにする。 */
+export const DEFAULT_KEYS: readonly SongKey[] = [{ start: 0, key: "C", scale: "major" }];
+
 /**
- * 録音や音色の選択、ミキサー、エフェクト、パターン、ベース、コードの段がなかった版で保存した曲に、足りない項目を補う。
+ * 録音や音色の選択、ミキサー、エフェクト、パターン、ベース、コードの段、キーがなかった版で保存した曲に、足りない項目を補う。
  * ドラムを音の種類で覚えていた版の曲は、行のIDで覚える形に直す。
  * 版の番号は1のまま。検証（songSchema）の前に通す。
  */
@@ -267,16 +325,18 @@ export function fillMissingSongFields(saved: unknown): unknown {
     melodySound: "soft",
     bassSound: "bass",
     bass: [],
-    chords: [],
+    keys: DEFAULT_KEYS,
     patternId: "A",
     patternName: "",
     arrangement: ["A"],
     ...data,
-    volumes: { recording: DEFAULT_RECORDING_VOLUME, bass: DEFAULT_BASS_VOLUME, ...volumes },
+    chords: withChordDegrees(data.chords ?? []),
+    volumes: { recording: DEFAULT_RECORDING_VOLUME, bass: DEFAULT_BASS_VOLUME, chords: DEFAULT_CHORDS_VOLUME, ...volumes },
     mixer: isObject(mixer) ? { ...DEFAULT_MIX, ...mixer } : (mixer ?? DEFAULT_MIX),
-    effects: isObject(effects) ? { ...DEFAULT_EFFECTS, ...effects } : (effects ?? DEFAULT_EFFECTS),
+    // コードは、前の版ではメロディと同じ加工で鳴っていた
+    effects: isObject(effects) ? { ...DEFAULT_EFFECTS, chords: effects.melody ?? DEFAULT_EFFECTS.chords, ...effects } : (effects ?? DEFAULT_EFFECTS),
     otherPatterns: Array.isArray(otherPatterns)
-      ? otherPatterns.map((pattern) => (isObject(pattern) ? { bass: [], chords: [], ...pattern } : pattern))
+      ? otherPatterns.map((pattern) => (isObject(pattern) ? { bass: [], keys: DEFAULT_KEYS, ...pattern, chords: withChordDegrees(pattern.chords ?? []) } : pattern))
       : (otherPatterns ?? []),
   };
 }
@@ -335,7 +395,7 @@ export const EXAMPLE_SONG: Song = {
   version: 1,
   bars: DEFAULT_BARS,
   tempo: 110,
-  volumes: { master: 80, drums: 80, bass: DEFAULT_BASS_VOLUME, melody: 70, recording: DEFAULT_RECORDING_VOLUME },
+  volumes: { master: 80, drums: 80, chords: DEFAULT_CHORDS_VOLUME, melody: 70, bass: DEFAULT_BASS_VOLUME, recording: DEFAULT_RECORDING_VOLUME },
   recording: null,
   melodySound: "soft",
   bassSound: "bass",
@@ -349,6 +409,7 @@ export const EXAMPLE_SONG: Song = {
     r3: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
     r4: [28],
   },
+  keys: DEFAULT_KEYS,
   chords: [],
   melody: sortNotes([
     note("E4", 0, 2), note("G4", 3, 2), note("A4", 6, 2), note("C5", 8, 4), note("A4", 13, 2),
