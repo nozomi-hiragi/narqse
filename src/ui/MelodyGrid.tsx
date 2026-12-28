@@ -17,7 +17,7 @@ import {
 } from "./grid";
 import { centering, Fold, useLabelWidth } from "./Fold";
 import { listen, NOTE_SECONDS, pressKey } from "./listen";
-import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
+import { octaveStore, PickOverlay, pickWhilePlayingStore, usePickFollow } from "./PickOverlay";
 import { useScaleOnly } from "./scaleOnly";
 import { useStore } from "./store";
 import { runUiAction } from "./uiActions";
@@ -306,6 +306,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
   // 音程モード。光っている行と、タップで入る高さは同じ値を使う
   const heard = useSyncExternalStore(listener.subscribe, listener.getState);
   const octave = useStore(octaveStore);
+  const pickWhilePlaying = useStore(pickWhilePlayingStore);
   const picking = open && heard.phase !== "off";
   const lit = !picking || heard.note === null ? null : midiToPitch(heard.note + 12 * octave);
   const pickRef = useRef({ picking, lit });
@@ -560,6 +561,12 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         >
           音程<span className="wide">モード</span>
         </button>
+        {picking && (
+          <label className="control" data-hint="曲を鳴らしている間も高さを拾います。スピーカーの音を拾わないように、イヤホンを使ってください。">
+            <input type="checkbox" checked={pickWhilePlaying} onChange={(event) => pickWhilePlayingStore.set(event.target.checked)} onClick={blurOnMouse} />
+            <span>再生中も拾う</span>
+          </label>
+        )}
         <button
           type="button"
           className="hum-enter"
@@ -579,7 +586,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         </span>
       </>}
     >
-      <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} />
+      <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} resting={playing && !pickWhilePlaying} />
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
           <Ruler steps={steps} engine={engine} playing={playing} />
