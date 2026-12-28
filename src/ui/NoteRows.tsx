@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "
 import { layNote } from "../core/chordTracks";
 import type { Pitch } from "../core/song";
 import type { Engine } from "../core/types";
+import { clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import { listen, pressKey } from "./listen";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
@@ -254,7 +255,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
                   aria-label={`${region.name}の${pitch}、${stepName(step)}に置く`}
                   onClick={(event) => {
                     // マウスと指はポインター側で扱う
-                    if (event.detail === 0) void put(region, region.notes, { row, start: step - region.start, length: 1 });
+                    if (clickedByKey(event)) void put(region, region.notes, { row, start: step - region.start, length: 1 });
                   }}
                   {...rovingCell(row, step, cursorCol(row), onCursor)}
                 >
@@ -279,7 +280,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
                       style={{ left: `${(start / steps) * 100}%`, width: `${(note.length / steps) * 100}%` }}
                       aria-label={`${pitch}、${stepName(start)}、長さ${note.length}。押すと消す`}
                       onClick={(event) => {
-                        if (event.detail === 0) void save(region, region.notes.filter((each) => !same(each, note)));
+                        if (clickedByKey(event)) void save(region, region.notes.filter((each) => !same(each, note)));
                       }}
                     >
                       {note.length > 1 && pitch}

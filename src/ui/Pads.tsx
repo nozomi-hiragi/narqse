@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Engine } from "../core/types";
 import type { Song } from "../core/song";
+import { clickedByKey } from "./blur";
 import type { Act } from "./App";
 import { shortKeys } from "../live/keyboards";
 import "./pads.css";
@@ -98,7 +99,7 @@ export function PadGroup({ label, pads, typing, held, keysOf, press, release, on
                 return;
               }
               // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
-              if (event.detail !== 0) return;
+              if (!clickedByKey(event)) return;
               const source = `click:${pad.slot}`;
               begin(source, pad);
               setTimeout(() => end(source), 300);

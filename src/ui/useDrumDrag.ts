@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 
 /** 指で長く押したと見なすまでの時間と、スクロールと見なす動き。 */
@@ -116,7 +117,7 @@ export function useDrumDrag(scrollRef: RefObject<HTMLElement | null>, open: bool
       },
       /** 動かしたあとのクリックで、マスを消さない。 */
       click(event: MouseEvent<HTMLElement>) {
-        if (!swallow || event.detail === 0) return;
+        if (!swallow || clickedByKey(event)) return;
         swallow = false;
         event.stopPropagation();
         event.preventDefault();

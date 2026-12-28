@@ -10,7 +10,7 @@ import type { PitchListener } from "../hum/listener";
 import { addedNotes, shownRows, usedRange } from "../live/melodyRange";
 import { midiToPitch } from "../live/pitch";
 import type { Act } from "./App";
-import { blurOnMouse } from "./blur";
+import { blurOnMouse, clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import {
   Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, showRow, stepName, useRovingGrid, useSyncedScroll,
@@ -41,7 +41,9 @@ interface Drag {
   removing: boolean;
   /** つかんだ音符。動かしたら、消さずに to へ移す。 */
   held: Note | null;
-  to: { pitch: Pitch; start: number } | null;
+  to: { pitch: Pitch; start: number; length: number } | null;
+  /** 音符の右の端をつかんだ。動かすと、移さずに長さを変える。 */
+  sizing: boolean;
   /** 指で押した直後。タップかスクロールか、まだ分からないので、伸ばさず仮表示もしない。 */
   waiting: boolean;
   x: number;
@@ -162,9 +164,9 @@ const MelodyRow = memo(function MelodyRow({
               className={`${cellClass(step)} ${roleAt(step)}`}
               aria-label={`${pitchName(pitch)} ${stepName(step)}${note ? `、長さ${note.length}の音符` : ""}`}
               aria-pressed={note !== undefined}
-              // マウスとタッチはポインター側で扱う。detailが0なのはキーボードや読み上げからの操作
+              // マウスとタッチはポインター側で扱う
               onClick={(event) => {
-                if (event.detail !== 0) return;
+                if (!clickedByKey(event)) return;
                 if (note) handlers.remove(pitch, step);
                 else handlers.add({ pitch, start: step, length: 1 });
               }}
@@ -187,7 +189,9 @@ const MelodyRow = memo(function MelodyRow({
             className={note.start === lifted || (preview && notesOverlap(preview, note)) ? "note replaced" : "note"}
             style={bar(note)}
             aria-hidden="true"
-          />
+          >
+            <span className="note-grip" />
+          </div>
         ))}
         {preview && <div className="note preview" style={bar(preview)} aria-hidden="true" />}
       </div>
@@ -423,10 +427,15 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
       if (pitch === undefined) return;
       const step = Math.floor(((point.x - box.left) / box.width) * point.total);
       const { held } = current;
+      if (current.sizing) {
+        const length = Math.min(point.total, Math.max(held.start + 1, step + 1)) - held.start;
+        if (current.to?.length !== length) setDrag({ ...current, to: { ...held, length } });
+        return;
+      }
       const start = Math.min(point.total - held.length, Math.max(0, step - (current.start - held.start)));
       if (current.to?.pitch === pitch && current.to.start === start) return;
       const before = current.to?.pitch ?? held.pitch;
-      setDrag({ ...current, to: { pitch, start } });
+      setDrag({ ...current, to: { pitch, start, length: held.length } });
       if (pitch !== before) sound(pitch);
     };
     const edge = createEdgeScroll(aim);
@@ -450,7 +459,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         const placed = picking ? lit : pitch;
         const heard = !touch && !removing && placed !== null;
         if (heard) sound(placed);
-        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, waiting: touch, x, y, heard });
+        setDrag({ pointerId, pitch: picking && !removing ? lit : pitch, start: step, end: step, removing, held, to: null, sizing: held !== null && (event.target as HTMLElement).closest(".note-grip") !== null, waiting: touch, x, y, heard });
         if (!touch) return;
         longPress.current = setTimeout(() => {
           const current = dragRef.current;
@@ -481,7 +490,10 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         const { held, to } = current;
         if (held && to) {
           // 元の場所へ戻したときは、何もしない
-          if (to.pitch !== held.pitch || to.start !== held.start) {
+          if (current.sizing) {
+            // 同じ所に置き直すと、長さだけが変わる
+            if (to.length !== held.length) void add({ ...held, length: to.length }, true);
+          } else if (to.pitch !== held.pitch || to.start !== held.start) {
             void act("move_note", { pitch: held.pitch, step: held.start, toPitch: to.pitch, toStart: to.start, part });
           }
         } else if (current.pitch === null) setMissed((count) => count + 1);
@@ -551,10 +563,10 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
         >
           鼻歌で入力
         </button>
-        <span className="hint" title="押すと音符を置き、右へ伸ばすと長くなります。音符はドラッグで動かせて、押すと消えます。">
+        <span className="hint" title="押すと音符を置き、右へ伸ばすと長くなります。音符はドラッグで動かせて、右の端をドラッグすると長さが変わり、押すと消えます。">
           <span className="for-mouse">押すと音符、右へドラッグで長く。</span>
           <span className="for-touch">押すと音符、長押ししてから右へ動かすと長く。</span>
-          音符はドラッグで移動、押すと消えます。
+          音符はドラッグで移動、右の端で長さ、押すと消えます。
         </span>
       </>}
     >
@@ -571,7 +583,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
             {rows.map((pitch, row) => {
               const preview =
                 drag?.held && drag.to
-                  ? drag.to.pitch === pitch ? { start: drag.to.start, end: drag.to.start + drag.held.length - 1 } : null
+                  ? drag.to.pitch === pitch ? { start: drag.to.start, end: drag.to.start + drag.to.length - 1 } : null
                   : drag && !drag.removing && !drag.waiting && drag.pitch === pitch ? drag : null;
               return (
                 <MelodyRow
