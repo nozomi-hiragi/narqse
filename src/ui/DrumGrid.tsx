@@ -8,7 +8,9 @@ import type { Act } from "./App";
 import { blurOnMouse } from "./blur";
 import { DrumKitSlots } from "./DrumKitSelect";
 import { Fold, useLabelWidth } from "./Fold";
-import { Playhead, Ruler, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll } from "./grid";
+import {
+  Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
+} from "./grid";
 import { RhythmSelect } from "./RhythmSelect";
 import "./drum-grid.css";
 
@@ -140,6 +142,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
         tools={<>
           <RhythmSelect song={song} act={act} />
           <DrumKitSlots song={song} engine={engine} act={act} />
+          <VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />
         </>}
       >
         <div className="scroll" ref={scrollRef}>
