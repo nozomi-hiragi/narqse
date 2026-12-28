@@ -4,8 +4,8 @@ import { PATTERN_IDS, type Pattern, type PatternId, type Song } from "./song";
 import type { PlayMode } from "./types";
 
 export function selectedPattern(song: Song): Pattern {
-  const { patternId: id, patternName: name, bars, drums, keys, chords, melody, bass } = song;
-  return { id, name, bars, drums, keys, chords, melody, bass };
+  const { patternId: id, patternName: name, bars, drums, keys, chords, chordTracks, melody, bass } = song;
+  return { id, name, bars, drums, keys, chords, chordTracks, melody, bass };
 }
 
 const byId = (a: Pattern, b: Pattern) => a.id.localeCompare(b.id);
@@ -34,13 +34,14 @@ export function effectiveMode(mode: PlayMode, song: Song): PlayMode {
 
 /** patterns を曲に入れ、id を選ぶ。 */
 function place(song: Song, patterns: readonly Pattern[], id: PatternId): Song {
-  const { name, bars, drums, keys, chords, melody, bass } = patterns.find((p) => p.id === id)!;
+  const { name, bars, drums, keys, chords, chordTracks, melody, bass } = patterns.find((p) => p.id === id)!;
   return {
     ...song,
     bars,
     drums,
     keys,
     chords,
+    chordTracks,
     melody,
     bass,
     patternId: id,

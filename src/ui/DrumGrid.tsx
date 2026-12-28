@@ -12,6 +12,7 @@ import {
   Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
 import { RhythmSelect } from "./RhythmSelect";
+import { useDrumDrag } from "./useDrumDrag";
 import "./drum-grid.css";
 
 /** 役割ごとに分けた、音の選択肢。 */
@@ -133,6 +134,15 @@ export function DrumGrid({ song, open, engine, playing, act }: {
     },
   }));
 
+  const dragProps = useDrumDrag(scrollRef, open, (from, to) => {
+    const row = rows[from.row];
+    const toRow = rows[to.row];
+    if (!row || !toRow) return;
+    void act("move_drum", { row: row.id, step: from.step, toRow: toRow.id, toStep: to.step }).then((done) => {
+      if (done) engine.previewDrum(toRow.sound, kitOfRow(songRef.current, toRow));
+    });
+  });
+
   const add = async (sound: string) => {
     added.current = true;
     if (await act("add_drum_row", { sound })) engine.previewDrum(sound as DrumSound);
@@ -160,6 +170,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
               role="group"
               aria-label="ドラムのマス目"
               {...gridProps}
+              {...dragProps}
               // 選択欄は、マウスを押したときの動きを止めると開かない
               onMouseDown={(event) => {
                 if (!(event.target instanceof HTMLSelectElement)) gridProps.onMouseDown(event);

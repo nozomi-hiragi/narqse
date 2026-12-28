@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { keyAt } from "../core/keys";
+import { useState, type RefObject } from "react";
+import { keyAt, moveKey } from "../core/keys";
 import { KEY_NAMES, SCALE_NAMES, SCALES, STEPS_PER_BAR, type Scale, type SongKey } from "../core/song";
 import { keyLabel } from "../live/chords";
 import type { Act } from "./App";
 import { blurOnMouse } from "./blur";
 import { SmallDialog } from "./ConfirmDialog";
 import { cellClass, columns, rovingCell, useRovingGrid } from "./grid";
+import { useChordDrag } from "./useChordDrag";
 
 const labelOf = ({ key, scale }: Pick<SongKey, "key" | "scale">) => keyLabel(KEY_NAMES.indexOf(key), scale === "minor");
 
@@ -16,7 +17,18 @@ function placeName(step: number): string {
 }
 
 /** キーの行。押したマスにキーが入り、次に入れた所まで続く。 */
-export function KeyRow({ keys, steps, act }: { keys: readonly SongKey[]; steps: number; act: Act }) {
+export function KeyRow({ keys, steps, act, open, scrollRef }: {
+  keys: readonly SongKey[];
+  steps: number;
+  act: Act;
+  open: boolean;
+  scrollRef: RefObject<HTMLElement | null>;
+}) {
+  const { moving, dragProps } = useChordDrag(scrollRef, open, steps, ({ start, to }) => act("move_key", { start, to }), {
+    cells: ".key-cells", chip: ".key-mark",
+  });
+  // 動かしている間は、離したときの形を見せる
+  const shown = moving ? moveKey(keys, moving.start, moving.to) : keys;
   const { cursorCol, onCursor, gridProps } = useRovingGrid(1, steps);
   /** 選ぶ画面を出しているキーの、始まりのステップ。 */
   const [editing, setEditing] = useState<number | null>(null);
@@ -35,17 +47,19 @@ export function KeyRow({ keys, steps, act }: { keys: readonly SongKey[]; steps: 
     <>
       <div className="row key-row">
         <div className="label"><span>キー</span></div>
-        <div className="cells" style={columns(steps)} role="group" aria-label="キー" {...gridProps}>
+        <div className="cells key-cells" style={columns(steps)} role="group" aria-label="キー" {...gridProps} {...dragProps}>
           {Array.from({ length: steps }, (_, step) => {
-            const key = keys.find(({ start }) => start === step);
+            const key = shown.find(({ start }) => start === step);
             return (
               <button
                 key={step}
                 type="button"
                 className={key ? `${cellClass(step)} key-mark` : cellClass(step)}
+                data-start={key ? step : undefined}
+                data-lift={moving?.to === step || undefined}
                 aria-haspopup="dialog"
                 aria-label={key ? `${placeName(step)}から ${labelOf(key)} ${SCALE_NAMES[key.scale]}、押すと変える` : `${placeName(step)}でキーを変える`}
-                data-hint={key ? "ここからのキーです。押すと変えられます。" : "押すと、ここからのキーを変えられます（転調）。コードも一緒に変わります。"}
+                data-hint={key ? "ここからのキーです。押すと変えられ、ドラッグで動かせます。" : "押すと、ここからのキーを変えられます（転調）。コードも一緒に変わります。"}
                 onClick={(event) => { blurOnMouse(event); void press(step); }}
                 {...rovingCell(0, step, cursorCol(0), onCursor)}
               >
