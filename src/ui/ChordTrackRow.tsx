@@ -97,10 +97,12 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
     if (await act("add_chord_note", { track: track.id, ...note })) hear(layNote(notes, { ...note, id: -1 }), note.start);
   };
   const remove = (start: number) => act("remove_chord_note", { track: track.id, start });
-  const change = (start: number, next: ChordNote) => {
+  const change = async (start: number, next: ChordNote) => {
     // 動かしたコードを開いたままにする
     if (opened === start) setOpened(next.start);
-    return act("move_chord_note", { track: track.id, start, toStart: next.start, length: next.length });
+    const done = await act("move_chord_note", { track: track.id, start, toStart: next.start, length: next.length });
+    // 長さだけを変えたときは鳴らさない
+    if (done && next.start !== start) hear(moveNote(notes, start, next), next.start);
   };
 
   const setLink = (start: number, link?: ChordLink) => act("set_chord_link", { track: track.id, start, ...(link && { link }) });
