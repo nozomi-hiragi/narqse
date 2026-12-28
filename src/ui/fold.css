@@ -1,0 +1,46 @@
+/* 名前の列の幅。段を替えると、なめらかに変わる */
+@property --label { syntax: "<length>"; inherits: true; initial-value: 88px; }
+.editors { transition: --label 0.25s ease; }
+
+.fold { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; transition: background-color 0.25s ease; }
+/* 開いている段は明るくする */
+.fold:not([data-mini]) { --panel: #2b303b; --beat-cell: #353b48; --line: #434a59; }
+.fold .panel-head { flex: none; min-height: 32px; margin: 0; }
+.fold-title { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: inherit; }
+.fold-tools { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; transition: opacity 0.25s ease; }
+.fold-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fold .scroll { flex: 0 1 auto; min-height: 0; }
+.fold .label > * { flex: none; }
+
+.fold[data-mini] { flex: none; cursor: pointer; }
+.fold[data-mini] .fold-tools { opacity: 0.45; }
+@media (hover: hover) {
+  .fold[data-mini]:hover { border-color: var(--beat); }
+}
+.fold[data-mini] .ruler, .fold[data-mini] .fold-foot { display: none; }
+/* スクロールバーは出さず、場所だけは空けて、開いた段と列をそろえる */
+.panel.fold[data-mini] .scroll { overflow: hidden; }
+.fold[data-mini] .label > * { visibility: hidden; }
+
+/* 段ごとの行の高さより優先する */
+.panel.fold .body[data-moving][data-moving] { flex: none; grid-auto-rows: minmax(0, 1fr); max-height: none; overflow: hidden; }
+.panel.fold .body[data-moving] .row { min-height: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .editors, .fold, .fold-tools { transition: none; }
+}
+/* 横向きのスマホなど */
+@media (max-height: 500px) {
+  .fold[data-mini] { padding-block: 1px; }
+  .fold[data-mini] .panel-head { min-height: 18px; line-height: 18px; }
+  .panel.melody.fold[data-mini] .body:not([data-moving]) { grid-auto-rows: calc(26px / var(--rows)); }
+  /* 行の下のボタンも一緒に動かして、行の場所を広くする */
+  .panel.drums:not([data-mini]) .fold-body { overflow-y: auto; }
+  .panel.drums:not([data-mini]) .scroll { flex: none; }
+  .fold[data-mini] .fold-tools { display: none; }
+}
+/* せまい画面では折り返さず、横に動かす */
+@media (max-width: 800px), (max-height: 500px) {
+  .fold-tools { flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .fold-tools > * { flex: none; }
+}

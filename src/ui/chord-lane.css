@@ -1,0 +1,10 @@
+.panel.chords { --accent: var(--chord); }
+.chords .body { display: grid; grid-auto-rows: 36px; }
+.chords[data-mini] .body { grid-auto-rows: 5px; }
+.chords .cells { column-gap: 0; grid-auto-flow: column; grid-template-rows: 100%; }
+.chords .cells button { grid-row: 1; box-sizing: border-box; min-width: 0; margin: 0 1px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.chords .chord-chip { border: 0; border-left: 3px solid var(--bar); background: var(--chord); color: var(--on-accent); font-weight: bold; }
+.chords .chord-chip[data-now] { background: var(--play); }
+.chords .chord-empty { border: 1px dashed var(--beat); background: none; color: var(--muted); font-size: 13px; }
+.chords[data-mini] .cells button, .chords .body[data-moving] .cells button { padding-block: 0; line-height: 1; }
+.chords[data-mini] .cells button { font-size: 0; }

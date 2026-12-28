@@ -9,7 +9,7 @@ import {
 } from "./song";
 import { CommandError } from "./types";
 
-function setup(initial: Song = { ...EXAMPLE_SONG, drums: [], melody: [] }) {
+function setup(initial: Song = { ...EXAMPLE_SONG, drums: {}, melody: [] }) {
   const history = createHistory(initial);
   const transport = { play: vi.fn(async () => {}), stop: vi.fn() };
   const commands = createCommands({ history, transport });
@@ -23,7 +23,7 @@ describe("共通の命令", () => {
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "add_drum_row", "remove_drum_row", "change_drum_row", "write_pattern", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
-      "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_chords", "apply_progression", "apply_bass",
+      "apply_effect_preset", "set_drum_kit", "remove_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_rhythm", "apply_chords", "apply_progression", "clear_chords", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {
@@ -39,11 +39,11 @@ describe("共通の命令", () => {
     await call("add_note", { pitch: "C4", start: 4, length: 4 });
     await call("set_drum", { sound: "kick", step: 0, on: true });
     expect(history.getSong().melody).toEqual([{ pitch: "C4", start: 4, length: 4 }]);
-    expect(history.getSong().drums).toEqual([{ sound: "kick", step: 0 }]);
+    expect(history.getSong().drums).toEqual({ r1: [0] });
     await call("remove_note", { pitch: "C4", step: 7 });
     await call("set_drum", { sound: "kick", step: 0, on: false });
     expect(history.getSong().melody).toEqual([]);
-    expect(history.getSong().drums).toEqual([]);
+    expect(history.getSong().drums).toEqual({});
   });
 
   it("同じ高さで重なる古い音符は取り除き、隣や違う高さは残す", async () => {
@@ -114,7 +114,7 @@ describe("共通の命令", () => {
     await call("clear_song");
     const { song } = (await call("get_song")) as { song: Song };
     const { patternId: _, patternName: __, otherPatterns: ___, arrangement: ____, ...example } = EXAMPLE_SONG;
-    expect(song).toEqual({ ...example, tempo: 90, drums: [], melody: [] });
+    expect(song).toEqual({ ...example, tempo: 90, drums: {}, melody: [] });
   });
 
   it("録音は get_song で長さだけが分かり、外しても undo で戻せる", async () => {
@@ -151,7 +151,7 @@ describe("共通の命令", () => {
 describe("曲の長さ", () => {
   const song: Song = {
     ...EXAMPLE_SONG,
-    drums: [{ sound: "kick", step: 0 }, { sound: "snare", step: 31 }],
+    drums: { r1: [0], r2: [31] },
     melody: [{ pitch: "C4", start: 0, length: 4 }, { pitch: "E4", start: 28, length: 4 }],
   };
 
@@ -159,7 +159,7 @@ describe("曲の長さ", () => {
     const { history, call } = setup(song);
     await expect(call("set_bars", { bars: 8 })).resolves.toEqual({ changed: true, totalSteps: 128 });
     const next = history.getSong();
-    expect(next.drums.map((hit) => hit.step)).toEqual([0, 31, 32, 63, 64, 95, 96, 127]);
+    expect(next.drums).toEqual({ r1: [0, 32, 64, 96], r2: [31, 63, 95, 127] });
     expect(next.melody.map((n) => n.start)).toEqual([0, 28, 32, 60, 64, 92, 96, 124]);
     expect(songSchema.parse(next)).toEqual(next);
     await call("undo");
@@ -226,7 +226,7 @@ describe("曲の長さ", () => {
   });
 
   it("曲の長さをはみ出す中身は、スキーマを通らない", () => {
-    expect(songSchema.safeParse({ ...EXAMPLE_SONG, drums: [{ sound: "kick", step: 32 }] }).success).toBe(false);
+    expect(songSchema.safeParse({ ...EXAMPLE_SONG, drums: { r1: [32] } }).success).toBe(false);
   });
 
   it("一番長い曲を一番遅いテンポで録っても、録音の上限に収まる", () => {
@@ -326,7 +326,7 @@ describe("ベースがなかった版の曲", () => {
       volumes: { master: 10, drums: 20, melody: 30, recording: 40 },
       mixer: { drums: track, melody: track, recording: track },
       effects: { space: "room", drums: effect, melody: effect, recording: effect },
-      otherPatterns: [{ id: "B", name: "サビ", bars: 4, drums: [], melody: [{ pitch: "C4", start: 0, length: 4 }] }],
+      otherPatterns: [{ id: "B", name: "サビ", bars: 4, drums: {}, chords: [], melody: [{ pitch: "C4", start: 0, length: 4 }] }],
       arrangement: ["A", "B"],
     };
     expect(songSchema.parse(fillMissingSongFields(old))).toEqual({
@@ -354,7 +354,7 @@ describe("まとめて書く", () => {
     expect(result).toEqual({ changed: true, melody: 2, bass: 1, drums: 4 });
     expect(song.melody).toEqual([{ pitch: "C4", start: 2, length: 4 }, { pitch: "E4", start: 4, length: 4 }]);
     expect(song.bass).toEqual(before.bass);
-    expect(song.drums.filter((hit) => hit.sound === "kick").map((hit) => hit.step)).toEqual([0, 8]);
+    expect(song.drums.r1).toEqual([0, 8]);
     history.undo();
     expect(history.getSong()).toEqual(before);
   });
@@ -364,7 +364,7 @@ describe("まとめて書く", () => {
     await call("write_pattern", { melody: [["C4", 0, 4]], drums: { kick: [0], snare: [], hihat: [], clap: [] } });
     await call("write_pattern", { melody: [["E4", 0, 4]], drums: { kick: [0, 4] }, mode: "add" });
     expect(history.getSong().melody).toHaveLength(2);
-    expect(history.getSong().drums.map((hit) => hit.step)).toEqual([0, 4]);
+    expect(history.getSong().drums).toEqual({ r1: [0, 4] });
   });
 
   it.each([

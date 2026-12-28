@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { bassNotes, BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
 import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
-import { drumPatternHits, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
-import { barsForShinko, findShinko, SHINKO, SHINKO_IDS, shinkoNotes, shinkoSteps } from "../presets/shinko";
+import { drumPatternRhythm, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
+import { barsForShinko, findShinko, SHINKO, SHINKO_IDS, shinkoBlocks, shinkoNotes, shinkoSteps } from "../presets/shinko";
 import {
   ARRANGEMENT_MAX,
+  BARS_OPTIONS,
   DRUM_NAMES,
+  DRUM_ROWS_MAX,
   DRUM_SOUNDS,
   BASS_SOUNDS,
   MAX_STEPS,
@@ -23,7 +25,9 @@ import {
   barsSchema,
   bassSoundSchema,
   drumKitSchema,
+  drumRowIdSchema,
   drumSoundSchema,
+  kitSlotSchema,
   lengthSchema,
   melodySoundSchema,
   notesOverlap,
@@ -31,13 +35,14 @@ import {
   patternIdSchema,
   pitchSchema,
   songSteps,
-  sortDrums,
   sortNotes,
   stepSchema,
   tempoSchema,
   volumeSchema,
   volumeTargetSchema,
   type Bars,
+  type DrumHits,
+  type KitSlot,
   type Note,
   type PatternId,
   type Song,
@@ -48,7 +53,11 @@ import {
 import {
   EFFECT_PRESETS, EFFECT_PRESET_IDS, SPACE_NAMES, SPACES, amountSchema, balanceSchema, spaceSchema,
 } from "./effects";
-import { addDrumRow, changeDrumRow, countHits, removeDrumRow, withDrumRows } from "./drumRows";
+import { cutChords } from "./chordLane";
+import {
+  addDrumRow, applyRhythm, changeDrumRow, countAllHits, countHits, firstSlot, kitSlots, mapHits, removeDrumRow, removeKit, rowForSound,
+  setKit, tidyHits,
+} from "./drumRows";
 import { effectSchema, mixTrackSchema, panSchema } from "./mixer";
 import { CommandError, type Command, type History, type Transport } from "./types";
 
@@ -88,6 +97,8 @@ const patternName = z.string().trim().max(PATTERN_NAME_MAX).describe("パター�
 const notePart = notePartSchema
   .optional()
   .describe(`音符の列。melody=${NOTE_PART_NAMES.melody}（省略時）、bass=${NOTE_PART_NAMES.bass}（1オクターブ低く鳴る）`);
+const rowId = drumRowIdSchema.describe("ドラムの行のID（r1 など）。一覧は get_song の drumRows");
+const kitSlot = kitSlotSchema.describe("キットの番号（1〜8）。登録してある番号は get_song の kits");
 const none = z.strictObject({});
 const drumSoundList = DRUM_SOUNDS.map((sound) => `${sound}=${DRUM_NAMES[sound]}`).join("、");
 
@@ -117,9 +128,10 @@ function resizePattern(song: Song, bars: Bars, fill: "repeat" | "empty"): Song {
   return {
     ...song,
     bars,
-    drums: sortDrums(
-      offsets.flatMap((offset) => song.drums.map((hit) => ({ ...hit, step: hit.step + offset }))),
-    ).filter((hit) => hit.step < to),
+    drums: mapHits(song.drums, (steps) =>
+      offsets.flatMap((offset) => steps.map((step) => step + offset)).filter((step) => step < to),
+    ),
+    chords: cutChords(offsets.flatMap((offset) => song.chords.map((c) => ({ ...c, start: c.start + offset }))), to),
     melody: resize(song.melody),
     bass: resize(song.bass),
   };
@@ -149,6 +161,28 @@ export function createCommands({
     throw new CommandError(`パターン ${id} はありません。今あるパターン: ${ids}`, "invalid_input");
   }
 
+  function checkRow(id: string): void {
+    const { drumRows } = history.getSong();
+    if (drumRows.some((row) => row.id === id)) return;
+    throw new CommandError(`行 ${id} はありません。今ある行: ${drumRows.map((row) => row.id).join(", ")}`, "invalid_input");
+  }
+
+  function checkSlot(slot: KitSlot): void {
+    const slots = kitSlots(history.getSong());
+    if (slots.includes(slot)) return;
+    throw new CommandError(
+      `${slot}番のキットはありません。今ある番号: ${slots.join(", ")}。set_drum_kit で登録できます`,
+      "invalid_input",
+    );
+  }
+
+  /** sounds の音の行が全部置けるかを調べる。 */
+  function checkRoom(sounds: readonly string[]): void {
+    const { drumRows } = history.getSong();
+    const missing = new Set(sounds.filter((sound) => !drumRows.some((row) => row.sound === sound)));
+    if (drumRows.length + missing.size > DRUM_ROWS_MAX) throw new CommandError(`ドラムの行は${DRUM_ROWS_MAX}本までです`);
+  }
+
   /** 位置が今の曲の中にあるかを調べる。end は使う範囲の終わり（そのステップは含まない） */
   function checkRange(name: string, end: number): void {
     const song = history.getSong();
@@ -163,7 +197,7 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、ドラムの音色の組（drumKit）、音の加工と響きの場所（effects）が分かる。drumRows はドラムの行（上から順の、音の種類）で、どのパターンでも同じ。song の drums、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、音の加工と響きの場所（effects）が分かる。kits は番号を付けて登録したドラムのキット、drumRows はドラムの行（上から順。id、音の種類 sound、キットの番号 slot）で、どちらもどのパターンでも同じ。drums は行のIDごとの、鳴らすステップ。chords はコードの段で、メロディの音色で一緒に鳴る。song の drums、chords、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();
@@ -224,60 +258,77 @@ export function createCommands({
     ),
     define(
       "set_drum",
-      `ドラムを指定のステップで鳴らす（on=true）か消す（on=false）。行（drumRows）にない音を鳴らすと、行が下に足される。sound は ${drumSoundList}。`,
-      z.strictObject({
-        sound: drumSoundSchema.describe("ドラムの音の種類"),
-        step,
-        on: z.boolean().describe("true で鳴らす、false で消す"),
-      }),
-      ({ sound, step: at, on }) => {
+      `ドラムを指定のステップで鳴らす（on=true）か消す（on=false）。row（行のID）か sound（音の種類）のどちらかで行を選ぶ。sound なら、その音の一番上の行に働き、行がなければ下に足される。sound は ${drumSoundList}。`,
+      z
+        .strictObject({
+          row: rowId.optional(),
+          sound: drumSoundSchema.optional().describe("ドラムの音の種類"),
+          step,
+          on: z.boolean().describe("true で鳴らす、false で消す"),
+        })
+        .refine((input) => (input.row === undefined) !== (input.sound === undefined), "row か sound のどちらか1つを書いてください"),
+      ({ row, sound, step: at, on }) => {
         checkRange("set_drum", at + 1);
+        if (row) checkRow(row);
+        if (sound && on) checkRoom([sound]);
         return {
           changed: apply((song) => {
-            const others = song.drums.filter((hit) => hit.sound !== sound || hit.step !== at);
-            return withDrumRows({ ...song, drums: on ? sortDrums([...others, { sound, step: at }]) : others });
+            // 消すだけのときは、行を足さない
+            if (sound && !on && !song.drumRows.some((each) => each.sound === sound)) return song;
+            const target = row ? { song, id: row } : rowForSound(song, sound!);
+            const id = target.id!;
+            const others = (song.drums[id] ?? []).filter((each) => each !== at);
+            return {
+              ...target.song,
+              drums: tidyHits(target.song.drumRows, { ...song.drums, [id]: on ? [...others, at] : others }),
+            };
           }),
         };
       },
     ),
     define(
       "add_drum_row",
-      `ドラムの行を一番下に足す。行は曲に1組で、全部のパターンに働く。同じ音は1行だけ。undo で戻せる。sound は ${drumSoundList}。`,
-      z.strictObject({ sound: drumSoundSchema.describe("足す行の音") }),
-      ({ sound }) => {
-        if (history.getSong().drumRows.includes(sound)) throw new CommandError(`${DRUM_NAMES[sound]}の行はもうあります`);
-        return { changed: apply((song) => addDrumRow(song, sound)) };
+      `ドラムの行を一番下に足し、行のID（row）を返す。行は曲に1組で、全部のパターンに働く。同じ音の行を何本でも置ける（全部で${DRUM_ROWS_MAX}本まで）。undo で戻せる。sound は ${drumSoundList}。`,
+      z.strictObject({
+        sound: drumSoundSchema.describe("足す行の音"),
+        slot: kitSlot.optional().describe("使うキットの番号。省略時は一番小さい番号"),
+      }),
+      ({ sound, slot }) => {
+        if (slot) checkSlot(slot);
+        if (history.getSong().drumRows.length >= DRUM_ROWS_MAX) throw new CommandError(`ドラムの行は${DRUM_ROWS_MAX}本までです`);
+        const changed = apply((song) => addDrumRow(song, sound, slot));
+        return { changed, row: history.getSong().drumRows.at(-1)!.id };
       },
     ),
     define(
       "remove_drum_row",
-      "ドラムの行を消す。全部のパターンに働き、その音で打ったドラムも消える（消えた数は removedHits）。最後の1行は消せない。undo で戻せる。",
-      z.strictObject({ sound: drumSoundSchema.describe("消す行の音") }),
-      ({ sound }) => {
+      "ドラムの行を消す。全部のパターンに働き、その行に打ったドラムも消える（消えた数は removedHits）。最後の1行は消せない。undo で戻せる。",
+      z.strictObject({ row: rowId }),
+      ({ row }) => {
+        checkRow(row);
         const song = history.getSong();
-        if (!song.drumRows.includes(sound)) throw new CommandError(`${DRUM_NAMES[sound]}の行はありません`);
         if (song.drumRows.length === 1) throw new CommandError("最後の行は消せません");
-        const removedHits = countHits(song, sound);
-        return { changed: apply((current) => removeDrumRow(current, sound)), removedHits };
+        const removedHits = countHits(song, row);
+        return { changed: apply((current) => removeDrumRow(current, row)), removedHits };
       },
     ),
     define(
       "change_drum_row",
-      "ドラムの行の音を from から to に変える。全部のパターンに働き、打った位置は残る。to の行がもうあれば、2つの行の音を入れ替える（swapped が true）。undo で戻せる。",
+      `ドラムの行の音（sound）か、使うキットの番号（slot）を変える。全部のパターンに働き、打った位置は残る。undo で戻せる。sound は ${drumSoundList}。`,
       z.strictObject({
-        from: drumSoundSchema.describe("今ある行の音"),
-        to: drumSoundSchema.describe("変えたあとの音"),
+        row: rowId,
+        sound: drumSoundSchema.optional().describe("変えたあとの音"),
+        slot: kitSlot.optional(),
       }),
-      ({ from, to }) => {
-        const { drumRows } = history.getSong();
-        if (!drumRows.includes(from)) throw new CommandError(`${DRUM_NAMES[from]}の行はありません`);
-        const swapped = from !== to && drumRows.includes(to);
-        return { changed: apply((song) => changeDrumRow(song, from, to)), swapped };
+      ({ row, ...patch }) => {
+        checkRow(row);
+        if (patch.slot) checkSlot(patch.slot);
+        return { changed: apply((song) => changeDrumRow(song, row, patch)) };
       },
     ),
     define(
       "write_pattern",
-      "選んでいるパターンに、音符とドラムを1回でまとめて書く。書いた列だけが変わり、省略した列はそのまま残る。ドラムの行（drumRows）にない音を書くと、行が下に足される。mode が replace（省略時）なら書いた列を置き換え、add なら今の中身に足す。同じ高さで重なる音符は、後に書いた方が残る。1つでも正しくなければ、何も変えない。undo 1回でまとめて戻せる。",
+      "選んでいるパターンに、音符とドラムを1回でまとめて書く。書いた列だけが変わり、省略した列はそのまま残る。ドラムは、drums なら音の種類で（その音の一番上の行に入り、行がなければ下に足される）、drumRows なら行のIDで書く。mode が replace（省略時）なら書いた列を置き換え、add なら今の中身に足す。同じ高さで重なる音符は、後に書いた方が残る。1つでも正しくなければ、何も変えない。undo 1回でまとめて戻せる。",
       z.strictObject({
         melody: noteRows.describe('メロディの音符。1つは [高さ, 開始ステップ, 長さ]。例: [["C4",0,4],["E4",4,4]]。[] で空にする'),
         bass: noteRows.describe("ベースの音符。書き方はメロディと同じ。1オクターブ低く鳴る"),
@@ -285,35 +336,52 @@ export function createCommands({
           .strictObject(Object.fromEntries(DRUM_SOUNDS.map((sound) => [sound, drumSteps])) as Record<(typeof DRUM_SOUNDS)[number], typeof drumSteps>)
           .optional()
           .describe('音の種類ごとに、鳴らすステップの一覧。例: {"kick":[0,8],"snare":[4,12]}。書いた種類だけが変わる'),
+        drumRows: z
+          .record(drumRowIdSchema, z.array(stepSchema).max(MAX_STEPS))
+          .optional()
+          .describe('行のIDごとに、鳴らすステップの一覧。同じ音の行が2本以上あるときに使う。例: {"r1":[0,8],"r5":[4]}'),
         mode: z.enum(["replace", "add"]).optional().describe("replace=書いた列を置き換える（省略時）、add=今の中身に足す"),
       }),
-      ({ melody, bass, drums = {}, mode = "replace" }) => {
+      ({ melody, bass, drums = {}, drumRows = {}, mode = "replace" }) => {
         const toNotes = (rows: typeof melody) => rows?.map(([pitch, start, length]) => ({ pitch, start, length }));
         const parts = { melody: toNotes(melody), bass: toNotes(bass) };
-        const hits = DRUM_SOUNDS.flatMap((sound) => (drums[sound] ?? []).map((at) => ({ sound, step: at })));
+        const bySound = DRUM_SOUNDS.flatMap((sound) => (drums[sound] ? [{ sound, steps: drums[sound] }] : []));
         checkRange("write_pattern", Math.max(
           0,
-          ...hits.map((hit) => hit.step + 1),
+          ...[...bySound.map(({ steps }) => steps), ...Object.values(drumRows)].flat().map((at) => at + 1),
           ...[...(parts.melody ?? []), ...(parts.bass ?? [])].map((note) => note.start + note.length),
         ));
+        Object.keys(drumRows).forEach(checkRow);
+        checkRoom(bySound.filter(({ steps }) => steps.length > 0).map(({ sound }) => sound));
         const changed = apply((song) => {
           const write = (part: "melody" | "bass") =>
             parts[part] ? placeNotes(mode === "add" ? song[part] : [], parts[part]) : song[part];
-          const added = new Set(hits.map((hit) => `${hit.sound}:${hit.step}`));
-          const kept = song.drums.filter(
-            (hit) => (mode === "add" || !drums[hit.sound]) && !added.has(`${hit.sound}:${hit.step}`),
-          );
-          const unique = hits.filter((hit, i) => hits.findIndex((h) => h.sound === hit.sound && h.step === hit.step) === i);
-          return withDrumRows({ ...song, melody: write("melody"), bass: write("bass"), drums: sortDrums([...kept, ...unique]) });
+          let next = song;
+          const written: Record<string, readonly number[]> = { ...drumRows };
+          for (const { sound, steps } of bySound) {
+            // 空にするだけの音は、行を足さない
+            if (steps.length === 0 && !next.drumRows.some((row) => row.sound === sound)) continue;
+            const target = rowForSound(next, sound);
+            next = target.song;
+            written[target.id!] = [...(written[target.id!] ?? []), ...steps];
+          }
+          const merged: DrumHits = {
+            ...song.drums,
+            ...(mode === "add"
+              ? Object.fromEntries(Object.entries(written).map(([id, steps]) => [id, [...(song.drums[id] ?? []), ...steps]]))
+              : written),
+          };
+          return { ...next, melody: write("melody"), bass: write("bass"), drums: tidyHits(next.drumRows, merged) };
         });
         const song = history.getSong();
-        return { changed, melody: song.melody.length, bass: song.bass.length, drums: song.drums.length };
+        return { changed, melody: song.melody.length, bass: song.bass.length, drums: countAllHits(song.drums) };
       },
     ),
-    define("clear_song", "選んでいるパターンの音符（メロディとベース）とドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ドラムの行、ほかのパターンは残る。undo で戻せる。", none, () => ({
+    define("clear_song", "選んでいるパターンの音符（メロディとベース）とコードの段、ドラムをすべて消し、そのパターンで録った録音も外す。テンポと音量、ドラムの行、ほかのパターンは残る。undo で戻せる。", none, () => ({
       changed: apply((song) => ({
         ...song,
-        drums: [],
+        drums: {},
+        chords: [],
         melody: [],
         bass: [],
         recording: (song.recording?.pattern ?? "A") === song.patternId ? null : song.recording,
@@ -412,13 +480,26 @@ export function createCommands({
     ),
     define(
       "set_drum_kit",
-      `ドラムの音色の組を変える。${DRUM_KITS.map((k) => `${k}=${DRUM_KIT_NAMES[k]}`).join("、")}。鳴らせる音の種類と、置いたドラムは変わらない。undo で戻せる。`,
-      z.strictObject({ kit: drumKitSchema.describe("ドラムの音色の組") }),
-      ({ kit }) => ({ changed: apply((song) => ({ ...song, drumKit: kit })) }),
+      `ドラムのキット（音色の組）を、番号を付けて登録する。もうある番号なら替わり、その番号を使う行の音がまとめて変わる。打った位置は残る。行ごとに別のキットを使うには、別の番号に登録してから change_drum_row で slot を選ぶ。kit は ${DRUM_KITS.map((k) => `${k}=${DRUM_KIT_NAMES[k]}`).join("、")}。undo で戻せる。`,
+      z.strictObject({
+        kit: drumKitSchema.describe("ドラムのキット"),
+        slot: kitSlot.optional().describe("登録する番号（1〜8）。省略時は、今ある一番小さい番号"),
+      }),
+      ({ kit, slot }) => ({ changed: apply((song) => setKit(song, slot ?? firstSlot(song), kit)) }),
+    ),
+    define(
+      "remove_drum_kit",
+      "登録したドラムのキットを外す。その番号を使っていた行は、残った一番小さい番号に移る。最後の1つは外せない。undo で戻せる。",
+      z.strictObject({ slot: kitSlot }),
+      ({ slot }) => {
+        checkSlot(slot);
+        if (kitSlots(history.getSong()).length === 1) throw new CommandError("最後のキットは外せません");
+        return { changed: apply((song) => removeKit(song, slot)) };
+      },
     ),
     define(
       "set_bars",
-      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符は消え、またぐ音符は曲の終わりで切れる。録音は残る。undo で戻せる。",
+      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符とコードは消え、またぐ音符とコードは曲の終わりで切れる。録音は残る。undo で戻せる。",
       z.strictObject({
         bars: barsSchema.describe("曲の長さ（小節数）。1小節は16ステップ"),
         fill: z
@@ -445,9 +526,26 @@ export function createCommands({
     ),
     define(
       "apply_drum_pattern",
-      `お手本のドラムを曲の長さぶん入れる。今のドラムは置き換わる。行（drumRows）にない音は、行が下に足される。undo で戻せる。pattern は ${DRUM_PATTERN_IDS.map((id) => `${id}=${DRUM_PATTERNS[id].name}`).join("、")}。`,
+      `お手本のドラムを曲の長さぶん入れる。今のドラムは置き換わる。同じ音の行が何本もあれば、一番上の行に入る。行（drumRows）にない音は、行が下に足される。undo で戻せる。pattern は ${DRUM_PATTERN_IDS.map((id) => `${id}=${DRUM_PATTERNS[id].name}`).join("、")}。`,
       z.strictObject({ pattern: z.enum(DRUM_PATTERN_IDS).describe("リズムの名前") }),
-      ({ pattern }) => ({ changed: apply((song) => withDrumRows({ ...song, drums: drumPatternHits(pattern, song.bars) })) }),
+      ({ pattern }) => ({ changed: apply((song) => applyRhythm(song, drumPatternRhythm(pattern))) }),
+    ),
+    define(
+      "apply_rhythm",
+      "自分で決めたリズムを、曲の長さまでくり返して入れる。今のドラムは置き換わる。rows の同じ音は、曲の同じ音の行へ上から順に入り、足りない行は下に足される。undo で戻せる。",
+      z
+        .strictObject({
+          bars: z.literal([1, ...BARS_OPTIONS]).describe("リズム1回分の長さ（小節数）"),
+          rows: z
+            .array(z.strictObject({ sound: drumSoundSchema, steps: z.array(stepSchema).max(MAX_STEPS) }))
+            .max(DRUM_ROWS_MAX)
+            .describe('例: [{"sound":"kick","steps":[0,8]},{"sound":"snare","steps":[4,12]}]'),
+        })
+        .refine(
+          ({ bars, rows }) => rows.every(({ steps }) => steps.every((at) => at < bars * STEPS_PER_BAR)),
+          "リズムの長さをはみ出しています",
+        ),
+      (rhythm) => ({ changed: apply((song) => applyRhythm(song, rhythm)) }),
     ),
     define(
       "apply_chords",
@@ -468,27 +566,32 @@ export function createCommands({
     ),
     define(
       "apply_progression",
-      `名前のあるコード進行を、キーを選んで、和音としてメロディに入れる。コードの長さは進行ごとに決まっていて、多くは1つ1小節。1回ぶんがパターンに入らなければ、パターンを4か8小節に伸ばし、伸ばした所は今の中身をくり返して埋める。8小節より長い進行は、最初の8小節だけ入る（cut が true）。パターンが余れば頭からくり返す。undo 1回で戻せる。progression は ${SHINKO.map(({ id, name }) => `${id}=${name}`).join("、")}。`,
+      `名前のあるコード進行を、キーを選んで入れる。to が melody（省略時）なら和音の音符としてメロディに、chords ならコードの段に入る（今の段の中身は置き換わる）。コードの長さは進行ごとに決まっていて、多くは1つ1小節。1回ぶんがパターンに入らなければ、パターンを4か8小節に伸ばし、伸ばした所は今の中身をくり返して埋める。8小節より長い進行は、最初の8小節だけ入る（cut が true）。パターンが余れば頭からくり返す。undo 1回で戻せる。progression は ${SHINKO.map(({ id, name }) => `${id}=${name}`).join("、")}。`,
       z.strictObject({
         progression: z.enum(SHINKO_IDS).describe("コード進行のID"),
         key: z.enum(KEY_NAMES).optional().describe("長調のキーの主音（省略時は C）。短調の曲では、主音の半音3つ上を選ぶ（Am なら C）"),
+        to: z.enum(["melody", "chords"]).optional().describe("入れる所。melody=メロディ（省略時）、chords=コードの段"),
         mode: z
           .enum(["add", "replace"])
           .optional()
-          .describe("add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
+          .describe("to が melody のときだけ使う。add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
       }),
-      ({ progression: id, key = "C", mode = "add" }) => {
+      ({ progression: id, key = "C", to = "melody", mode = "add" }) => {
         const progression = findShinko(id)!;
         const changed = apply((song) => {
           const bars = barsForShinko(progression, song.bars);
-          const chords = shinkoNotes(progression, KEY_NAMES.indexOf(key), bars);
           const resized = resizePattern(song, bars, "repeat");
+          if (to === "chords") return { ...resized, chords: shinkoBlocks(progression, KEY_NAMES.indexOf(key), bars) };
+          const chords = shinkoNotes(progression, KEY_NAMES.indexOf(key), bars);
           return { ...resized, melody: mode === "add" ? addChordNotes(resized.melody, chords) : chords };
         });
         const { bars } = history.getSong();
         return { changed, bars, cut: shinkoSteps(progression) > bars * STEPS_PER_BAR };
       },
     ),
+    define("clear_chords", "選んでいるパターンのコードの段を空にする。undo で戻せる。", none, () => ({
+      changed: apply((song) => ({ ...song, chords: [] })),
+    })),
     define(
       "apply_bass",
       `お手本のベースを曲の長さぶん入れる。今のベースは置き換わる。コードの切り替わりは apply_chords と同じなので、同じ progression を選ぶと合う。undo で戻せる。progression は ${PROGRESSION_IDS.map((id) => `${id}=${PROGRESSIONS[id].name}（${PROGRESSIONS[id].chords.join(" ")}）`).join("、")}。style は ${BASS_STYLE_IDS.map((id) => `${id}=${BASS_STYLES[id].name}（${BASS_STYLES[id].detail}）`).join("、")}。`,

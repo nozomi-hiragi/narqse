@@ -93,6 +93,7 @@ export function PresetDialog({ song, engine, playing, canUndo, act }: Props) {
             </button>
           ))}
         </div>
+        <p>名前のある進行は、コードの段にも入れられます。</p>
         <button type="button" className="presets-more" onClick={() => setChoosing(true)}>
           名前のある進行から選ぶ（{SHINKO.length}種類）
         </button>

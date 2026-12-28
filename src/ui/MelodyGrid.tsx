@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
 import {
-  BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PARTS, NOTE_PART_NAMES, isBlackKey, notesOverlap, pitchName, solfege,
+  BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PART_NAMES, isBlackKey, notesOverlap, pitchName, solfege,
   songSteps, type Note, type NotePart, type Pitch, type Song,
 } from "../core/song";
 import type { Engine } from "../core/types";
@@ -11,7 +11,8 @@ import type { Act } from "./App";
 import {
   Playhead, Ruler, VolumeSlider, bodyTop, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
-import { editorStore, useCompact } from "./layoutState";
+import { Fold, useLabelWidth } from "./Fold";
+import { editorStore } from "./layoutState";
 import { octaveStore, PickOverlay, usePickFollow } from "./PickOverlay";
 import { useStore } from "./store";
 import { runUiAction } from "./uiActions";
@@ -89,7 +90,7 @@ const MelodyRow = memo(function MelodyRow({
   return (
     <div className={isBlackKey(pitch) ? "row black" : pitch.startsWith("C") ? "row octave" : "row"} data-lit={lit}>
       <div className="label">
-        {solfege(pitch)} <small>{pitch}</small>
+        <span>{solfege(pitch)}</span> <small>{pitch}</small>
       </div>
       <div
         className="cells"
@@ -168,8 +169,10 @@ function rowNotes(notes: readonly Note[], pitch: Pitch): string {
 }
 
 /** メロディとベースの打ち込み画面。part の列を打ち込み、もう一方は薄く出す。 */
-export function MelodyGrid({ song, part, engine, playing, act, songKey, listener }: {
+export function MelodyGrid({ song, part, open, engine, playing, act, songKey, listener }: {
   song: Song;
+  /** 段が開いているか。閉じている間は、細く見せるだけ。 */
+  open: boolean;
   part: NotePart;
   engine: Engine;
   playing: boolean;
@@ -179,10 +182,10 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
   listener: PitchListener;
 }) {
   const steps = songSteps(song);
-  const compact = useCompact();
   const name = NOTE_PART_NAMES[part];
   const notes = song[part];
-  const others = song[part === "bass" ? "melody" : "bass"];
+  const otherPart = part === "bass" ? "melody" : "bass";
+  const others = song[otherPart];
   // 行の操作は最初の1回だけ作るので、今の列はrefで読む
   const partRef = useRef(part);
   partRef.current = part;
@@ -231,7 +234,7 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
   // 利用者が動かしたあとは戻さないので、曲やパターン、列、音域が替わったときだけ合わせる
   useLayoutEffect(() => {
     if (scrollRef.current) reveal(scrollRef.current, rows, notes, low);
-  }, [songKey, part, low]);
+  }, [songKey, part, low, open]);
 
   // フォーカスのあるマスの行が音域の外へ出たら、Tabで止まるマスへ移す（移さないと、次のSpaceが再生になる）
   const focused = useRef<Element | null>(null);
@@ -319,6 +322,8 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
     };
   });
 
+  useLabelWidth(scrollRef, open, rows.join());
+
   const outside = countOutside(notes, low);
   const range = rangePitches(low);
   const rangeButton = (direction: -1 | 1) => {
@@ -351,28 +356,23 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
   };
 
   return (
-    <section className={part === "bass" ? "panel melody bass" : "panel melody"} aria-labelledby="melody-title">
-      <div className="panel-head">
-        <h2 id="melody-title" className={compact ? undefined : "sr-only"}>{name}</h2>
-        {/* せまい画面はタブで切り替えるので、出さない */}
-        {!compact && (
-          <div className="part-switch" role="group" aria-label="打ち込む列">
-            {NOTE_PARTS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={id}
-                aria-pressed={part === id}
-                onClick={(event) => {
-                  if (event.detail !== 0) event.currentTarget.blur();
-                  editorStore.set(id);
-                }}
-              >
-                {NOTE_PART_NAMES[id]}
-              </button>
-            ))}
-          </div>
-        )}
+    <Fold
+      section="melody"
+      open={open}
+      title={name}
+      className={part === "bass" ? "melody bass" : "melody"}
+      tools={<>
+        <button
+          type="button"
+          className="part-other"
+          data-hint={`${NOTE_PART_NAMES[otherPart]}の列を打ち込みます。今の列は薄く残ります。`}
+          onClick={(event) => {
+            if (event.detail !== 0) event.currentTarget.blur();
+            editorStore.set(otherPart);
+          }}
+        >
+          {NOTE_PART_NAMES[otherPart]}に切り替え
+        </button>
         <div className="range-switch" role="group" aria-label="音域">
           <span className="range-name">音域</span>
           {rangeButton(-1)}
@@ -426,7 +426,8 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
           <span className="for-touch">押すと音符、長押ししてから右へ動かすと長く。</span>
           音符を押すと消えます。
         </span>
-      </div>
+      </>}
+    >
       <PickOverlay listener={listener} state={heard} lit={lit} missed={missed} onMissedEnd={endMissed} />
       <div className="scroll" ref={scrollRef}>
         <div className="sheet" style={sheetStyle(steps)}>
@@ -461,6 +462,6 @@ export function MelodyGrid({ song, part, engine, playing, act, songKey, listener
           </div>
         </div>
       </div>
-    </section>
+    </Fold>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXAMPLE_SONG, MELODY_SOUNDS, type Song } from "../core/song";
+import { EXAMPLE_SONG, MELODY_SOUNDS, type DrumSound, type Song } from "../core/song";
 import { MAX_BEND, NEUTRAL_BENDER } from "../core/types";
 import { createEngine } from "./engine";
 import { LEVEL_COUNT } from "./levels";
@@ -118,7 +118,7 @@ describe("createEngine", () => {
   });
 
   it.each(MELODY_SOUNDS)("音色 %s でも再生と鍵盤の音が鳴り、止められる", async (melodySound) => {
-    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: [], melodySound }));
+    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: {}, melodySound }));
     await engine.play();
     const scheduled = sources.length;
     const release = engine.noteOn("C4");
@@ -133,7 +133,7 @@ describe("createEngine", () => {
   });
 
   it("ベンダーは、弾いた音だけを変える", async () => {
-    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: [], melodySound: "piano" }));
+    const engine = createEngine(() => ({ ...EXAMPLE_SONG, drums: {}, melodySound: "piano" }));
     engine.setBender(null);
     await engine.play();
     engine.setBender({ ...NEUTRAL_BENDER, pitch: -MAX_BEND / 2 });
@@ -195,7 +195,7 @@ describe("createEngine", () => {
 describe("録音の再生と録音の1周", () => {
   const song = {
     ...EXAMPLE_SONG,
-    drums: [],
+    drums: {},
     melody: [],
     recording: { id: "a", durationSec: 1, tempo: 110 },
   };
@@ -244,7 +244,7 @@ describe("再生中に曲が変わる", () => {
   const base: Song = {
     ...EXAMPLE_SONG,
     tempo: 120,
-    drums: [],
+    drums: {},
     melody: [{ pitch: "C4", start: 0, length: 16 }],
     melodySound: "organ",
   };
@@ -280,8 +280,8 @@ describe("再生中に曲が変わる", () => {
   });
 
   it("予約ずみでまだ鳴っていないドラムと音符は、消すと鳴らない", async () => {
-    const { engine, change } = await start({ ...base, drums: [{ sound: "kick", step: 0 }] });
-    change({ drums: [], melody: [] });
+    const { engine, change } = await start({ ...base, drums: { r1: [0] } });
+    change({ drums: {}, melody: [] });
     expect(sources).toHaveLength(2);
     expect(sources.every((source) => source.stoppedAt < source.startedAt)).toBe(true);
     engine.stop();
@@ -336,7 +336,7 @@ describe("ベースの列", () => {
   const song: Song = {
     ...EXAMPLE_SONG,
     tempo: 120,
-    drums: [],
+    drums: {},
     melody: [note],
     bass: [note],
     melodySound: "organ",
@@ -388,7 +388,7 @@ describe("ベースの列", () => {
   });
 
   it("noteOnにベースを指定すると、ベースの音色で鳴って止まる", async () => {
-    const { engine } = await start({ ...song, melody: [], bass: [] });
+    const { engine } = await start({ ...song, chords: [], melody: [], bass: [] });
     const release = engine.noteOn("C4", "bass");
     expect(sources).toHaveLength(1);
     expect(isBass(sources[0]!)).toBe(true);
@@ -403,9 +403,9 @@ describe("並びの通し再生", () => {
   const base: Song = {
     ...EXAMPLE_SONG,
     tempo: 120,
-    drums: [{ sound: "kick", step: 0 }],
+    drums: { r1: [0] },
     melody: [],
-    otherPatterns: [{ id: "B", name: "", bars: 4, drums: [{ sound: "kick", step: 0 }], melody: [], bass: [] }],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: { r1: [0] }, chords: [], melody: [], bass: [] }],
     arrangement: ["A", "B", "A"],
   };
 
@@ -473,7 +473,7 @@ describe("並びの通し再生", () => {
   });
 
   it("鳴らしているパターンを消すと、予約ずみの音を止めて続ける", async () => {
-    const { engine, change } = await start({ ...base, drums: [], arrangement: ["B", "A"] });
+    const { engine, change } = await start({ ...base, drums: {}, arrangement: ["B", "A"] });
     change({ otherPatterns: [], arrangement: ["A"] });
     expect(sources[0]!.stoppedAt).toBeLessThan(sources[0]!.startedAt);
     await run(5);
@@ -483,7 +483,7 @@ describe("並びの通し再生", () => {
 
   it("開くパターンを変えても、通し再生の音は変わらない", async () => {
     const { engine, change } = await start();
-    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, melody: [], bass: [] }] });
+    change({ patternId: "B", bars: 4, otherPatterns: [{ id: "A", name: "", bars: 2, drums: base.drums, chords: [], melody: [], bass: [] }] });
     await run(4.1);
     expect(times()).toEqual([0.05, 4.05]);
     expect(sources[0]!.stoppedAt).not.toBeLessThan(sources[0]!.startedAt);
@@ -493,7 +493,7 @@ describe("並びの通し再生", () => {
   it("録音は、録ったパターンの所だけで頭から鳴らす", async () => {
     const recording = { id: "r", durationSec: 1, tempo: 120, pattern: "B" as const };
     const audio = { sampleRate: 100, samples: new Float32Array(100) };
-    const { engine } = await start({ ...base, drums: [], otherPatterns: [{ ...base.otherPatterns[0]!, drums: [] }], recording }, audio);
+    const { engine } = await start({ ...base, drums: {}, otherPatterns: [{ ...base.otherPatterns[0]!, drums: {} }], recording }, audio);
     await run(13);
     expect(times()).toEqual([4.05]);
     engine.stop();
@@ -513,10 +513,13 @@ describe("並びの通し再生", () => {
 
 describe("ハイハットの止め合い", () => {
   // テンポ120では、1ステップが0.125秒。再生は0.05秒後から。
-  const base: Song = { ...EXAMPLE_SONG, tempo: 120, melody: [], drums: [] };
+  const base: Song = { ...EXAMPLE_SONG, tempo: 120, melody: [], drums: {} };
 
-  async function start(drums: Song["drums"]) {
-    const engine = createEngine(() => ({ ...base, drums }));
+  async function start(hits: { sound: DrumSound; step: number }[]) {
+    // 1打ごとに行を分ける
+    const drumRows = hits.map(({ sound }, i) => ({ id: `r${i + 1}`, sound, slot: 1 as const }));
+    const drums = Object.fromEntries(hits.map(({ step }, i) => [`r${i + 1}`, [step]]));
+    const engine = createEngine(() => ({ ...base, drumRows, drums }));
     await engine.play();
     return engine;
   }

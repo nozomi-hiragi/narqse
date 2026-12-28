@@ -15,32 +15,26 @@ export const panelStore = createStore<Panel | "none">(lowAtStart ? "none" : "key
   text === "none" ? "none" : (PANELS.find((panel) => panel === text) ?? null),
 );
 
-/** 打ち込み画面で選んでいるもの。広い画面ではドラムがいつも出ているので、メロディとベースのどちらを出すかに使う。 */
-export type Editor = "drums" | "melody" | "bass";
-export const editorStore = createStore<Editor>("melody");
-/** 音符を置く列。ドラムを選んでいるときは、メロディ。 */
-export const notePart = (editor: Editor): NotePart => (editor === "bass" ? "bass" : "melody");
+/** 打ち込み画面の段。いつも、どれか1つだけが開いている。 */
+export type Section = "drums" | "chords" | "melody";
+/** 開いている段。音符の段は、メロディとベースのどちらを打ち込むかまで分ける。 */
+export type Editor = "drums" | "chords" | NotePart;
+export const editorStore = createStore<Editor>("drums");
 
-/** ドラムの行を薄くして、場所を音符の列にゆずる。 */
-export const drumsSmallStore = createStore<boolean>(false, "narqse:drums-small", (text) => text === "true");
-
-// ドラムを小さくしたときに、下に出す列
+// 音符の段を閉じている間も、メロディとベースのどちらだったかを覚えておく
 let lastNotePart: NotePart = "melody";
 editorStore.subscribe(() => {
   const editor = editorStore.get();
-  if (editor !== "drums") lastNotePart = editor;
+  if (editor === "melody" || editor === "bass") lastNotePart = editor;
 });
 
-/** compact では、大きいドラムは1つだけで出し、小さいドラムは音符の列と一緒に出す。 */
-export function resizeDrums(small: boolean, compact: boolean): void {
-  if (compact) editorStore.set(small ? lastNotePart : "drums");
-  drumsSmallStore.set(small);
-}
+export const sectionOf = (editor: Editor): Section => (editor === "bass" ? "melody" : editor);
+/** 音符を置く列。ほかの段を開いているときは、最後に選んだ列。 */
+export const notePart = (editor: Editor): NotePart => (editor === "melody" || editor === "bass" ? editor : lastNotePart);
 
-/** せまい画面のタブ。ドラムを選ぶと、大きく出す。 */
-export function chooseEditor(editor: Editor): void {
-  if (editor === "drums") drumsSmallStore.set(false);
-  editorStore.set(editor);
+/** 段を開く。前に開いていた段は縮む。 */
+export function openSection(section: Section): void {
+  if (sectionOf(editorStore.get()) !== section) editorStore.set(section === "melody" ? lastNotePart : section);
 }
 
 /** 鍵盤の弾き方。単音、コード、ドラム。 */
@@ -61,7 +55,7 @@ export const recordingStore = createStore<boolean>(false);
 export const NARROW_QUERY = "(max-width: 800px)";
 /** 横向きのスマホなど、高さがない画面。 */
 export const SHORT_QUERY = "(max-height: 500px)";
-/** メニューを☰にまとめ、打ち込み画面を切り替え式にする画面。 */
+/** メニューを☰にまとめる画面。 */
 export const COMPACT_QUERY = `${NARROW_QUERY}, ${SHORT_QUERY}`;
 
 function useMedia(query: string): boolean {

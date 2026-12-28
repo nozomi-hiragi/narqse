@@ -15,7 +15,7 @@ import { VolumeSlider } from "./grid";
 import { HelpDialog } from "./HelpDialog";
 import { HumDialog } from "./HumDialog";
 import { InstallDialog } from "./InstallDialog";
-import { editorStore, PANEL_NAMES, PANELS, panelStore, SHORT_QUERY, useCompact, useTouchScreen } from "./layoutState";
+import { openSection, PANEL_NAMES, PANELS, panelStore, SHORT_QUERY, useCompact, useTouchScreen } from "./layoutState";
 import { MenuBar, type Menu, type MenuEntry } from "./Menu";
 import { PhoneDialog } from "./PhoneDialog";
 import { PresetDialog } from "./PresetDialog";
@@ -78,8 +78,8 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
   const picking = useSyncExternalStore(pitch.subscribe, () => pitch.getState().phase !== "off");
   const togglePicking = () => {
     if (picking) return pitch.stop();
-    // メロディのマス目を出してから使う
-    if (editorStore.get() === "drums") editorStore.set("melody");
+    // 音符の段を開いてから使う
+    openSection("melody");
     if (window.matchMedia(SHORT_QUERY).matches) panelStore.set("none");
     void pitch.start();
   };

@@ -2,7 +2,7 @@ import { DEFAULT_DRUM_ROWS, DRUM_KITS, DRUM_SOUNDS, type DrumKit, type DrumSound
 import { seededRandom } from "./random";
 
 export const SAMPLE_RATE = 44100;
-/** エレクトロのキックの秒数。crash と ride のほかは、この長さに収まる。 */
+/** エレクトロのキックの秒数。crash と ride と noise のほかは、この長さに収まる。 */
 export const DRUM_MAX_SEC = 0.85;
 
 type Samples = Float32Array<ArrayBuffer>;
@@ -351,9 +351,40 @@ function shaker(s: Shaker, random: () => number): Samples {
   return biquad(biquad(out, "highpass", s.cutoff), "highpass", s.cutoff);
 }
 
+interface Noise {
+  seconds: number;
+  tau: number;
+  /** 打った直後と、落ちきったあとの明るさ（Hz）。 */
+  from: number;
+  to: number;
+}
+
+const NOISES: Record<DrumKit, Noise> = {
+  standard: { seconds: 1.5, tau: 0.4, from: 9000, to: 500 },
+  electro: { seconds: 1.6, tau: 0.45, from: 14000, to: 300 },
+  live: { seconds: 1.4, tau: 0.35, from: 6000, to: 700 },
+  retro: { seconds: 1.2, tau: 0.3, from: 5000, to: 400 },
+};
+
+/** 「シャー」と鳴り、だんだんこもって消える雑音。場面の切り替わりに使う。 */
+function noise(n: Noise, random: () => number): Samples {
+  const out = samplesOf(n.seconds);
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SAMPLE_RATE;
+    const cutoff = n.to + (n.from - n.to) * Math.exp(-t / (n.seconds / 4));
+    const k = 1 - Math.exp((-2 * Math.PI * cutoff) / SAMPLE_RATE);
+    a += k * (random() * 2 - 1 - a);
+    b += k * (a - b);
+    out[i] = b * Math.exp(-t / n.tau);
+  }
+  return biquad(out, "highpass", 200);
+}
+
 /** 打った音を途中で切らないための、音ごとの長さ（秒）。どの組の波形もこの中に収まる。 */
 export function drumSeconds(sound: DrumSound): number {
-  const table = sound === "crash" ? CRASHES : sound === "ride" ? RIDES : undefined;
+  const table = sound === "crash" ? CRASHES : sound === "ride" ? RIDES : sound === "noise" ? NOISES : undefined;
   return Math.max(DRUM_MAX_SEC, ...Object.values(table ?? {}).map(({ seconds }) => seconds));
 }
 
@@ -371,26 +402,31 @@ const SOUNDS: Record<DrumSound, (kit: DrumKit, random: () => number) => Samples>
   ride: (kit, random) => ride(RIDES[kit], random),
   cowbell: (kit) => cowbell(COWBELLS[kit]),
   shaker: (kit, random) => shaker(SHAKERS[kit], random),
+  noise: (kit, random) => noise(NOISES[kit], random),
 };
 
 const PEAKS: Record<DrumSound, number> = {
   kick: 0.7, snare: 0.8, hihat: 0.36, clap: 0.6, openhat: 0.32, tomhigh: 0.7, tommid: 0.7, tomlow: 0.7,
-  rim: 0.5, crash: 0.45, ride: 0.3, cowbell: 0.4, shaker: 0.25,
+  rim: 0.5, crash: 0.45, ride: 0.3, cowbell: 0.4, shaker: 0.25, noise: 0.35,
 };
 
 /** レトロで高い所を残す音。ほかはもっと低く切る。 */
-const BRIGHT: readonly DrumSound[] = ["hihat", "openhat", "crash", "ride", "shaker"];
+const BRIGHT: readonly DrumSound[] = ["hihat", "openhat", "crash", "ride", "shaker", "noise"];
 
 /**
- * 乱数の種。初めの4音は、音が4つだったころと同じ種にして、波形を変えない。
- * ほかの音は、その後ろの番号を使う。
+ * 乱数の種。音を足しても前からある音の波形が変わらないように、足した時期ごとに後ろの番号を使う。
+ * 初めの4音、次の9音、その後ろの順。
  */
+const SEED_GROUPS = [DEFAULT_DRUM_ROWS.length, 9, DRUM_SOUNDS.length - DEFAULT_DRUM_ROWS.length - 9];
 function seedOf(kit: DrumKit, sound: DrumSound): number {
-  const first = DEFAULT_DRUM_ROWS.length;
-  const k = DRUM_KITS.indexOf(kit);
-  const i = DRUM_SOUNDS.indexOf(sound);
-  if (i < first) return 1 + k * first + i;
-  return 1 + DRUM_KITS.length * first + k * (DRUM_SOUNDS.length - first) + (i - first);
+  let i = DRUM_SOUNDS.indexOf(sound);
+  let base = 1;
+  for (const count of SEED_GROUPS) {
+    if (i < count) return base + DRUM_KITS.indexOf(kit) * count + i;
+    i -= count;
+    base += DRUM_KITS.length * count;
+  }
+  return base;
 }
 
 /** 粗い標本化と12bitで、古い機械の音にする。 */

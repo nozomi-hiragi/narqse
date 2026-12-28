@@ -1,7 +1,9 @@
 import {
   BEATS_PER_BAR, NOTE_PARTS, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
-  type DrumHit, type Note, type NotePart, type Pattern, type PatternId, type Pitch, type Song,
+  type Note, type NotePart, type Pattern, type PatternId, type Pitch, type Song,
 } from "../core/song";
+import { soundingMelody } from "../core/chordLane";
+import { drumHits, firstSlot, kitForSound, type DrumHit } from "../core/drumRows";
 import { effectiveMode, patternOf, selectedPattern } from "../core/patterns";
 import { CommandError, type Engine, type PlayMode } from "../core/types";
 import { createBender, type Bender } from "./bender";
@@ -17,6 +19,9 @@ const FADE_SEC = 0.03;
 
 /** その列の音色。 */
 const soundOf = (song: Song, part: NotePart) => (part === "bass" ? song.bassSound : song.melodySound);
+
+/** その列で鳴らす音符。コードの段は、メロディと一緒に鳴る。 */
+const sounding = (pattern: Pattern, part: NotePart) => (part === "melody" ? soundingMelody(pattern) : pattern[part]);
 
 /**
  * 予約したドラム1打か音符1つ。曲から消えたら止められるように覚えておく。
@@ -238,8 +243,8 @@ export function createEngine(
       if (content) scheduled.pattern = content.id;
       const waiting = scheduled.time > now;
       if (scheduled.hit) {
-        const { sound, step } = scheduled.hit;
-        if (waiting && !content?.drums.some((hit) => hit.sound === sound && hit.step === step)) {
+        const { row, step } = scheduled.hit;
+        if (waiting && !content?.drums[row]?.includes(step)) {
           cancel(ctx, current, scheduled);
         }
         continue;
@@ -247,7 +252,7 @@ export function createEngine(
       const old = scheduled.note;
       // 同じ高さ・同じ開始の音が別の列にもあるので、同じ列の中だけで照合する
       const { part } = scheduled;
-      const note = content?.[part].find((n) => n.pitch === old.pitch && n.start === old.start);
+      const note = content && sounding(content, part).find((n) => n.pitch === old.pitch && n.start === old.start);
       if (!note) {
         if (waiting) cancel(ctx, current, scheduled);
         else fadeOut(ctx, scheduled, now + FADE_SEC);
@@ -302,6 +307,12 @@ export function createEngine(
     const lengths = entries.map((entry) => entry.bars * STEPS_PER_BAR);
     const { steps, next } = planSongSteps({ ...cursor, index }, ctx.currentTime, tempo, lengths);
     current.cursor = { ...next, pattern: entries[next.index]!.id };
+    // 並びの同じパターンは、1回だけ調べる
+    const hits = new Map<PatternId, DrumHit[]>();
+    const hitsOf = (pattern: Pattern) => {
+      if (!hits.has(pattern.id)) hits.set(pattern.id, drumHits(song, pattern));
+      return hits.get(pattern.id)!;
+    };
     for (const planned of steps) {
       const { step, time } = planned;
       const pattern = entries[planned.index]!;
@@ -315,13 +326,13 @@ export function createEngine(
         current.queue.push({ ...planned, pattern: pattern.id });
         continue;
       }
-      for (const hit of pattern.drums) {
+      for (const hit of hitsOf(pattern)) {
         if (hit.step !== step) continue;
-        const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time, song.drumKit));
+        const played = voice(ctx, current, current.drums, (out) => playDrum(ctx, out, hit.sound, time, hit.kit));
         remember(current, { ...played, hit, pattern: pattern.id, time, fadeStart: Infinity });
       }
       for (const part of NOTE_PARTS) {
-        for (const note of pattern[part]) {
+        for (const note of sounding(pattern, part)) {
           if (note.start === step) scheduleNote(ctx, current, song, part, note, time, tempo, pattern.id);
         }
       }
@@ -502,7 +513,7 @@ export function createEngine(
     warm(part, pitches) {
       cancelWarm?.();
       const song = getSong();
-      return (cancelWarm = warmSounds(getGraph().ctx, soundOf(song, part), pitches, song.drumKit));
+      return (cancelWarm = warmSounds(getGraph().ctx, soundOf(song, part), pitches, song.kits[firstSlot(song)]));
     },
     isPlaying: () => session !== undefined,
     subscribe(listener) {
@@ -514,15 +525,15 @@ export function createEngine(
       const step = audibleStep(session.queue, audibleTime(graph.ctx));
       return elsewhere(session) ? null : step;
     },
-    previewDrum(sound) {
-      preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time, getSong().drumKit));
+    previewDrum(sound, kit = kitForSound(getSong(), sound)) {
+      preview(({ ctx, drums }, time) => void playDrum(ctx, drums, sound, time, kit));
     },
     previewNote(pitch, part = "melody") {
       preview((target, time) => void playNote(target.ctx, target[part], pitch, time, 0.3, soundOf(getSong(), part)));
     },
-    hitDrum(sound) {
+    hitDrum(sound, kit = kitForSound(getSong(), sound)) {
       const { ctx, drums } = getGraph();
-      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime, getSong().drumKit);
+      const begin = () => void playDrum(ctx, drums, sound, ctx.currentTime, kit);
       if (ctx.state === "running") begin();
       else void resume(ctx).then((running) => running && begin());
     },

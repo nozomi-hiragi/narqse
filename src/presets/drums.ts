@@ -1,4 +1,5 @@
-import { sortDrums, STEPS_PER_BAR, type DrumHit, type DrumSound } from "../core/song";
+import type { Rhythm } from "../core/drumRows";
+import type { DrumSound } from "../core/song";
 
 export const DRUM_PATTERN_IDS = ["eight_beat", "four_on_floor", "rock", "hiphop", "bossa_nova", "ballad", "ska"] as const;
 export type DrumPatternId = (typeof DRUM_PATTERN_IDS)[number];
@@ -52,12 +53,8 @@ export const DRUM_PATTERNS: Record<DrumPatternId, DrumPattern> = {
   },
 };
 
-/** パターンを曲の長さぶんくり返したドラム。 */
-export function drumPatternHits(id: DrumPatternId, bars: number): DrumHit[] {
+/** お手本を、曲に入れられる形にする。 */
+export function drumPatternRhythm(id: DrumPatternId): Rhythm {
   const entries = Object.entries(DRUM_PATTERNS[id].bar) as [DrumSound, readonly number[]][];
-  return sortDrums(
-    Array.from({ length: bars }, (_, bar) => bar * STEPS_PER_BAR).flatMap((offset) =>
-      entries.flatMap(([sound, steps]) => steps.map((step) => ({ sound, step: step + offset }))),
-    ),
-  );
+  return { bars: 1, rows: entries.map(([sound, steps]) => ({ sound, steps })) };
 }

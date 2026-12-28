@@ -240,7 +240,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
   useEffect(() => {
     if (opened.current) warm();
     opened.current = true;
-  }, [song.drumKit, song.melodySound, song.bassSound, part, chordBook, chordView, pick.root, pick.bass, pick.more]);
+  }, [song.kits, song.melodySound, song.bassSound, part, chordBook, chordView, pick.root, pick.bass, pick.more]);
 
   // どこから切り替えても、鳴っている音と上げ下げを残さない
   const onKindChange = useRef(() => {});

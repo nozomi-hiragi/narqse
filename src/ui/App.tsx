@@ -10,9 +10,9 @@ import { BottomPanel } from "./BottomPanel";
 import { DrumGrid } from "./DrumGrid";
 import { Header } from "./Header";
 import { MelodyGrid } from "./MelodyGrid";
-import {
-  chooseEditor, drumsSmallStore, editorStore, notePart, panelStore, useCompact, useShort, type Editor,
-} from "./layoutState";
+import { ChordLane } from "./ChordLane";
+import { useFoldMotion } from "./Fold";
+import { editorStore, notePart, panelStore, sectionOf, useShort } from "./layoutState";
 import { useStore } from "./store";
 import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
@@ -51,13 +51,11 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
     useCallback((listener: () => void) => songs.subscribeLibrary(listener), [songs]),
     () => songs.getState().id,
   );
-  const compact = useCompact();
   const short = useShort();
   const panel = useStore(panelStore);
   const editor = useStore(editorStore);
-  const drumsSmall = useStore(drumsSmallStore);
-  // 小さいドラムは、音符の列のタブを選んだまま上に出す
-  const shown = drumsSmall ? notePart(editor) : editor;
+  const section = sectionOf(editor);
+  useFoldMotion(section);
   // 高さがない画面では、打ち込みと下のパネルを一度に出せないので、開いた方を大きく出す
   const panelOnly = short && panel !== "none";
 
@@ -78,7 +76,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   const touch = useTouchMode();
   useUiAction("touch-play", touch.show);
   // マス目が見えなくなったら、音程モードのマイクも止める
-  const gridHidden = panelOnly || touch.open || (compact && editor === "drums");
+  const gridHidden = panelOnly || touch.open || section !== "melody";
   useEffect(() => {
     if (gridHidden) pitch.stop();
   }, [gridHidden, pitch]);
@@ -94,19 +92,6 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
     help: () => runUiAction("help"),
     settings: () => runUiAction("settings"),
   });
-
-  const melody = (
-    <MelodyGrid
-      song={song}
-      part={notePart(editor)}
-      engine={engine}
-      playing={playing}
-      act={act}
-      songKey={`${songId}:${song.patternId}`}
-      listener={pitch}
-    />
-  );
-  const drums = <DrumGrid song={song} engine={engine} playing={playing} act={act} />;
 
   return (
     <>
@@ -136,22 +121,19 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
         {!panelOnly && (
           <>
             <ArrangePanel song={song} engine={engine} act={act} />
-            <main className="editors" data-compact={compact || undefined}>
-              {compact ? (
-                <>
-                  <EditorTabs editor={shown} />
-                  <div className="editor-pane" role="tabpanel" id="editor-pane" aria-labelledby={`editor-tab-${shown}`}>
-                    {/* 大きさを変えてもドラムを作り直さないように、場所を分ける */}
-                    {(shown === "drums" || drumsSmall) && drums}
-                    {shown !== "drums" && melody}
-                  </div>
-                </>
-              ) : (
-                <>
-                  {drums}
-                  {melody}
-                </>
-              )}
+            <main className="editors">
+              <DrumGrid song={song} open={section === "drums"} engine={engine} playing={playing} act={act} />
+              <ChordLane song={song} open={section === "chords"} engine={engine} playing={playing} act={act} />
+              <MelodyGrid
+                song={song}
+                part={notePart(editor)}
+                open={section === "melody"}
+                engine={engine}
+                playing={playing}
+                act={act}
+                songKey={`${songId}:${song.patternId}`}
+                listener={pitch}
+              />
               <Tour />
             </main>
           </>
@@ -171,44 +153,5 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
         />
       )}
     </>
-  );
-}
-
-const EDITORS = [["drums", "ドラム"], ["melody", "メロディ"], ["bass", "ベース"]] as const;
-
-/** せまい画面で、大きく出す打ち込み画面を選ぶ。 */
-function EditorTabs({ editor }: { editor: Editor }) {
-  return (
-    <div
-      className="editor-tabs"
-      role="tablist"
-      aria-label="打ち込むもの"
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        const move = event.key === "ArrowRight" ? 1 : EDITORS.length - 1;
-        const next = EDITORS[(EDITORS.findIndex(([id]) => id === editor) + move) % EDITORS.length]![0];
-        chooseEditor(next);
-        document.getElementById(`editor-tab-${next}`)?.focus();
-      }}
-    >
-      {EDITORS.map(([id, name]) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          id={`editor-tab-${id}`}
-          aria-selected={editor === id}
-          aria-controls="editor-pane"
-          tabIndex={editor === id ? 0 : -1}
-          onClick={(event) => {
-            if (event.detail !== 0) event.currentTarget.blur();
-            chooseEditor(id);
-          }}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
   );
 }

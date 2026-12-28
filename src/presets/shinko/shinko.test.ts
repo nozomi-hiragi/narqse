@@ -71,7 +71,7 @@ describe("長さ", () => {
         const melody = shinkoNotes(each, key, bars);
         expect(Math.max(...melody.map((n) => n.start + n.length))).toBe(bars * 16);
         if (key === 0) {
-          expect(songSchema.safeParse({ ...EXAMPLE_SONG, bars, drums: [], melody }).error, each.id).toBeUndefined();
+          expect(songSchema.safeParse({ ...EXAMPLE_SONG, bars, drums: {}, melody }).error, each.id).toBeUndefined();
         }
       }
     }
@@ -89,7 +89,7 @@ describe("apply_progression", () => {
     const { history, call } = setup();
     expect(await call({ progression: "p4536", key: "D#", mode: "replace" })).toEqual({ changed: true, bars: 4, cut: false });
     expect(history.getSong().melody).toEqual(shinkoNotes(findShinko("p4536")!, 3, 4));
-    expect(history.getSong().drums).toHaveLength(EXAMPLE_SONG.drums.length * 2);
+    expect(history.getSong().drums.r1).toHaveLength(EXAMPLE_SONG.drums.r1!.length * 2);
     history.undo();
     expect(history.getSong()).toEqual(EXAMPLE_SONG);
   });

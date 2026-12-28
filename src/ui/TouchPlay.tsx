@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { rowSounds } from "../core/drumRows";
 import { PITCHES, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import { getLiveInput } from "../live/liveInput";
@@ -59,7 +60,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
   const sound = part === "bass" ? song.bassSound : song.melodySound;
   useEffect(() => {
     getLiveInput()?.warm(drawn.notes.map((note) => PITCHES[note]!));
-  }, [drawn.notes.join(), part, sound, song.drumKit]);
+  }, [drawn.notes.join(), part, sound, song.kits]);
 
   useEffect(() => {
     root.current?.focus();
@@ -172,7 +173,7 @@ export function TouchPlay({ song, engine, playing, act, error, onDismissError, o
           turn={turn}
           keyStart={keyStart}
           gridStart={gridStart}
-          drumRows={song.drumRows}
+          drumSounds={rowSounds(song)}
           onDrawn={setDrawn}
           onMeasure={setBox}
         />

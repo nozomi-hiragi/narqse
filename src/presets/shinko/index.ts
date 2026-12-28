@@ -1,7 +1,7 @@
 import {
   chordNameByDegree, chordOfDegree, chordPitches, type DegreeChord, type TypedChord,
 } from "../../live/chords";
-import { BARS_OPTIONS, sortNotes, STEPS_PER_BAR, type Bars, type Note } from "../../core/song";
+import { BARS_OPTIONS, sortNotes, STEPS_PER_BAR, type Bars, type ChordBlock, type Note } from "../../core/song";
 import p4536 from "./p4536.json";
 import p6451 from "./p6451.json";
 import p15634145 from "./p15634145.json";
@@ -126,18 +126,27 @@ export function barsForShinko(progression: Shinko, bars: Bars): Bars {
   return BARS_OPTIONS.find((each) => each >= bars && each * STEPS_PER_BAR >= steps) ?? BARS_OPTIONS.at(-1)!;
 }
 
-/** パターンの長さぶんの和音。余る分は頭からくり返し、はみ出す分は切る。 */
-export function shinkoNotes(progression: Shinko, keyRoot: number, bars: number): Note[] {
+/** パターンの長さぶんの、コードの段の中身。余る分は頭からくり返し、はみ出す分は切る。 */
+export function shinkoBlocks(progression: Shinko, keyRoot: number, bars: number): ChordBlock[] {
   const total = bars * STEPS_PER_BAR;
   const once = shinkoSteps(progression);
   const slots = shinkoSlots(progression, keyRoot);
-  const notes: Note[] = [];
+  const blocks: ChordBlock[] = [];
   for (let offset = 0; offset < total; offset += once) {
-    for (const { chord, start, length } of slots) {
+    for (const { chord, name, start, length } of slots) {
       const at = offset + start;
       if (at >= total) break;
-      for (const pitch of chordPitches(chord)) notes.push({ pitch, start: at, length: Math.min(length, total - at) });
+      blocks.push({ name, pitches: chordPitches(chord), start: at, length: Math.min(length, total - at) });
     }
   }
-  return sortNotes(notes);
+  return blocks;
+}
+
+/** パターンの長さぶんの和音を、音符にする。 */
+export function shinkoNotes(progression: Shinko, keyRoot: number, bars: number): Note[] {
+  return sortNotes(
+    shinkoBlocks(progression, keyRoot, bars).flatMap(({ pitches, start, length }) =>
+      pitches.map((pitch) => ({ pitch, start, length })),
+    ),
+  );
 }

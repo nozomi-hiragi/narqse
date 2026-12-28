@@ -62,7 +62,7 @@ describe("loadSong", () => {
   });
 
   it("長い曲も、そのまま開く", () => {
-    const long: Song = { ...changed, bars: 8, melodySound: "organ", drums: [{ sound: "kick", step: 127 }] };
+    const long: Song = { ...changed, bars: 8, melodySound: "organ", drums: { r1: [127] } };
     const { storage } = memoryStorage({ [SAVE_KEY]: JSON.stringify(long) });
     expect(loadSong(storage)).toEqual(long);
   });

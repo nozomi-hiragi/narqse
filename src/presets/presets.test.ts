@@ -4,15 +4,16 @@ import { createHistory } from "../core/history";
 import { BARS_OPTIONS, EXAMPLE_SONG, songSchema, type Song } from "../core/song";
 import { bassNotes, BASS_STYLE_IDS } from "./bass";
 import { chordNotes, PROGRESSION_IDS } from "./chords";
-import { DRUM_PATTERN_IDS, drumPatternHits } from "./drums";
+import { applyRhythm } from "../core/drumRows";
+import { DRUM_PATTERN_IDS, drumPatternRhythm } from "./drums";
 
-const empty = (bars: Song["bars"]): Song => ({ ...EXAMPLE_SONG, bars, drums: [], melody: [] });
+const empty = (bars: Song["bars"]): Song => ({ ...EXAMPLE_SONG, bars, drums: {}, melody: [] });
 
 describe.each(BARS_OPTIONS)("お手本（%i小節）", (bars) => {
   it.each(DRUM_PATTERN_IDS)("ドラム %s は曲の決まりを守り、最後の小節まで入る", (id) => {
-    const drums = drumPatternHits(id, bars);
-    expect(songSchema.safeParse({ ...empty(bars), drums }).error).toBeUndefined();
-    expect(drums.some((hit) => hit.step >= (bars - 1) * 16)).toBe(true);
+    const song = applyRhythm(empty(bars), drumPatternRhythm(id));
+    expect(songSchema.safeParse(song).error).toBeUndefined();
+    expect(Object.values(song.drums).flat().some((step) => step >= (bars - 1) * 16)).toBe(true);
   });
 
   it.each(PROGRESSION_IDS)("コード %s は曲の決まりを守り、曲の終わりまで埋まる", (id) => {
@@ -51,7 +52,7 @@ describe("お手本を入れる命令", () => {
   it("apply_drum_pattern はドラムを置き換え、undo で戻せる", async () => {
     const { history, call } = setup();
     await call("apply_drum_pattern", { pattern: "four_on_floor" });
-    expect(history.getSong().drums).toEqual(drumPatternHits("four_on_floor", 2));
+    expect(history.getSong().drums).toEqual(applyRhythm(EXAMPLE_SONG, drumPatternRhythm("four_on_floor")).drums);
     expect(history.getSong().melody).toEqual(EXAMPLE_SONG.melody);
     history.undo();
     expect(history.getSong()).toEqual(EXAMPLE_SONG);

@@ -30,7 +30,7 @@ describe("パターンがなかった版の曲", () => {
   it.each([["最初の版", first], ["公開ずみの版", published]])("%s の曲は、パターンAだけの曲として開ける", (_, old) => {
     const song = parseSong(JSON.stringify(old))!;
     expect(song).toMatchObject({ patternId: "A", patternName: "", otherPatterns: [], arrangement: ["A"] });
-    expect(song).toMatchObject({ bars: old.bars, drums: old.drums, melody: old.melody });
+    expect(song).toMatchObject({ bars: old.bars, drums: { r1: [0] }, melody: old.melody });
   });
 
   it("書き出したファイルも開ける", () => {
@@ -52,12 +52,12 @@ describe("パターンの命令", () => {
   it("足すと選び、命令は選んだパターンだけに働く", async () => {
     const { call, song } = setup();
     await expect(call("add_pattern", { name: "サビ" })).resolves.toEqual({ changed: true, id: "B" });
-    expect(song()).toMatchObject({ patternId: "B", patternName: "サビ", drums: [], melody: [], bars: 2 });
+    expect(song()).toMatchObject({ patternId: "B", patternName: "サビ", drums: {}, melody: [], bars: 2 });
     await call("set_bars", { bars: 4 });
     await call("set_drum", { sound: "kick", step: 40, on: true });
     await call("select_pattern", { id: "A" });
     expect(song()).toMatchObject({ bars: 2, drums: EXAMPLE_SONG.drums, melody: EXAMPLE_SONG.melody });
-    expect(allPatterns(song())[1]).toMatchObject({ id: "B", bars: 4, drums: [{ sound: "kick", step: 40 }] });
+    expect(allPatterns(song())[1]).toMatchObject({ id: "B", bars: 4, drums: { r1: [40] } });
     expect(songSchema.safeParse(song()).success).toBe(true);
     expect(parseSong(JSON.stringify(song()))).toEqual(song());
   });
@@ -106,10 +106,10 @@ describe("パターンの命令", () => {
     await call("select_pattern", { id: "A" });
     await call("undo");
     // Bの変更を戻したので、Bを見せる
-    expect(song()).toMatchObject({ patternId: "B", drums: [] });
+    expect(song()).toMatchObject({ patternId: "B", drums: {} });
     await call("select_pattern", { id: "A" });
     await call("redo");
-    expect(song()).toMatchObject({ patternId: "B", drums: [{ sound: "kick", step: 0 }] });
+    expect(song()).toMatchObject({ patternId: "B", drums: { r1: [0] } });
     await call("set_tempo", { tempo: 90 });
     await call("select_pattern", { id: "A" });
     await call("undo");
@@ -123,7 +123,7 @@ describe("パターンの命令", () => {
     const { call, song } = setup({ ...EXAMPLE_SONG, recording });
     await call("add_pattern", { copy: true });
     await call("clear_song");
-    expect(song()).toMatchObject({ drums: [], melody: [], recording });
+    expect(song()).toMatchObject({ drums: {}, melody: [], recording });
     expect(allPatterns(song())[0]!.drums).toEqual(EXAMPLE_SONG.drums);
   });
 
@@ -145,7 +145,7 @@ describe("書き出しの長さ", () => {
   const arranged: Song = {
     ...EXAMPLE_SONG,
     tempo: 120,
-    otherPatterns: [{ id: "B", name: "", bars: 4, drums: [], melody: [], bass: [] }],
+    otherPatterns: [{ id: "B", name: "", bars: 4, drums: {}, chords: [], melody: [], bass: [] }],
     arrangement: ["A", "B", "A"],
   };
 

@@ -1,4 +1,6 @@
 import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
+import { soundingMelody } from "../core/chordLane";
+import { drumHits } from "../core/drumRows";
 import { patternOf, selectedPattern } from "../core/patterns";
 import { createMixer, effectTailSec } from "./graph";
 import { stepSeconds } from "./timing";
@@ -47,7 +49,7 @@ export async function renderSong(
   if (needed && !audio) {
     throw new Error("録音の音が見つかりません。録音を消すか、録り直してください");
   }
-  const longest = Math.max(DRUM_MAX_SEC, ...sections.flatMap((section) => section.drums.map((hit) => drumSeconds(hit.sound))));
+  const longest = Math.max(DRUM_MAX_SEC, ...sections.flatMap((section) => drumHits(song, section).map((hit) => drumSeconds(hit.sound))));
   const seconds = total + TAIL_SEC + (longest - DRUM_MAX_SEC) + effectTailSec(song);
   const ctx = new OfflineAudioContext(CHANNELS, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
   const { drums, bass, melody, recording } = createMixer(ctx, song);
@@ -61,11 +63,11 @@ export async function renderSong(
     if (buffer && (recorded === null || section.id === recorded)) {
       playRecording(ctx, recording, buffer, at(first)).endAt(at(end));
     }
-    // ハイハットを止め合えるように、打つ順に並べる
-    for (const hit of [...section.drums].sort((a, b) => a.step - b.step)) {
-      playDrum(ctx, drums, hit.sound, at(first + hit.step), song.drumKit);
+    // ハイハットを止め合えるように、打つ順に鳴らす
+    for (const hit of drumHits(song, section)) {
+      playDrum(ctx, drums, hit.sound, at(first + hit.step), hit.kit);
     }
-    for (const note of section.melody) {
+    for (const note of soundingMelody(section)) {
       playNote(ctx, melody, note.pitch, at(first + note.start), note.length * step, song.melodySound);
     }
     for (const note of section.bass) {

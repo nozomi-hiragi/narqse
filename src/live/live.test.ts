@@ -247,7 +247,7 @@ describe("スマホから弾く", () => {
     const live = createLiveInput({
       player: setup().player,
       engine: { hitDrum, position: () => 10, isPlaying: () => true },
-      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150, drums: [] }),
+      getSong: () => ({ ...EXAMPLE_SONG, tempo: 150, drums: {} }),
       isRecording: () => true,
       act,
     });

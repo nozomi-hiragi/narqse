@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 import { DRUM_NAMES, DRUM_SHORT_NAMES, DRUM_SOUNDS, type DrumSound } from "../core/song";
+import { rowSounds } from "../core/drumRows";
 import { DrumKitSelect } from "./DrumKitSelect";
 import { PadGroup, type PadsProps } from "./Pads";
 import "./drum-pads.css";
@@ -23,11 +24,12 @@ function padName(sound: DrumSound, width: number): string {
 
 export function DrumPads({ song, engine, act, ...pads }: PadsProps) {
   const screen = useSyncExternalStore(onResize, () => window.innerWidth);
-  const count = song.drumRows.length;
+  const sounds = rowSounds(song);
+  const count = sounds.length;
   const lines = Math.max(1, Math.min(MAX_LINES, Math.ceil((count * MIN_PAD) / (screen - SIDE_WIDTH))));
   const cols = Math.ceil(count / lines);
   const width = (screen - SIDE_WIDTH) / cols;
-  const rows = song.drumRows.map((sound) => ({ slot: DRUM_SOUNDS.indexOf(sound), name: padName(sound, width) }));
+  const rows = sounds.map((sound) => ({ slot: DRUM_SOUNDS.indexOf(sound), name: padName(sound, width) }));
   return (
     <div className="drum-pads-frame" data-lines={lines} style={{ "--cols": cols, "--lines": lines } as CSSProperties}>
       <PadGroup {...pads} label="ドラムのパッド" pads={rows} className="drum-pads">

@@ -1,6 +1,7 @@
 import {
   BASS_SOUNDS, DRUM_KIT_NAMES, DRUM_KITS, MELODY_SOUND_NAMES, MELODY_SOUNDS, NOTE_PART_NAMES, NOTE_PARTS, type Song,
 } from "../core/song";
+import { firstSlot } from "../core/drumRows";
 import { TURN_LABELS, type Turn } from "../touch/turn";
 import type { Act } from "./App";
 import { editorStore, notePart } from "./layoutState";
@@ -59,7 +60,7 @@ export function TouchSettings({ song, act, box }: { song: Song; act: Act; box: B
       />
       <Choices
         label="ドラムの音色"
-        value={song.drumKit}
+        value={song.kits[firstSlot(song)]!}
         options={DRUM_KITS.map((id) => [id, DRUM_KIT_NAMES[id]] as const)}
         onSelect={(kit) => void act("set_drum_kit", { kit })}
       />
