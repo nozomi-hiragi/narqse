@@ -28,7 +28,11 @@ export function pressKey(engine: Engine, pitch: Pitch, part: PitchedPart, event:
     window.removeEventListener("pointercancel", release);
     window.removeEventListener("blur", release);
   };
+  let ended = false;
   const end = () => {
+    // 次の音に止められたあとで、離したときの後始末が届くことがある
+    if (ended) return;
+    ended = true;
     forget();
     off();
     if (stop === end) stop = null;

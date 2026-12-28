@@ -4,6 +4,7 @@ import {
   BASS_SOUNDS, MELODY_SOUNDS, MELODY_SOUND_NAMES, NOTE_PART_NAMES, PITCHES, isBlackKey, notesOverlap, pitchName, solfege,
   songSteps, type Note, type NotePart, type Pitch, type Song, type SongKey,
 } from "../core/song";
+import { releaseTail } from "../audio/voices";
 import type { Engine } from "../core/types";
 import type { PitchListener } from "../hum/listener";
 import { addedNotes, shownRows, usedRange } from "../live/melodyRange";
@@ -26,8 +27,8 @@ import "./melody-grid.css";
 const LONG_PRESS_MS = 350;
 /** これより指が動いたら、スクロールと見なす。 */
 const SLOP_PX = 10;
-/** 音を止めたあと、余韻が残る時間。 */
-const RING_MS = 80;
+/** 鳴らした音が、スピーカーからマイクを通って届くまでの遅れ。 */
+const ROUND_TRIP_MS = 200;
 /** マウスでこれより動いたら、音符をつかんで動かしたと見なす。 */
 const MOVE_PX = 4;
 interface Drag {
@@ -387,11 +388,15 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
     };
   }, [scrollRef]);
 
+  // 音を止めてから、余韻がマイクに届き終わるまで。音色で長さが違う
+  const ringRef = useRef(0);
+  ringRef.current = releaseTail(part === "bass" ? song.bassSound : song.melodySound) * 1000 + ROUND_TRIP_MS;
   const sound = useCallback(
     (pitch: Pitch) => {
       // 音程モードでは、鳴らした音をマイクが拾わないように、その間だけ聞き流す
-      listener.ignore(NOTE_SECONDS * 1000 + RING_MS);
+      // 前の音名を止めると ignore が呼ばれるので、鳴らしたあとに決める
       listen(engine, [pitch], part);
+      listener.ignore(NOTE_SECONDS * 1000 + ringRef.current);
     },
     [engine, listener, part],
   );
@@ -428,7 +433,7 @@ export function MelodyGrid({ song, part, open, engine, playing, act, songKey, li
     edgeRef.current = edge;
     return {
       key(pitch, event) {
-        if (pressKey(engine, pitch, part, event, () => listener.ignore(RING_MS * 4))) listener.ignore(Infinity);
+        if (pressKey(engine, pitch, part, event, () => listener.ignore(ringRef.current))) listener.ignore(Infinity);
       },
       add: (note) => void add(note),
       remove,
