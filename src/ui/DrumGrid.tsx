@@ -23,6 +23,8 @@ const soundOptions = DRUMS_BY_ROLE.map(({ role, name, sounds }) => (
 ));
 
 interface RowActions {
+  /** 再生中でも、その行の音を1回鳴らす。 */
+  listen(row: DrumRow, kit: DrumKit): void;
   toggle(row: DrumRow, kit: DrumKit, step: number, next: boolean): void;
   /** 音を選ぶ画面を出す。 */
   pickSound(row: DrumRow): void;
@@ -64,6 +66,7 @@ const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pat
           aria-label={`${name}の音を変える`}
           aria-haspopup="dialog"
           data-hint="押すと、この行の音を変えられます。打った場所はそのままです。"
+          onPointerDown={(event) => event.button === 0 && actions.listen(row, kit)}
           onClick={() => actions.pickSound(row)}
         >
           {name}
@@ -119,9 +122,14 @@ export function DrumGrid({ song, open, engine, playing, act }: {
   const songRef = useRef(song);
   songRef.current = song;
   // 行を描き直さないように、中の関数は最初の1回だけ作る（act と engine は変わらない）
+  // 声を録っている間は、マイクに入るので鳴らさない
+  const listen = (row: DrumRow, kit: DrumKit) => {
+    if (engine.canSeek()) engine.hitDrum(row.sound, kit);
+  };
   const [actions] = useState<RowActions>(() => ({
+    listen,
     async toggle(row, kit, step, next) {
-      if ((await act("set_drum", { row: row.id, step, on: next })) && next) engine.previewDrum(row.sound, kit);
+      if ((await act("set_drum", { row: row.id, step, on: next })) && next) listen(row, kit);
     },
     pickSound: setPicking,
     async setSlot(row, value) {
@@ -139,7 +147,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
     const toRow = rows[to.row];
     if (!row || !toRow) return;
     void act("move_drum", { row: row.id, step: from.step, toRow: toRow.id, toStep: to.step }).then((done) => {
-      if (done) engine.previewDrum(toRow.sound, kitOfRow(songRef.current, toRow));
+      if (done) listen(toRow, kitOfRow(songRef.current, toRow));
     });
   });
 

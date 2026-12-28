@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "
 import { layNote } from "../core/chordTracks";
 import type { Pitch } from "../core/song";
 import type { Engine } from "../core/types";
-import { playSequence } from "../live/sequence";
 import { createEdgeScroll } from "./edgeScroll";
+import { listen, pressKey } from "./listen";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
 
 /** 指で長く押したと見なすまでの時間と、スクロールと見なす動き。 */
@@ -11,7 +11,6 @@ const LONG_PRESS_MS = 350;
 const SLOP_PX = 10;
 /** マウスでこれより動いたら、つかんで動かしたと見なす。 */
 const MOVE_PX = 4;
-const LISTEN_SECONDS = 0.4;
 
 export interface NoteRow {
   key: string;
@@ -58,6 +57,8 @@ interface Held {
   y: number;
   waiting: boolean;
   moved: boolean;
+  /** 押したときに、もう音を鳴らした。 */
+  heard: boolean;
 }
 
 /** 曲の頭から終わりまで横につながった、打ち込みの行。置けるのは regions の中だけ。 */
@@ -75,21 +76,20 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
   const boxRef = useRef<HTMLDivElement>(null);
   const { cursorCol, onCursor, gridProps } = useRovingGrid(rows.length, steps);
   const [preview, setPreview] = useState<{ id: string; notes: RowNote[] } | null>(null);
-  const stopSound = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopSound.current?.(), []);
 
-  const listen = (region: NoteRegion, { row }: RowNote) => {
+  const hear = (region: NoteRegion, { row }: RowNote) => {
     const pitch = region.pitchOf(row);
-    if (!pitch || engine.isPlaying()) return;
-    stopSound.current?.();
-    stopSound.current = playSequence([{ pitches: [pitch], start: 0, length: LISTEN_SECONDS }], (each) => engine.noteOn(each, "chords"), () => {});
+    if (pitch) listen(engine, [pitch], "chords");
   };
-  const put = async (region: NoteRegion, rest: readonly RowNote[], note: RowNote) => {
-    if (await save(region, lay(rest, note))) listen(region, note);
+  const put = async (region: NoteRegion, rest: readonly RowNote[], note: RowNote, heard = false) => {
+    if (await save(region, lay(rest, note)) && !heard) hear(region, note);
   };
+  /** 左の名前を押したときの音。選んでいるコードの所の高さで鳴らす。 */
+  const keyPitch = (row: number) =>
+    [...regions].sort((a, b) => Number(b.here) - Number(a.here)).map((region) => region.pitchOf(row)).find((pitch) => pitch !== undefined);
 
-  const latest = useRef({ steps, regions, focus, save, put });
-  latest.current = { steps, regions, focus, save, put };
+  const latest = useRef({ steps, regions, focus, save, put, hear });
+  latest.current = { steps, regions, focus, save, put, hear };
   const dragRef = useRef<ReturnType<typeof create>>(undefined);
   function create() {
     let held: Held | null = null;
@@ -159,8 +159,9 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
           region,
           note: found || { row, start: at, length: 1 },
           grab: found ? at - found.start : 0,
-          x, y, waiting: touch, moved: false,
+          x, y, waiting: touch, moved: false, heard: !touch && !found,
         };
+        if (held.heard) latest.current.hear(region, held.note);
         if (touch) {
           timer = setTimeout(() => {
             if (!held) return;
@@ -192,7 +193,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
         const { kind, region, note, moved } = was;
         const { save, put } = latest.current;
         const done =
-          kind === "add" ? put(region, region.notes, wanted ?? note)
+          kind === "add" ? put(region, region.notes, wanted ?? note, was.heard)
           : !moved || !wanted ? (kind === "move" ? save(region, others(was)) : null)
           : same(wanted, note) ? null : put(region, others(was), wanted);
         void Promise.resolve(done).finally(() => setPreview(null));
@@ -229,7 +230,13 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
     <div ref={boxRef} {...gridProps} onPointerDown={drag.down} onContextMenu={(event) => event.preventDefault()}>
       {rows.map(({ key, label, strong }, row) => (
         <div className="row" key={key} data-root={strong || undefined}>
-          <div className="label"><span>{label}</span></div>
+          <div
+            className="label"
+            onPointerDown={(event) => {
+              const pitch = keyPitch(row);
+              if (pitch) pressKey(engine, pitch, "chords", event);
+            }}
+          ><span>{label}</span></div>
           <div className="cells" data-row={row} style={columns(steps)}>
             {regionAt.map((region, step) => {
               const pitch = region?.pitchOf(row);

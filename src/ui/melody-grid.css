@@ -33,3 +33,7 @@
 @media (max-height: 500px) {
   .panel.melody[data-mini] { --row-h: min(3px, 20px / var(--span)); }
 }
+
+/* 左の音名は、鍵盤のように押すと鳴る */
+.panel.melody:not([data-mini]) .body .label, .chords .chord-notes .label { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.panel.melody:not([data-mini]) .body .label:active, .chords .chord-notes .label:active { background: var(--beat-cell); }
