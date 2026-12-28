@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shinko",
+  "description": "コード進行1つ分のフォーマット。一覧のファイルは、これを並べた配列",
+  "type": "object",
+  "required": [
+    "shinko",
+    "id",
+    "name",
+    "aliases",
+    "mood",
+    "chords"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "shinko": {
+      "description": "フォーマットの版",
+      "const": 1
+    },
+    "id": {
+      "description": "p＋度数。半音下げはb、上げはsを数字の前に付ける。かぶったら後ろに -2 などを足す",
+      "type": "string",
+      "pattern": "^p([bs]?[1-7])+(-[0-9a-z]+)?$"
+    },
+    "name": {
+      "description": "画面に出す名前",
+      "type": "string",
+      "minLength": 1
+    },
+    "aliases": {
+      "description": "別名。なければ空",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "mood": {
+      "description": "雰囲気の説明",
+      "type": "string"
+    },
+    "chords": {
+      "description": "鳴らす順のコード",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/chord"
+      }
+    }
+  },
+  "$defs": {
+    "chord": {
+      "type": "object",
+      "required": [
+        "degree",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "degree": {
+          "$ref": "#/$defs/degree"
+        },
+        "shift": {
+          "$ref": "#/$defs/shift"
+        },
+        "type": {
+          "description": "コードの種類。Narqse の CHORD_TYPES と同じ",
+          "enum": [
+            "major",
+            "minor",
+            "7",
+            "maj7",
+            "m7",
+            "sus4",
+            "sus2",
+            "dim",
+            "m7b5",
+            "aug",
+            "6",
+            "add9",
+            "5",
+            "m6",
+            "madd9",
+            "69",
+            "m69",
+            "dim7",
+            "mMaj7",
+            "augMaj7",
+            "7sus4",
+            "9",
+            "maj9",
+            "m9",
+            "mMaj9",
+            "9sus4",
+            "11",
+            "m11",
+            "maj7#11",
+            "13",
+            "maj13",
+            "m13",
+            "7b5",
+            "aug7",
+            "7b9",
+            "7#9",
+            "7#11",
+            "7b13"
+          ]
+        },
+        "bass": {
+          "description": "一番低い音。省略するとコードのルート",
+          "type": "object",
+          "required": [
+            "degree"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "degree": {
+              "$ref": "#/$defs/degree"
+            },
+            "shift": {
+              "$ref": "#/$defs/shift"
+            }
+          }
+        },
+        "bars": {
+          "description": "長さ（小節）。省略すると1",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "degree": {
+      "description": "キーの中で何番目の音か。1が主音",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7
+    },
+    "shift": {
+      "description": "半音ずらす。-1は下げ、1は上げ。省略するとずらさない",
+      "enum": [
+        -1,
+        1
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1415",
+  "name": "フォーク進行",
+  "aliases": [],
+  "mood": "焚き火の弾き語り",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

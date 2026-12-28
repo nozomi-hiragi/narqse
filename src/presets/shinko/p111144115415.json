@@ -1,0 +1,21 @@
+{
+  "shinko": 1,
+  "id": "p111144115415",
+  "name": "12小節ブルース",
+  "aliases": ["ブルース進行"],
+  "mood": "渋くて泥くさい。ロックの源流",
+  "chords": [
+    {"degree": 1, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 4, "type": "7"},
+    {"degree": 4, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 5, "type": "7"},
+    {"degree": 4, "type": "7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 5, "type": "7"}
+  ]
+}

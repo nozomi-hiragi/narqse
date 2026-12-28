@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1b7b65",
+  "name": "アニソン王道進行",
+  "aliases": [],
+  "mood": "非日常で劇的",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 7, "shift": -1, "type": "major"},
+    {"degree": 6, "shift": -1, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

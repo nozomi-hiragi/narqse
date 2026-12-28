@@ -1,0 +1,17 @@
+{
+  "shinko": 1,
+  "id": "p14253645",
+  "name": "クリスマス進行",
+  "aliases": [],
+  "mood": "わくわくして華やか。冬の歌の感じ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 2, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

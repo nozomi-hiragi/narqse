@@ -1,0 +1,26 @@
+{
+  "shinko": 1,
+  "id": "p63651563636515636",
+  "name": "ラ・フォリア",
+  "aliases": [],
+  "mood": "重々しく気高い変奏曲の型",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"}
+  ]
+}

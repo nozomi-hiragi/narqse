@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p4321",
+  "name": "順次進行",
+  "aliases": [],
+  "mood": "隣へ1段ずつ下りる。落ち着く",
+  "chords": [
+    {"degree": 4, "type": "maj7"},
+    {"degree": 3, "type": "m7"},
+    {"degree": 2, "type": "m7"},
+    {"degree": 1, "type": "maj7"}
+  ]
+}

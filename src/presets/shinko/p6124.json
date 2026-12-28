@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6124",
+  "name": "朝日のあたる家型",
+  "aliases": [],
+  "mood": "物語の始まりのような暗さ",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 1, "type": "major"},
+    {"degree": 2, "type": "major"},
+    {"degree": 4, "type": "major"}
+  ]
+}

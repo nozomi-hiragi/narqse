@@ -1,0 +1,11 @@
+{
+  "shinko": 1,
+  "id": "p12",
+  "name": "リディアン・シャトル",
+  "aliases": [],
+  "mood": "浮いたような明るさ",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 2, "type": "major"}
+  ]
+}

@@ -23,7 +23,7 @@ describe("共通の命令", () => {
     expect(commands.map((c) => c.name)).toEqual([
       "get_song", "add_note", "remove_note", "set_drum", "add_drum_row", "remove_drum_row", "change_drum_row", "write_pattern", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
-      "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_chords", "apply_bass",
+      "apply_effect_preset", "set_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_chords", "apply_progression", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
     for (const command of commands) {

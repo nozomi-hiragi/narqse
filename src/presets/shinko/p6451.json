@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6451",
+  "name": "小室進行",
+  "aliases": [],
+  "mood": "暗い所から明るい所へ駆け抜ける。疾走感",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

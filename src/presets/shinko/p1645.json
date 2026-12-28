@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1645",
+  "name": "50s進行",
+  "aliases": ["ドゥーワップ進行"],
+  "mood": "甘くて懐かしい。オールディーズ風",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

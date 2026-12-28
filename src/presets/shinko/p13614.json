@@ -1,0 +1,14 @@
+{
+  "shinko": 1,
+  "id": "p13614",
+  "name": "シャンゼリゼ進行",
+  "aliases": [],
+  "mood": "懐かしくて華やか",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 1, "type": "7"},
+    {"degree": 4, "type": "major"}
+  ]
+}

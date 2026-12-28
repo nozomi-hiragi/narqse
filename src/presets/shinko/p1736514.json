@@ -1,0 +1,16 @@
+{
+  "shinko": 1,
+  "id": "p1736514",
+  "name": "コンファメーション進行",
+  "aliases": ["コンファメ進行"],
+  "mood": "くるくる景色が変わる。アニソンやアイドル曲",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 7, "type": "m7b5"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "m7"},
+    {"degree": 5, "type": "m7"},
+    {"degree": 1, "type": "7"},
+    {"degree": 4, "type": "major"}
+  ]
+}

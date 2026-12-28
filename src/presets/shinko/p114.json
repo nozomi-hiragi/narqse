@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p114",
+  "name": "ブラックアダー",
+  "aliases": [],
+  "mood": "一瞬ねじれてから抜ける。アニソンの刺激",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 1, "type": "aug", "bass": {"degree": 4, "shift": 1}},
+    {"degree": 4, "type": "maj7"}
+  ]
+}

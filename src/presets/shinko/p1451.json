@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p1451",
+  "name": "スリーコード",
+  "aliases": [],
+  "mood": "いちばん基本。素直で元気",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

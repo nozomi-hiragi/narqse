@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6312",
+  "name": "マイナークリシェ（低音が下がる形）",
+  "aliases": [],
+  "mood": "暗く静かに沈む。弾き語り向き",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major", "bass": {"degree": 5, "shift": 1}},
+    {"degree": 1, "type": "major", "bass": {"degree": 5}},
+    {"degree": 2, "type": "major", "bass": {"degree": 4, "shift": 1}}
+  ]
+}

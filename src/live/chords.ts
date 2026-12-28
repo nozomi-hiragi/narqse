@@ -229,6 +229,45 @@ export function keyChords(key: ChordKey): TypedChord[] {
   }));
 }
 
+/** キーの中の音。degree は長調の音階で数え、主音が1。shift は半音のずれ（-1で下げ、1で上げ）。 */
+export interface Degree {
+  degree: number;
+  shift?: -1 | 1;
+}
+/** 度数で書いたコード。 */
+export interface DegreeChord extends Degree {
+  type: ChordType;
+  /** 一番低い音。なければルート。 */
+  bass?: Degree;
+}
+
+/** 度数の音。C=0〜B=11。keyRoot は長調のキーの主音。 */
+const degreePitch = ({ degree, shift }: Degree, keyRoot: number) => mod(keyRoot + MAJOR_SCALE[degree - 1]! + (shift ?? 0), 12);
+
+/** 度数の音名。文字は度数だけで決めて、高さは♭と#で合わせる（E♭キーの♭6はBではなくC♭）。♭♭や##になることもある。 */
+function degreeName(at: Degree, keyRoot: number): string {
+  const letter = mod(LETTERS.indexOf(MAJOR_ROOTS[keyRoot]!.charAt(0) as (typeof LETTERS)[number]) + at.degree - 1, 7);
+  const accidental = mod(degreePitch(at, keyRoot) - NATURALS[letter]! + 6, 12) - 6;
+  return LETTERS[letter]! + (accidental < 0 ? "♭" : "#").repeat(Math.abs(accidental));
+}
+
+export function chordOfDegree(chord: DegreeChord, keyRoot: number): TypedChord {
+  return {
+    root: degreePitch(chord, keyRoot),
+    type: chord.type,
+    inversion: 0,
+    octave: 3,
+    ...(chord.bass && { bass: degreePitch(chord.bass, keyRoot) }),
+  };
+}
+
+/** 度数で書いたコードの名前。chordName と違い、キーの音階にない音も度数どおりの文字で書く。 */
+export function chordNameByDegree(chord: DegreeChord, keyRoot: number): string {
+  const base = `${degreeName(chord, keyRoot)}${SUFFIXES[chord.type]}`;
+  const { bass } = chord;
+  return !bass || degreePitch(bass, keyRoot) === degreePitch(chord, keyRoot) ? base : `${base}/${degreeName(bass, keyRoot)}`;
+}
+
 /** 番号（playKind.ts のコードの番号）のコード。空きならnull。 */
 export function chordAt(book: ChordBook, slot: number): Chord | null {
   if (slot >= 0 && slot < KEY_CHORDS) return keyChords(book.key)[slot] ?? null;

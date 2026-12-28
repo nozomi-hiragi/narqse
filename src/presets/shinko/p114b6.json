@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p114b6",
+  "name": "にゃんぼりー進行",
+  "aliases": [],
+  "mood": "ブラックアダーのねじれを2回使う。電波ソング風",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 1, "type": "aug", "bass": {"degree": 4, "shift": 1}},
+    {"degree": 4, "type": "major"},
+    {"degree": 6, "shift": -1, "type": "aug", "bass": {"degree": 7, "shift": -1}}
+  ]
+}

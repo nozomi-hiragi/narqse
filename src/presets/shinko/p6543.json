@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6543",
+  "name": "アンダルシア終止",
+  "aliases": ["スパニッシュ進行"],
+  "mood": "情熱と哀愁。フラメンコ風",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 3, "type": "major"}
+  ]
+}

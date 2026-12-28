@@ -15,3 +15,16 @@
 .presets-list small { display: block; color: var(--muted); font-size: 12px; font-weight: normal; }
 .presets-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .presets-foot span { font-size: 13px; color: var(--muted); }
+.presets-more { margin-top: 8px; }
+
+/* 名前のあるコード進行。一覧だけをスクロールさせる */
+.progressions { height: min(46rem, calc(100dvh - 24px)); }
+.progressions-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 14px; }
+.progressions-tools input { flex: 1; min-width: 8rem; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--beat); border-radius: 6px; background: var(--control); }
+.progressions .presets-body { flex: 1; }
+.progressions-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.progressions-list button { width: 100%; text-align: left; font-weight: bold; }
+.progressions-list button[aria-pressed="true"] { border-color: var(--melody); box-shadow: inset 3px 0 0 var(--melody); }
+.progressions-list small { display: block; color: var(--muted); font-size: 12px; font-weight: normal; }
+.progressions-chords { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; font-weight: normal; }
+.progressions-chords [data-now="true"] { color: var(--melody); font-weight: bold; }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { bassNotes, BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
 import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
 import { drumPatternHits, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
+import { barsForShinko, findShinko, SHINKO, SHINKO_IDS, shinkoNotes, shinkoSteps } from "../presets/shinko";
 import {
   ARRANGEMENT_MAX,
   DRUM_NAMES,
@@ -13,6 +14,7 @@ import {
   NOTE_PART_NAMES,
   DRUM_KITS,
   DRUM_KIT_NAMES,
+  KEY_NAMES,
   PATTERN_IDS,
   PATTERN_NAME_MAX,
   STEPS_PER_BAR,
@@ -35,6 +37,7 @@ import {
   tempoSchema,
   volumeSchema,
   volumeTargetSchema,
+  type Bars,
   type Note,
   type PatternId,
   type Song,
@@ -98,6 +101,28 @@ function placeNotes(old: readonly Note[], added: readonly Note[]): Note[] {
   let notes = [...old];
   for (const note of added) notes = [...notes.filter((other) => !notesOverlap(other, note)), note];
   return sortNotes(notes);
+}
+
+/** パターンの長さを変える。長くするとき、fill が repeat なら今の中身をくり返して埋める。 */
+function resizePattern(song: Song, bars: Bars, fill: "repeat" | "empty"): Song {
+  if (bars === song.bars) return song;
+  const from = songSteps(song);
+  const to = bars * STEPS_PER_BAR;
+  // 小節数は 2、4、8 なので、長くするときは今の長さの整数倍になる
+  const offsets = fill === "repeat" && to > from ? Array.from({ length: to / from }, (_, i) => i * from) : [0];
+  const resize = (notes: Song["melody"]) =>
+    sortNotes(offsets.flatMap((offset) => notes.map((n) => ({ ...n, start: n.start + offset }))))
+      .filter((n) => n.start < to)
+      .map((n) => ({ ...n, length: Math.min(n.length, to - n.start) }));
+  return {
+    ...song,
+    bars,
+    drums: sortDrums(
+      offsets.flatMap((offset) => song.drums.map((hit) => ({ ...hit, step: hit.step + offset }))),
+    ).filter((hit) => hit.step < to),
+    melody: resize(song.melody),
+    bass: resize(song.bass),
+  };
 }
 
 export function createCommands({
@@ -402,26 +427,7 @@ export function createCommands({
           .describe("長くするときの埋め方。repeat=今の中身をくり返す（省略時）、empty=空のまま"),
       }),
       ({ bars, fill = "repeat" }) => ({
-        changed: apply((song) => {
-          if (bars === song.bars) return song;
-          const from = songSteps(song);
-          const to = bars * STEPS_PER_BAR;
-          // 小節数は 2、4、8 なので、長くするときは今の長さの整数倍になる
-          const offsets = fill === "repeat" && to > from ? Array.from({ length: to / from }, (_, i) => i * from) : [0];
-          const resize = (notes: Song["melody"]) =>
-            sortNotes(offsets.flatMap((offset) => notes.map((n) => ({ ...n, start: n.start + offset }))))
-              .filter((n) => n.start < to)
-              .map((n) => ({ ...n, length: Math.min(n.length, to - n.start) }));
-          return {
-            ...song,
-            bars,
-            drums: sortDrums(
-              offsets.flatMap((offset) => song.drums.map((hit) => ({ ...hit, step: hit.step + offset }))),
-            ).filter((hit) => hit.step < to),
-            melody: resize(song.melody),
-            bass: resize(song.bass),
-          };
-        }),
+        changed: apply((song) => resizePattern(song, bars, fill)),
         totalSteps: songSteps(history.getSong()),
       }),
     ),
@@ -459,6 +465,29 @@ export function createCommands({
           return { ...song, melody: mode === "add" ? addChordNotes(song.melody, chords) : chords };
         }),
       }),
+    ),
+    define(
+      "apply_progression",
+      `名前のあるコード進行を、キーを選んで、和音としてメロディに入れる。コードの長さは進行ごとに決まっていて、多くは1つ1小節。1回ぶんがパターンに入らなければ、パターンを4か8小節に伸ばし、伸ばした所は今の中身をくり返して埋める。8小節より長い進行は、最初の8小節だけ入る（cut が true）。パターンが余れば頭からくり返す。undo 1回で戻せる。progression は ${SHINKO.map(({ id, name }) => `${id}=${name}`).join("、")}。`,
+      z.strictObject({
+        progression: z.enum(SHINKO_IDS).describe("コード進行のID"),
+        key: z.enum(KEY_NAMES).optional().describe("長調のキーの主音（省略時は C）。短調の曲では、主音の半音3つ上を選ぶ（Am なら C）"),
+        mode: z
+          .enum(["add", "replace"])
+          .optional()
+          .describe("add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
+      }),
+      ({ progression: id, key = "C", mode = "add" }) => {
+        const progression = findShinko(id)!;
+        const changed = apply((song) => {
+          const bars = barsForShinko(progression, song.bars);
+          const chords = shinkoNotes(progression, KEY_NAMES.indexOf(key), bars);
+          const resized = resizePattern(song, bars, "repeat");
+          return { ...resized, melody: mode === "add" ? addChordNotes(resized.melody, chords) : chords };
+        });
+        const { bars } = history.getSong();
+        return { changed, bars, cut: shinkoSteps(progression) > bars * STEPS_PER_BAR };
+      },
     ),
     define(
       "apply_bass",

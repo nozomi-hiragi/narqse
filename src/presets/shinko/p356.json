@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p356",
+  "name": "ラムネ進行",
+  "aliases": [],
+  "mood": "甘酸っぱくて不安定。次のDmへつなぐ",
+  "chords": [
+    {"degree": 3, "type": "7"},
+    {"degree": 5, "type": "m7"},
+    {"degree": 6, "type": "7"}
+  ]
+}

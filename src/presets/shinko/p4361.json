@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p4361",
+  "name": "丸サ進行",
+  "aliases": ["丸の内進行"],
+  "mood": "夜の街っぽい色気。シティポップ",
+  "chords": [
+    {"degree": 4, "type": "maj7"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "m7"},
+    {"degree": 1, "type": "7"}
+  ]
+}

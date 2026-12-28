@@ -1,0 +1,12 @@
+{
+  "shinko": 1,
+  "id": "p441",
+  "name": "サブドミナントマイナー終止",
+  "aliases": [],
+  "mood": "一瞬だけ曇る。別れや余韻の切なさ",
+  "chords": [
+    {"degree": 4, "type": "major"},
+    {"degree": 4, "type": "minor"},
+    {"degree": 1, "type": "major"}
+  ]
+}

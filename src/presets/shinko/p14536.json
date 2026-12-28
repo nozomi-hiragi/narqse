@@ -1,0 +1,14 @@
+{
+  "shinko": 1,
+  "id": "p14536",
+  "name": "オンリーワン進行",
+  "aliases": [],
+  "mood": "やさしく始まって、E7で急に胸に来る",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 3, "type": "7"},
+    {"degree": 6, "type": "minor"}
+  ]
+}

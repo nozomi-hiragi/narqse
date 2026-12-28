@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6545",
+  "name": "エオリアン・シャトル",
+  "aliases": [],
+  "mood": "行ったり来たりする緊張感。ロックやゲーム音楽",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 4, "type": "major"},
+    {"degree": 5, "type": "major"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "shinko": 1,
+  "id": "p6251",
+  "name": "6251進行",
+  "aliases": ["Fly Me to the Moon進行"],
+  "mood": "少し物憂げで大人っぽい",
+  "chords": [
+    {"degree": 6, "type": "minor"},
+    {"degree": 2, "type": "minor"},
+    {"degree": 5, "type": "major"},
+    {"degree": 1, "type": "major"}
+  ]
+}

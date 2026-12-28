@@ -1,0 +1,18 @@
+{
+  "shinko": 1,
+  "id": "p156315636",
+  "name": "ロマネスカ",
+  "aliases": ["グリーンスリーブスの型"],
+  "mood": "素朴で物悲しい",
+  "chords": [
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 1, "type": "major"},
+    {"degree": 5, "type": "major"},
+    {"degree": 6, "type": "minor"},
+    {"degree": 3, "type": "major"},
+    {"degree": 6, "type": "minor"}
+  ]
+}
