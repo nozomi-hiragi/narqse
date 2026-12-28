@@ -32,7 +32,10 @@ export function ChordNotes({ song, track, chords, chord, engine, act, scrollRef,
   const steps = songSteps(song);
   const boxRef = useRef<HTMLDivElement>(null);
   // 開いた段が見える所まで動かす
-  useEffect(() => boxRef.current?.scrollIntoView?.({ block: "nearest" }), []);
+  useEffect(() => {
+    // Chrome では Promise が返るので、後片付けの関数として渡さない
+    void boxRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const run = (name: string, input: object) => act(name, { track: track.id, ...input });
 
   /** 使っていない行も出すか。 */
