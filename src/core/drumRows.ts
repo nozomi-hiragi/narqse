@@ -137,11 +137,11 @@ export interface Rhythm {
   rows: readonly { sound: DrumSound; steps: readonly number[] }[];
 }
 
-/** 今のドラムを、リズムとして取り出す。打っていない行は入れない。 */
+/** 今のドラムを、小節の頭から数えたリズムとして取り出す。打っていない行は入れない。 */
 export function rhythmOf(song: Song): Rhythm {
   return {
     bars: song.bars,
-    rows: song.drumRows.flatMap(({ id, sound }) => (song.drums[id] ? [{ sound, steps: song.drums[id] }] : [])),
+    rows: song.drumRows.flatMap(({ id, sound }) => (song.drums[id] ? [{ sound, steps: song.drums[id].map((step) => step + (song.headCut ?? 0)) }] : [])),
   };
 }
 

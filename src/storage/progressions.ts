@@ -12,7 +12,7 @@ export const ownProgressionSchema = z
   .strictObject({
     name: z.string().min(1).max(30),
     progression: z.array(trackChordSchema).min(1).max(64),
-    bars: z.union([z.literal(1), barsSchema]),
+    bars: barsSchema,
     notes: z.array(z.strictObject({ start: stepSchema, length: lengthSchema, style: chordStyleSchema.optional(), beat: chordBeatSchema.optional(), hits: chordHitsSchema.optional(), link: chordLinkSchema.optional() })).min(1),
   })
   .refine(({ bars, notes }) => notes.every(({ start, length }) => start + length <= bars * STEPS_PER_BAR));

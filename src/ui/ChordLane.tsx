@@ -7,7 +7,7 @@ import type { Act } from "./App";
 import { ChordNotes } from "./ChordNotes";
 import { ChordTrackRow } from "./ChordTrackRow";
 import { Fold, useLabelWidth } from "./Fold";
-import { Playhead, Ruler, sheetStyle, useSyncedScroll, VolumeSlider } from "./grid";
+import { Playhead, Ruler, Sheet, useSyncedScroll, VolumeSlider } from "./grid";
 import { KeyRow } from "./KeyRow";
 import { ProgressionSelect } from "./ProgressionSelect";
 import "./chord-lane.css";
@@ -69,8 +69,8 @@ export function ChordLane({ song, open, engine, playing, act }: {
       }
     >
       <div className="scroll" ref={scrollRef}>
-        <div className="sheet" style={sheetStyle(steps)}>
-          <Ruler steps={steps} engine={engine} playing={playing} />
+        <Sheet steps={steps}>
+          <Ruler steps={steps} engine={engine} playing={playing} act={act} />
           <div className="body" ref={body}>
             <KeyRow keys={song.keys} steps={steps} act={act} open={open} scrollRef={scrollRef} />
             {tracks.map((track) => (
@@ -102,7 +102,7 @@ export function ChordLane({ song, open, engine, playing, act }: {
             ))}
             <Playhead engine={engine} playing={playing} steps={steps} />
           </div>
-        </div>
+        </Sheet>
       </div>
       <div className="fold-foot">
         {tracks.some(({ progression }) => progression.length > 0) && tracks.length < CHORD_TRACKS_MAX && (

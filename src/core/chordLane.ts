@@ -3,10 +3,10 @@ import { chordNameByDegree, chordOfDegree, chordPitches } from "../live/chords";
 import { fillBeat, strikesOf } from "./chordBeats";
 import { linkNotes, tieEarly } from "./chordLinks";
 import { keyAt, majorRootOf } from "./keys";
-import { PITCHES, STEPS_PER_BAR, type ChordBlock, type ChordHit, type ChordTrack, type Note, type Pattern, type Pitch } from "./song";
+import { patternSteps, PITCHES, STEPS_PER_BAR, type ChordBlock, type ChordHit, type ChordTrack, type Note, type Pattern, type Pitch } from "./song";
 
 type Lane = Pick<Pattern, "keys" | "chords">;
-type PlayedLane = Lane & Pick<Pattern, "chordTracks" | "bars">;
+type PlayedLane = Lane & Pick<Pattern, "chordTracks" | "bars" | "headCut" | "tailCut">;
 
 export interface NamedChord extends ChordBlock {
   name: string;
@@ -42,9 +42,9 @@ export function trackRows(chords: readonly NamedChord[]): Tone[] {
 }
 
 /** すぐ後ろに続くコードの番目。曲の終わりまであるコードは、同じトラックの頭のコードへ続く。なければ -1。 */
-export function nextIndex(chords: readonly ChordBlock[], i: number, bars: number): number {
+export function nextIndex(chords: readonly ChordBlock[], i: number, steps: number): number {
   const { start, length, track = 0 } = chords[i]!;
-  const end = (start + length) % (bars * STEPS_PER_BAR);
+  const end = (start + length) % steps;
   return chords.findIndex((chord) => (chord.track ?? 0) === track && chord.start === end);
 }
 
@@ -60,7 +60,7 @@ export interface LaneLink {
 interface PlayedChords {
   keys: Lane["keys"];
   chordTracks: PlayedLane["chordTracks"];
-  bars: number;
+  steps: number;
   notes: readonly Note[];
   links: readonly LaneLink[];
 }
@@ -73,9 +73,10 @@ export const laneLinks = (lane: PlayedLane): readonly LaneLink[] => playChords(l
 
 /** 再生中に何度も呼ばれるので、変わるまで覚えておく。 */
 function playChords(lane: PlayedLane): PlayedChords {
-  const { keys, chords, chordTracks, bars } = lane;
+  const { keys, chords, chordTracks } = lane;
+  const steps = patternSteps(lane);
   const cached = playedCache.get(chords);
-  if (cached?.keys === keys && cached.chordTracks === chordTracks && cached.bars === bars) return cached;
+  if (cached?.keys === keys && cached.chordTracks === chordTracks && cached.steps === steps) return cached;
   const played = namedChords(lane).map((chord) => {
     const track = chordTracks?.find(({ id }) => id === (chord.track ?? 0));
     const key = majorRootOf(keyAt(keys, chord.start));
@@ -93,7 +94,7 @@ function playChords(lane: PlayedLane): PlayedChords {
   for (let i = played.length - 1; i >= 0; i--) {
     const now = played[i]!;
     const { link } = now.chord;
-    const next = link ? nextIndex(chords, i, bars) : -1;
+    const next = link ? nextIndex(chords, i, steps) : -1;
     if (!link || next < 0) continue;
     const to = played[next]!;
     const { kept, moving, heard, start, length, base } = linkNotes(plain[i]!, plain[next]!, link);
@@ -104,7 +105,7 @@ function playChords(lane: PlayedLane): PlayedChords {
     if (next > i) to.notes = tied.next;
   }
   const notes = played.flatMap((each) => each.notes);
-  const result = { keys, chordTracks, bars, notes, links };
+  const result = { keys, chordTracks, steps, notes, links };
   playedCache.set(chords, result);
   return result;
 }

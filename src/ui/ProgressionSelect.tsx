@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { notesOf, onceNotes } from "../core/chordTracks";
+import { savedPass } from "../core/chordTracks";
 import type { ChordTrack, Song } from "../core/song";
 import { SHINKO } from "../presets/shinko";
 import { createProgressionStore, nextProgressionName, PROGRESSIONS_MAX } from "../storage/progressions";
@@ -28,7 +28,7 @@ export function ProgressionSelect({ song, track, act, label, className, empty }:
   const choose = async (value: string) => {
     if (value === "save" && track) {
       const name = nextProgressionName(saved);
-      progressionStore.set([...saved, { name, progression: [...track.progression], ...onceNotes(song.bars, notesOf(song, track.id)) }]);
+      progressionStore.set([...saved, { name, ...savedPass(song, track) }]);
       await act("rename_chord_track", { track: track.id, name });
       return;
     }
@@ -55,7 +55,7 @@ export function ProgressionSelect({ song, track, act, label, className, empty }:
         {saved.length === 0 && <option disabled>まだありません</option>}
       </optgroup>
       {track && (
-        <option value="save" disabled={notesOf(song, track.id).length === 0 || saved.length >= PROGRESSIONS_MAX}>＋ 今の進行を保存</option>
+        <option value="save" disabled={savedPass(song, track).notes.length === 0 || saved.length >= PROGRESSIONS_MAX}>＋ 今の進行を保存</option>
       )}
       {removable && <option value="remove">「{removable.name}」を保存から消す</option>}
     </select>

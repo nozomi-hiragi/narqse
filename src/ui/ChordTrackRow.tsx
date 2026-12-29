@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
-import { layNote, moveNote, notesOf, roomFor, sequence, type ChordNote } from "../core/chordTracks";
-import { hitsOf, namedChords, nextIndex, trackRows, type NamedChord } from "../core/chordLane";
-import { CHORD_LINK_LENGTH, CHORD_LINK_NAMES, CHORD_LINKS, songSteps, type ChordLink, type ChordTrack, type Song } from "../core/song";
+import { firstBarStep, fromOf, layNote, moveNote, notesOf, putTrack, roomFor, sequence, type ChordNote } from "../core/chordTracks";
+import { hitPitch, hitsOf, laneLinks, namedChords, nextIndex, type LaneLink, type NamedChord } from "../core/chordLane";
+import { CHORD_LINK_LENGTH, CHORD_LINK_NAMES, CHORD_LINKS, pitchMidi, songSteps, type ChordLink, type ChordTrack, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import { listen } from "./listen";
 import type { Act } from "./App";
@@ -9,6 +9,7 @@ import { ChordBeatSelect } from "./ChordBeatSelect";
 import { clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
+import { usePhase } from "./phase";
 import { ProgressionSelect } from "./ProgressionSelect";
 
 /** 指で長く押したと見なすまでの時間と、スクロールと見なす動き。 */
@@ -44,26 +45,16 @@ const isHeld = (chord: NamedChord, track: ChordTrack) => {
   return !chord.hits && !beat && style === "hold";
 };
 
-/** コードの中で鳴らす音を、札の下に小さく出す。 */
-function Hits({ chord, track }: { chord: NamedChord; track: ChordTrack }) {
-  const rows = trackRows([chord]);
-  return hitsOf(chord, track)
-    .filter((hit) => hit.start < chord.length)
-    .map((hit) => {
-      const row = rows.findIndex(({ tone, octave }) => tone === hit.tone % chord.pitches.length && octave === hit.octave);
-      return (
-        <i
-          key={`${hit.tone}:${hit.octave}:${hit.start}`}
-          className="chord-hit"
-          aria-hidden="true"
-          style={{
-            left: `${(hit.start / chord.length) * 100}%`,
-            width: `calc(${(Math.min(hit.length, chord.length - hit.start) / chord.length) * 100}% - 2px)`,
-            top: `${55 + (Math.max(0, row) / rows.length) * 40}%`,
-          }}
-        />
-      );
-    });
+/** 札の下に出す音。つなぎの範囲は、コードの音の代わりに、つなぎで鳴る音を出す。 */
+function chipNotes(chord: NamedChord, track: ChordTrack, link?: LaneLink): { midi: number; start: number; length: number }[] {
+  const own = chord.length - (link?.length ?? 0);
+  return [
+    ...hitsOf(chord, track).flatMap((hit) => {
+      const pitch = hit.start < own ? hitPitch(chord, hit) : undefined;
+      return pitch ? [{ midi: pitchMidi(pitch), start: hit.start, length: Math.min(hit.length, own - hit.start) }] : [];
+    }),
+    ...(link?.notes ?? []).map((note) => ({ midi: pitchMidi(note.pitch), start: note.start - chord.start, length: note.length })),
+  ];
 }
 
 /** 進行を1つ持つトラック。置いたノートに、前から順にコードが付く。 */
@@ -79,6 +70,7 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
   setOpened: (start: number | null) => void;
 }) {
   const steps = songSteps(song);
+  const phase = usePhase();
   const cellsRef = useRef<HTMLDivElement>(null);
   const { cursorCol, onCursor, gridProps } = useRovingGrid(1, steps);
   const notes: Shown[] = notesOf(song, track.id).map((note) => ({ ...note, id: note.start }));
@@ -86,7 +78,7 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
   const [preview, setPreview] = useState<Shown[] | null>(null);
 
   const named = (shown: readonly Shown[]) => {
-    const blocks = sequence(track, shown);
+    const blocks = sequence(track, shown, firstBarStep(song));
     const names = namedChords({ keys: song.keys, chords: blocks });
     return names.map((chord, i) => ({ ...chord, id: blocks[i]!.id }));
   };
@@ -241,17 +233,41 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
   const name = track.name || (track.progression.length > 0 ? "いまの進行" : "進行を選ぶ");
   // つかんだ札が作り直されないように、元の順で並べる
   const chips = named(preview ?? notes).sort((a, b) => a.id - b.id);
+  // 動かしている間も、つなぎの音は離したときの形で出す
+  const links = laneLinks(preview ? putTrack(song, track, preview) : song).filter(({ chord }) => (chord.track ?? 0) === track.id);
+  const drawn = chips.map((chord) => {
+    const link = links.find((each) => each.chord.start === chord.start);
+    return link || !isHeld(chord, track) ? chipNotes(chord, track, link) : [];
+  });
+  // 高さは、トラックの中で一番高い音から低い音までに割り付ける
+  const heights = drawn.flat().map(({ midi }) => midi);
+  const top = Math.max(...heights);
+  const span = Math.max(12, top - Math.min(...heights));
   return (
     <div className="row">
       <div className="label">
-        {/* 見えている名前の上に、透明な選択欄を重ねる */}
-        <span className="chord-track-name" title={name} data-hint="押すと、このトラックの進行を選べます。">
-          <span>{name}</span>
-          <ProgressionSelect song={song} track={track} act={act} label={`${name}、進行を選ぶ`} empty={name} />
+        {/* 進行の名前の下に、刻みを置く */}
+        <span className="chord-track-text">
+          {/* 見えている名前の上に、透明な選択欄を重ねる */}
+          <span className="chord-track-name" title={name} data-hint="押すと、このトラックの進行を選べます。">
+            <span>{name}</span>
+            <ProgressionSelect song={song} track={track} act={act} label={`${name}、進行を選ぶ`} empty={name} />
+          </span>
+          {track.progression.length > 0 && (
+            <span className="chord-track-picks">
+              <ChordBeatSelect track={track} chords={chips} opened={opened} act={act} label={`${name}の刻み`} />
+              <select
+                className="chord-style chord-from"
+                aria-label={`${name}を何番目のコードから始めるか`}
+                title="1小節目を、進行の何番目のコードから始めるか。"
+                value={fromOf(track)}
+                onChange={(event) => void act("set_chord_start", { track: track.id, from: Number(event.target.value) })}
+              >
+                {track.progression.map((_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+              </select>
+            </span>
+          )}
         </span>
-        {track.progression.length > 0 && (
-          <ChordBeatSelect track={track} chords={chips} opened={opened} act={act} label={`${name}の刻み`} />
-        )}
         {removable && (
           <button type="button" className="chord-track-remove" aria-label={`${name}のトラックを削除`} onClick={() => void act("remove_chord_track", { track: track.id })}>×</button>
         )}
@@ -268,8 +284,8 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
               <button
                 key={step}
                 type="button"
-                className={cellClass(step)}
-                aria-label={`${stepName(step)}にノートを置く`}
+                className={cellClass(step, phase)}
+                aria-label={`${stepName(step, phase)}にノートを置く`}
                 onClick={(event) => {
                   // マウスと指はポインター側で扱う
                   if (clickedByKey(event)) void add({ start: step, length: roomFor(notes, step, steps) });
@@ -277,16 +293,17 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
                 {...rovingCell(0, step, cursorCol(0), onCursor)}
               />
             ))}
-            {chips.map((chord) => (
+            {chips.map((chord, i) => (
               <button
                 key={`note:${chord.id}`}
                 type="button"
                 className="chord-chip"
                 data-start={chord.start}
                 data-length={chord.length}
+                data-hits={drawn[i]!.length > 0 || undefined}
                 style={{ left: `${(chord.start / steps) * 100}%`, width: `${(chord.length / steps) * 100}%` }}
                 title={chord.name}
-                aria-label={`${stepName(chord.start)}、${chord.name}、長さ${chord.length}。押すと中の音を打ち込む`}
+                aria-label={`${stepName(chord.start, phase)}、${chord.name}、長さ${chord.length}。押すと中の音を打ち込む`}
                 data-hint="押すと下に開いて、中の音を打ち込めます。ドラッグで移動、右の端をドラッグで長さが変わります。"
                 onClick={(event) => {
                   if (clickedByKey(event)) toggle(chord.start);
@@ -294,8 +311,19 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
                 onKeyDown={onChipKey(chord)}
                 aria-expanded={opened === chord.start}
               >
-                {chord.name}
-                {!isHeld(chord, track) && <Hits chord={chord} track={track} />}
+                <span>{chord.name}</span>
+                {drawn[i]!.map(({ midi, start, length }) => (
+                  <i
+                    key={`${midi}:${start}`}
+                    className="chord-hit"
+                    aria-hidden="true"
+                    style={{
+                      left: `${(start / chord.length) * 100}%`,
+                      width: `calc(${(length / chord.length) * 100}% - 2px)`,
+                      top: `${55 + ((top - midi) / span) * 38}%`,
+                    }}
+                  />
+                ))}
                 {chord.link && <span className="chord-link-zone" aria-hidden="true" style={{ width: `${Math.min(1, chord.link.length / chord.length) * 100}%` }}>
                   <span className="chord-link-grip" />
                 </span>}
@@ -304,7 +332,7 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
             ))}
             {/* コードの境目の印。押すと、次のコードへのつなぎ方を選べる */}
             {!preview && chips.map((chord, i) => {
-              const next = chips[nextIndex(chips, i, song.bars)];
+              const next = chips[nextIndex(chips, i, steps)];
               if (!next) return null;
               const label = `${chord.name}から${next.name}へのつなぎ方`;
               const { link } = chord;

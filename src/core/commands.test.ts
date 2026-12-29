@@ -21,10 +21,10 @@ describe("共通の命令", () => {
   it("一覧のすべてに説明と inputSchema が付いている", () => {
     const { commands } = setup();
     expect(commands.map((c) => c.name)).toEqual([
-      "get_song", "add_note", "remove_note", "move_note", "move_drum", "set_drum", "add_drum_row", "remove_drum_row", "change_drum_row", "write_pattern", "clear_song", "remove_recording",
+      "get_song", "add_note", "remove_note", "move_note", "change_notes", "move_drum", "change_drums", "set_drum", "add_drum_row", "remove_drum_row", "change_drum_row", "write_pattern", "clear_song", "remove_recording",
       "set_tempo", "set_volume", "set_mixer", "set_effects", "set_space",
-      "apply_effect_preset", "set_drum_kit", "remove_drum_kit", "set_bars", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_rhythm", "apply_chords", "apply_progression", "set_key", "remove_key",
-      "set_chord_track", "rename_chord_track", "set_chord_style", "remove_chord_track", "add_chord_note", "move_chord_note", "set_chord_hits", "set_chord_link", "remove_chord_note",
+      "apply_effect_preset", "set_drum_kit", "remove_drum_kit", "set_bars", "move_edge", "set_melody_sound", "set_bass_sound", "apply_drum_pattern", "apply_rhythm", "apply_chords", "apply_progression", "set_key", "remove_key",
+      "set_chord_track", "set_chord_start", "rename_chord_track", "set_chord_style", "remove_chord_track", "add_chord_note", "move_chord_note", "set_chord_hits", "set_chord_link", "remove_chord_note",
       "move_key", "clear_chords", "apply_bass",
       "add_pattern", "select_pattern", "rename_pattern", "remove_pattern", "set_arrangement", "undo", "redo", "play", "stop",
     ]);
@@ -224,7 +224,7 @@ describe("曲の長さ", () => {
 
   it("選べない長さは弾く", async () => {
     const { call } = setup();
-    await expect(call("set_bars", { bars: 3 })).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(call("set_bars", { bars: 17 })).rejects.toMatchObject({ code: "invalid_input" });
   });
 
   it("曲の長さをはみ出す中身は、スキーマを通らない", () => {

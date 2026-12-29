@@ -5,6 +5,7 @@ import type { Engine } from "../core/types";
 import { AGAIN_MS, clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import { listen, pressKey } from "./listen";
+import { usePhase } from "./phase";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
 
 /** 指で長く押したと見なすまでの時間と、スクロールと見なす動き。 */
@@ -232,6 +233,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
     };
   }, [drag]);
 
+  const phase = usePhase();
   const regionAt = Array.from({ length: steps }, (_, step) => regions.find((each) => each.start <= step && step < each.start + each.length));
   return (
     <div ref={boxRef} {...gridProps} onPointerDown={drag.down} onContextMenu={(event) => event.preventDefault()}>
@@ -249,16 +251,16 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
               const pitch = region?.pitchOf(row);
               const place = { gridColumn: step + 1, gridRow: 1 };
               // 置けない所は、線だけつなげる
-              if (!region || !pitch) return <span key={step} className={cellClass(step)} data-off="" style={place} />;
+              if (!region || !pitch) return <span key={step} className={cellClass(step, phase)} data-off="" style={place} />;
               return (
                 <button
                   key={step}
                   type="button"
-                  className={cellClass(step)}
+                  className={cellClass(step, phase)}
                   data-here={region.here || undefined}
                   data-shade={shade?.(step) || undefined}
                   style={place}
-                  aria-label={`${region.name}の${pitch}、${stepName(step)}に置く`}
+                  aria-label={`${region.name}の${pitch}、${stepName(step, phase)}に置く`}
                   onClick={(event) => {
                     // マウスと指はポインター側で扱う
                     if (clickedByKey(event)) void put(region, region.notes, { row, start: step - region.start, length: 1 });
@@ -284,7 +286,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
                       data-chord={region.chord}
                       data-start={note.start}
                       style={{ left: `${(start / steps) * 100}%`, width: `${(note.length / steps) * 100}%` }}
-                      aria-label={`${pitch}、${stepName(start)}、長さ${note.length}。押すと消す`}
+                      aria-label={`${pitch}、${stepName(start, phase)}、長さ${note.length}。押すと消す`}
                       onClick={(event) => {
                         if (clickedByKey(event)) void save(region, region.notes.filter((each) => !same(each, note)));
                       }}

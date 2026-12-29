@@ -2,7 +2,9 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { Client } from "../../qizu/app/client";
 import { renderSong } from "../audio/render";
 import { isArranged } from "../core/patterns";
-import { BARS_OPTIONS, PATTERN_IDS, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
+import { BARS_MAX, PATTERN_IDS, stretch, TEMPO_MAX, TEMPO_MIN, type Song } from "../core/song";
+import { lengthName } from "./phase";
+import { useRange } from "./range";
 import type { Engine, SaveStatus } from "../core/types";
 import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
@@ -59,6 +61,7 @@ interface Props {
 
 /** メニューバーと操作の帯。せまい画面では、1行にまとめる。 */
 export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, act, client, songs, pwa, hum, pitch, onError }: Props) {
+  const range = useRange();
   const compact = useCompact();
   const touchScreen = useTouchScreen();
   const { name: songName } = useSyncExternalStore(
@@ -229,11 +232,20 @@ export function Header({ song, playing, canUndo, canRedo, saveStatus, engine, ac
       </button>
     );
   });
+  // 印を動かしている間は、離したときの長さを出す
+  const shown = stretch(song, range) ?? song;
+  /** 小節の途中から始まるときの、短い小節の分。小節数には数えない。 */
+  const extra = song.headCut ? 1 : 0;
+  const whole = !shown.headCut && !shown.tailCut;
   const bars = (
-    <label className="control" title="長くすると、今の中身をくり返して埋めます。短くすると、はみ出す分は消えます（元に戻せます）。">
+    <label className="control" title="曲の頭の印から終わりの印までの小節数です。長くすると、今の中身をくり返して埋めます。短くすると、はみ出す分は消えます（元に戻せます）。">
       <span>長さ</span>
-      <select value={song.bars} onChange={(event) => void act("set_bars", { bars: Number(event.target.value) })}>
-        {BARS_OPTIONS.map((count) => (
+      <select
+        value={whole ? shown.bars : ""}
+        onChange={(event) => void act("set_bars", { bars: Number(event.target.value) + extra })}
+      >
+        {!whole && <option value="">{lengthName(shown)}</option>}
+        {Array.from({ length: BARS_MAX - extra }, (_, i) => i + 1).map((count) => (
           <option key={count} value={count}>{count}小節</option>
         ))}
       </select>

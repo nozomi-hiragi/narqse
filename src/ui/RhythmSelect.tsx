@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { inWholeBars } from "../core/edges";
 import { applyRhythm, countAllHits, rhythmOf, type Rhythm } from "../core/drumRows";
 import type { Song } from "../core/song";
 import { DRUM_PATTERN_IDS, DRUM_PATTERNS, drumPatternRhythm } from "../presets/drums";
@@ -10,7 +11,7 @@ const PRESETS = DRUM_PATTERN_IDS.map((id) => ({ value: `preset:${id}`, name: DRU
 
 /** 今のドラムが、そのリズムを入れたものと同じか。 */
 function isPlaced(song: Song, rhythm: Rhythm): boolean {
-  const placed = applyRhythm(song, rhythm);
+  const placed = inWholeBars(song, (whole) => applyRhythm(whole, rhythm));
   return placed.drumRows.length === song.drumRows.length && JSON.stringify(placed.drums) === JSON.stringify(song.drums);
 }
 
@@ -24,7 +25,7 @@ export function RhythmSelect({ song, act }: { song: Song; act: Act }) {
     const all = [...PRESETS, ...mine];
     const recent = all.find(({ value }) => value === last);
     return [...(recent ? [recent] : []), ...all].find(({ rhythm }) => isPlaced(song, rhythm));
-  }, [song.drums, song.drumRows, song.bars, mine, last]);
+  }, [song.drums, song.drumRows, song.bars, song.headCut, song.tailCut, mine, last]);
   const removable = mine.find(({ value }) => value === shown?.value);
 
   const choose = async (value: string) => {

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { hitPitch, hitsOf, laneLinks, trackRows, type NamedChord } from "../core/chordLane";
-import { CHORD_LINK_NAMES, PITCHES, pitchMidi, songSteps, STEPS_PER_BAR, type ChordHit, type ChordTrack, type Song } from "../core/song";
+import { CHORD_LINK_NAMES, PITCHES, pitchMidi, songSteps, type ChordHit, type ChordTrack, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { ChordBeatSelect } from "./ChordBeatSelect";
 import { layLinks, type Layout } from "./linkRows";
+import { barName, usePhase } from "./phase";
 import { NoteRows, type NoteRegion, type RowNote } from "./NoteRows";
 
 const OCTAVE_NAMES: Record<number, string> = { 1: "上の", 0: "", [-1]: "下の" };
@@ -30,6 +31,7 @@ export function ChordNotes({ song, track, chords, chord, engine, act, scrollRef,
   close: () => void;
 }) {
   const steps = songSteps(song);
+  const phase = usePhase();
   const boxRef = useRef<HTMLDivElement>(null);
   // 開いた段が見える所まで動かす
   useEffect(() => {
@@ -135,7 +137,7 @@ export function ChordNotes({ song, track, chords, chord, engine, act, scrollRef,
       <div className="chord-notes-head">
         <div>
           <strong>{chord.name}</strong>
-          <span>{Math.floor(chord.start / STEPS_PER_BAR) + 1}小節目</span>
+          <span>{barName(chord.start, phase)}</span>
           <ChordBeatSelect track={track} chords={chords} chord={chord} act={act} label={`${chord.name}の刻み`} />
           {chord.link?.notes && <button type="button" onClick={() => void run("set_chord_link", { start: chord.start, link: { kind: chord.link!.kind, length: chord.link!.length } })}>つなぎの音を元に戻す</button>}
           <button type="button" aria-pressed={allTones} title="1オクターブ上と下の行も出します。" onClick={() => setAllTones(!allTones)}>上と下の行も出す</button>

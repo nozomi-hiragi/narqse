@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore, type MouseEvent } from "r
 import type { Song } from "../core/song";
 import type { Engine, Recorder } from "../core/types";
 import { isArranged } from "../core/patterns";
+import { lengthName } from "./phase";
 import type { Act } from "./App";
 import { VolumeSlider } from "./grid";
 import { activityStores } from "./layoutState";
@@ -84,7 +85,7 @@ export function RecordingPanel({ song, engine, recorder, act }: {
           {through && "録音は「並びを通して再生」を外しているときだけできます。"}
           {recording && isArranged(song) &&
             `パターン${recording.pattern ?? "A"}で録った録音です。通しで再生すると、${recording.pattern ?? "A"}の所で鳴ります。`}
-          {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : `声などを曲の1周分（${song.bars}小節）録れます。`}
+          {recording ? "録音があります。曲と一緒にくり返し鳴ります。" : `声などを曲の1周分（${lengthName(song)}）録れます。`}
           録るときはイヤホンがおすすめです。
           {recording && recording.tempo !== song.tempo &&
             `録ったときのテンポは${recording.tempo}です。録音は元の速さのまま鳴ります。`}

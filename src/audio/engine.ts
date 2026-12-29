@@ -1,5 +1,5 @@
 import {
-  BEATS_PER_BAR, PITCHED_PARTS, STEPS_PER_BAR, STEPS_PER_BEAT, songSteps,
+  BEATS_PER_BAR, patternSteps, PITCHED_PARTS, STEPS_PER_BEAT, songSteps,
   type Note, type NotePart, type Pattern, type PatternId, type Pitch, type PitchedPart, type Song,
 } from "../core/song";
 import { chordLaneNotes } from "../core/chordLane";
@@ -317,7 +317,7 @@ export function createEngine(
         .sort((a, b) => Math.abs(a - cursor.index) - Math.abs(b - cursor.index))[0];
       index = found ?? index;
     }
-    const lengths = entries.map((entry) => entry.bars * STEPS_PER_BAR);
+    const lengths = entries.map((entry) => patternSteps(entry));
     const { steps, next } = planSongSteps({ ...cursor, index }, ctx.currentTime, tempo, lengths);
     current.cursor = { ...next, pattern: entries[next.index]!.id };
     // 並びの同じパターンは、1回だけ調べる
@@ -333,9 +333,11 @@ export function createEngine(
       if (take && time > take.end - stepSeconds(tempo) / 2) break;
       const { joining } = current;
       current.joining = false;
-      if ((step === 0 || joining) && !take) {
-        const own = !through || pattern.id === (song.recording?.pattern ?? "A");
-        scheduleRecording(ctx, current, song, time, own, step * stepSeconds(tempo));
+      // 録ったあとで曲の頭が動いていたら、始まる所もずれる
+      const sung = step - (song.recording?.start ?? 0);
+      if ((step === 0 || sung === 0 || joining) && !take) {
+        const own = sung >= 0 && (!through || pattern.id === (song.recording?.pattern ?? "A"));
+        scheduleRecording(ctx, current, song, time, own, Math.max(0, sung) * stepSeconds(tempo));
       }
       // 音を出さない1周も、位置は進める
       if (take?.silent) {
@@ -520,6 +522,21 @@ export function createEngine(
     start(graph, undefined, undefined, entry);
   }
 
+  function shift(steps: number): void {
+    if (!canSeek()) return;
+    if (session && graph) {
+      if (elsewhere(session)) return;
+      dropPassed(session.queue, audibleTime(graph.ctx));
+      seek((session.queue[0]?.step ?? session.startStep) + steps);
+      return;
+    }
+    paused = undefined;
+    // 頭に置いてあれば、頭のまま
+    if (placed === 0) return;
+    placed = Math.min(songSteps(getSong()) - 1, Math.max(0, placed + steps));
+    notify();
+  }
+
   /** 今の再生を消す。鳴っていなければfalse。 */
   function silence(): boolean {
     if (!session || !graph) return false;
@@ -562,6 +579,7 @@ export function createEngine(
     play,
     stop,
     seek,
+    shift,
     canSeek,
     startStep,
     playMode: () => preferred,

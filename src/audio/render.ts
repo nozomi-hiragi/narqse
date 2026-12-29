@@ -1,4 +1,4 @@
-import { STEPS_PER_BAR, type Pattern, type Song } from "../core/song";
+import { patternSteps, type Pattern, type Song } from "../core/song";
 import { chordLaneNotes } from "../core/chordLane";
 import { drumHits } from "../core/drumRows";
 import { patternOf, selectedPattern } from "../core/patterns";
@@ -36,7 +36,7 @@ export async function renderSong(
   }
   const step = stepSeconds(song.tempo);
   const sections = exportSections(song, loops);
-  const total = sections.reduce((sum, section) => sum + section.bars * STEPS_PER_BAR, 0) * step;
+  const total = sections.reduce((sum, section) => sum + patternSteps(section), 0) * step;
   if (total > MAX_EXPORT_SEC) {
     throw new Error(
       `曲が長すぎます（約${Math.ceil(total / 60)}分）。書き出せるのは${MAX_EXPORT_SEC / 60}分までです。並びを短くするか、テンポを上げてください`,
@@ -59,9 +59,11 @@ export async function renderSong(
   const playDrum = createDrums();
   let first = 0;
   for (const section of sections) {
-    const end = first + section.bars * STEPS_PER_BAR;
+    const end = first + patternSteps(section);
     if (buffer && (recorded === null || section.id === recorded)) {
-      playRecording(ctx, recording, buffer, at(first)).endAt(at(end));
+      // 録ったあとで曲の頭が動いていたら、始まる所もずれる
+      const from = song.recording!.start ?? 0;
+      playRecording(ctx, recording, buffer, at(first + Math.max(0, from)), at(Math.max(0, -from))).endAt(at(end));
     }
     // ハイハットを止め合えるように、打つ順に鳴らす
     for (const hit of drumHits(song, section)) {

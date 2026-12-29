@@ -71,7 +71,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* 縦のバーがメロディだけに出ても、ドラムと列がずれないように場所を空けておく */
 .scroll { overflow-x: auto; overflow-y: hidden; scrollbar-gutter: stable; scroll-padding-left: var(--label); }
-.melody .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 28px; }
+.melody .scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 43px; }
 /* 幅の下限は、曲の長さに合わせて画面側で指定する */
 .body { position: relative; }
 .row { display: flex; }
@@ -80,13 +80,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .body .cell { height: auto; min-height: 0; }
 .label { flex: 0 0 var(--label); position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 4px; background: var(--panel); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .label small { color: var(--muted); font-size: 10px; }
-.cells { flex: 1; position: relative; display: grid; }
+.cells { flex: 1; position: relative; display: grid; margin-inline: calc(var(--step-w, 0px) * var(--before, 0)) calc(var(--step-w, 0px) * var(--after, 0)); }
 
 .cell { box-sizing: border-box; min-width: 0; padding: 0; border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .cell.beat-start { border-left-color: var(--beat); background: var(--beat-cell); }
 .cell.bar-start { border-left: 3px solid var(--bar); background: var(--beat-cell); }
 .ruler { position: sticky; top: 0; z-index: 5; flex: none; background: var(--panel); }
-.ruler .cell { height: 28px; padding-left: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; background: transparent; }
+.ruler .cell { height: 28px; padding-left: 2px; font-size: 10px; color: color-mix(in srgb, var(--muted) 75%, transparent); white-space: nowrap; background: transparent; }
+/* 小節の番号は、拍の数字と見分けがつくように、大きく明るくする */
+.ruler .cell b, .room-mark { font-size: 15px; line-height: 1.1; font-weight: 700; color: var(--text); }
+/* 横に送ったとき、始まりと終わりの印が名前の列の上に出ないようにする */
+.ruler .label { z-index: 5; }
 .ruler .cells { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cells .cell:focus-visible { position: relative; z-index: 2; outline-offset: -3px; }
 .drums .cell[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
@@ -98,17 +102,43 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (pointer: coarse) { .note-grip { width: min(20px, 45%); } }
 .panel.melody[data-mini] .note-grip { display: none; }
 .note.preview { opacity: 0.65; }
+/* 四角で囲んで選んだ音符 */
+.note.chosen { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); filter: brightness(1.25); }
+.note-box { position: absolute; z-index: 4; box-sizing: border-box; border: 1px solid var(--text); background: color-mix(in srgb, var(--text) 14%, transparent); pointer-events: none; }
 .note.replaced { opacity: 0.25; }
 .note.ghost { z-index: 0; border: 0; background: var(--ghost); opacity: 0.3; }
 /* 音符の上にいるときもフォーカスの枠が見えるようにする */
 .melody .cells .cell:focus-visible { z-index: 2; }
 
-.playhead-track { position: absolute; top: 0; bottom: 0; left: var(--label); right: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+.playhead-track { position: absolute; top: 0; bottom: 0; left: calc(var(--label) + var(--step-w, 0px) * var(--before, 0)); right: calc(var(--step-w, 0px) * var(--after, 0)); pointer-events: none; z-index: 2; overflow: hidden; }
 .playhead { height: 100%; visibility: hidden; box-sizing: border-box; background: rgb(245 196 81 / 0.25); border-inline: 2px solid var(--play); }
 /* 止まっている間は、鳴らし始める所の線だけにする */
 .playhead[data-still] { background: transparent; border-right: 0; }
 /* 目盛りに出す、棒のつまみ。数字の下に置く */
-.playhead-track.knob { left: 0; top: 15px; }
+.playhead-track.knob { left: 0; right: 0; top: 30px; }
+/* 目盛りの一番上は、曲の頭と終わりの印の段。再生の棒のつまみとは重ならない */
+.ruler .cells { padding-top: 15px; }
+.range-mark { position: absolute; top: 0; z-index: 4; box-sizing: border-box; width: 26px; height: 15px; font-size: 10px; line-height: 15px; font-weight: 700; text-align: center; color: var(--panel); background: var(--range); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.range-mark::before { content: ""; position: absolute; inset: -4px -8px -1px; }
+.range-mark[data-side="start"] { border-radius: 0 8px 8px 0; }
+/* つまめる広さが台からはみ出すと、この段だけ横に長くなり、右の端でほかの段と線がずれる */
+.range-mark[data-side="end"]::before { right: 0; }
+.range-mark[data-side="end"] { border-radius: 8px 0 0 8px; transform: translateX(-100%); }
+.sheet { --range: #7fd6c2; }
+/* 曲の外。始まりか終わりの印をつかんでいる間だけ見せる */
+.room, .spare-cut { position: absolute; top: 0; bottom: 0; z-index: 2; box-sizing: border-box; pointer-events: none; }
+/* 印をつかんでいる間の、広げられる所。マスの線を先まで引いておく */
+.room { right: 0; width: calc(var(--step-w) * var(--after)); }
+.room-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.room-line[data-line="beat"] { border-left-color: var(--beat); }
+.room-line[data-line="bar"] { border-left: 3px solid var(--bar); }
+.room[data-side="start"] { right: auto; left: var(--label); width: calc(var(--step-w) * var(--before)); }
+.room-out { position: absolute; top: 0; bottom: 0; right: 0; box-sizing: border-box; border-left: 2px solid var(--range); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.room[data-side="start"] .room-out { right: auto; left: 0; border-left: 0; border-right: 2px solid var(--range); }
+.room-mark { position: absolute; top: 15px; z-index: 2; padding-left: 5px; opacity: 0.7; white-space: nowrap; pointer-events: none; }
+.spare-cut { background: color-mix(in srgb, var(--panel) 75%, transparent); }
+.spare-cut[data-side="start"] { left: calc(var(--label) + var(--step-w) * var(--before)); border-right: 2px solid var(--range); }
+.spare-cut[data-side="end"] { right: calc(var(--step-w) * var(--after)); border-left: 2px solid var(--range); }
 .knob .playhead { border: 0; background: none; }
 .knob .playhead::before { content: ""; display: block; width: 14px; height: 100%; background: var(--play); clip-path: polygon(0 0, 100% 0, 100% 35%, 2px 100%, 0 100%); }
 

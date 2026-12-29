@@ -3,6 +3,7 @@ import { NOTE_PART_NAMES, type NotePart, type Song } from "../core/song";
 import type { Engine } from "../core/types";
 import { stopAudition } from "../hum/audition";
 import { HUM_SOUNDS, type HumSession, type HumSound } from "../hum/session";
+import { lengthName } from "./phase";
 import type { Act } from "./App";
 import { HumReview } from "./HumReview";
 import { HumSing } from "./HumSing";
@@ -83,7 +84,7 @@ function HumBody({ song, engine, hum, act, part, close }: Props & { part: NotePa
               <li>「タタタ」と区切って歌うと、同じ高さの音も分かれます。</li>
               <li>音符になったものを、聴いて直してから曲に入れます。</li>
             </ol>
-            <p>テンポ {song.tempo}・{song.bars}小節ぶん歌います。</p>
+            <p>テンポ {song.tempo}・{lengthName(song)}ぶん歌います。</p>
             <fieldset>
               <legend>歌っている間の音</legend>
               {HUM_SOUNDS.map((each) => (

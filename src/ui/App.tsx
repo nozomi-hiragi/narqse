@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type PointerEvent } from "react";
 import type { Client } from "../../qizu/app/client";
-import { NOTE_PARTS, songSteps } from "../core/song";
+import { NOTE_PARTS, songSteps, startPhase } from "../core/song";
 import type { AppProps } from "../core/types";
 import type { PitchListener } from "../hum/listener";
 import type { HumSession } from "../hum/session";
@@ -20,6 +20,7 @@ import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
 import { Tour } from "./Tour";
 import { runUiAction, useUiAction } from "./uiActions";
+import { PhaseContext } from "./phase";
 import { seekBar } from "./grid";
 import { useShortcutKeys } from "./useShortcuts";
 import "./app.css";
@@ -88,8 +89,8 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
 
   useShortcutKeys({
     play: () => void act(engine.isPlaying() ? "stop" : "play"),
-    barBack: () => seekBar(engine, -1, songSteps(song)),
-    barForward: () => seekBar(engine, 1, songSteps(song)),
+    barBack: () => seekBar(engine, -1, songSteps(song), startPhase(song)),
+    barForward: () => seekBar(engine, 1, songSteps(song), startPhase(song)),
     undo: () => void act("undo"),
     redo: () => void act("redo"),
     typing: () => {
@@ -101,7 +102,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   });
 
   return (
-    <>
+    <PhaseContext value={startPhase(song)}>
       <div className="app" data-panel-only={panelOnly || undefined} onPointerUp={blurRange} inert={touch.open}>
         <Header
           song={song}
@@ -129,7 +130,7 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
           <>
             <ArrangePanel song={song} engine={engine} act={act} />
             <main className="editors">
-              <DrumGrid song={song} open={section === "drums"} engine={engine} playing={playing} act={act} />
+              <DrumGrid song={song} open={section === "drums"} engine={engine} playing={playing} act={act} songKey={`${songId}:${song.patternId}`} />
               <ChordLane song={song} open={section === "chords"} engine={engine} playing={playing} act={act} />
               {NOTE_PARTS.map((part) => (
                 <MelodyGrid
@@ -162,6 +163,6 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
           onClose={touch.close}
         />
       )}
-    </>
+    </PhaseContext>
   );
 }

@@ -1,20 +1,24 @@
 import {
-  memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent,
+  memo, type CSSProperties, useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from "react";
-import { BEATS_PER_BAR, STEPS_PER_BAR, STEPS_PER_BEAT, type VolumeTarget } from "../core/song";
+import { STEPS_PER_BAR, STEPS_PER_BEAT, type VolumeTarget } from "../core/song";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { createEdgeScroll } from "./edgeScroll";
+import { barMark, barName, barNumber, inBar, usePhase } from "./phase";
+import { useRange } from "./range";
+import { RangeMark, SpareBars } from "./RangeMark";
 
-export function stepName(step: number): string {
-  const bar = Math.floor(step / STEPS_PER_BAR) + 1;
-  const beat = (Math.floor(step / STEPS_PER_BEAT) % BEATS_PER_BAR) + 1;
-  return `${bar}小節目 ${beat}拍目 ${(step % STEPS_PER_BEAT) + 1}`;
+export function stepName(step: number, phase: number): string {
+  const at = inBar(step, phase);
+  const beat = Math.floor(at / STEPS_PER_BEAT) + 1;
+  return `${barName(step, phase)} ${beat}拍目 ${(at % STEPS_PER_BEAT) + 1}`;
 }
 
-export function cellClass(step: number): string {
-  if (step % STEPS_PER_BAR === 0) return "cell bar-start";
-  if (step % STEPS_PER_BEAT === 0) return "cell beat-start";
+/** phase は、曲の頭が1小節目の頭から数えて何マス目か。 */
+export function cellClass(step: number, phase: number): string {
+  if (inBar(step, phase) === 0) return "cell bar-start";
+  if (inBar(step, phase) % STEPS_PER_BEAT === 0) return "cell beat-start";
   return "cell";
 }
 
@@ -22,9 +26,23 @@ export function columns(steps: number) {
   return { gridTemplateColumns: `repeat(${steps}, minmax(0, 1fr))` };
 }
 
-/** 1マスが狭くなりすぎないようにする。長い曲は横にスクロールする。 */
-export function sheetStyle(steps: number) {
-  return { minWidth: `calc(var(--label) + ${steps} * 26px)` };
+/**
+ * マス目の台。1マスが狭くなりすぎないように、長い曲は横にスクロールする。
+ * 曲の外は、始まりか終わりの印をつかんでいる間だけ出す。その間は、マスの幅が変わらないように止めておく。
+ */
+export function Sheet({ steps, children }: { steps: number; children: ReactNode }) {
+  const { held } = useRange();
+  const before = held?.side === "start" ? held.room : 0;
+  const after = held?.side === "end" ? held.room : 0;
+  const total = before + steps + after;
+  const style = {
+    minWidth: `calc(var(--label) + ${total * (held?.width ?? 26)}px)`,
+    ...(held && { width: `calc(var(--label) + ${total * held.width}px)` }),
+    "--step-w": held ? `${held.width}px` : `calc((100% - var(--label)) / ${total})`,
+    "--before": before,
+    "--after": after,
+  } as CSSProperties;
+  return <div className="sheet" style={style}>{children}</div>;
 }
 
 /** 利用者が自分で横に動かしたあと、再生列を追いかけるのを休む時間。 */
@@ -124,6 +142,21 @@ export function useSyncedScroll() {
   return ref;
 }
 
+/** 並んでいる段を全部、同じ横の位置に動かす。 */
+export function scrollAll(left: number): void {
+  for (const element of scrollers) {
+    element.scrollLeft = left;
+    echoes.set(element, element.scrollLeft);
+  }
+}
+
+/** 曲の頭が、見出しのすぐ右に来るときの、横の位置。 */
+function headLeft(scroller: HTMLElement): number {
+  const cells = scroller.querySelector<HTMLElement>(".ruler .cells");
+  const label = scroller.querySelector<HTMLElement>(".ruler .label");
+  return cells && label ? cells.offsetLeft - label.offsetWidth : 0;
+}
+
 /** 再生列が見える範囲から出たら、その列が左端に来るように動かす。 */
 function follow(track: HTMLElement, step: number, steps: number, force = false): void {
   const [scroller] = scrollers;
@@ -133,9 +166,11 @@ function follow(track: HTMLElement, step: number, steps: number, force = false):
   const cell = track.clientWidth / steps;
   const left = scroller.scrollLeft;
   // 左の見出しは固定されているので、その分を引いた幅が見える範囲
-  const visible = scroller.clientWidth - track.offsetLeft;
-  if (step * cell >= left - 1 && (step + 1) * cell <= left + visible + 1) return;
-  const target = Math.min(step * cell, scroller.scrollWidth - scroller.clientWidth);
+  const head = headLeft(scroller);
+  const visible = scroller.clientWidth - (track.offsetLeft - head);
+  const at = head + step * cell;
+  if (at >= left - 1 && at + cell <= left + visible + 1) return;
+  const target = Math.min(at, scroller.scrollWidth - scroller.clientWidth);
   if (Math.abs(target - left) <= 1) return;
   followedAt = now;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -180,17 +215,17 @@ export function VolumeSlider({ label, target, value, act }: {
 }
 
 /** 再生の棒を1小節動かす。戻るときは、小節の途中ならその頭へ。 */
-export function seekBar(engine: Engine, direction: 1 | -1, steps: number): void {
-  const step = Math.floor(engine.currentStep() ?? engine.startStep());
+export function seekBar(engine: Engine, direction: 1 | -1, steps: number, phase: number): void {
+  const step = Math.floor(engine.currentStep() ?? engine.startStep()) + phase;
   const bar = Math.floor(step / STEPS_PER_BAR);
   if (direction > 0) {
-    const next = (bar + 1) * STEPS_PER_BAR;
+    const next = (bar + 1) * STEPS_PER_BAR - phase;
     if (next < steps) engine.seek(next);
     return;
   }
   // 鳴っている間は進み続けるので、頭を過ぎたばかりなら前の小節へ
-  const near = step % STEPS_PER_BAR < (engine.isPlaying() ? STEPS_PER_BEAT : 1);
-  engine.seek(Math.max(0, bar - (near ? 1 : 0)) * STEPS_PER_BAR);
+  const near = inBar(step, 0) < (engine.isPlaying() ? STEPS_PER_BEAT : 1);
+  engine.seek(Math.max(0, (bar - (near ? 1 : 0)) * STEPS_PER_BAR - phase));
 }
 
 /** 再生中に、目盛りをつまんで動かしている所。離すまでは、棒だけをここに出す。 */
@@ -258,25 +293,39 @@ function useSeek(engine: Engine, steps: number) {
   return props;
 }
 
-export const Ruler = memo(function Ruler({ steps, engine, playing }: { steps: number; engine: Engine; playing: boolean }) {
+export const Ruler = memo(function Ruler({ steps, engine, playing, act }: { steps: number; engine: Engine; playing: boolean; act: Act }) {
   const seek = useSeek(engine, steps);
+  const phase = usePhase();
+  /** 目盛りに出す文字。 */
+  const mark = (step: number) => {
+    const at = inBar(step, phase);
+    if (at === 0 || (step === 0 && barNumber(step, phase) < 1)) return <b>{barMark(step, phase)}</b>;
+    return at % STEPS_PER_BEAT === 0 ? at / STEPS_PER_BEAT + 1 : "";
+  };
+  // 印をつかんでいる間は、広げられる所にも小節の番号を出す
+  const { held } = useRange();
+  const outside: number[] = [];
+  if (held) {
+    const [first, last] = held.side === "start" ? [-held.room, 0] : [steps, steps + held.room];
+    for (let step = first + inBar(-first, -phase); step < last; step += STEPS_PER_BAR) outside.push(step);
+  }
   return (
-    <div className="row ruler" aria-hidden="true">
+    <div className="row ruler">
+      <SpareBars steps={steps} />
       <div className="label" />
       <div
         className="cells" style={columns(steps)} {...seek}
         data-hint="押すか、つまんで動かすと、再生の棒がそこへ移ります。"
       >
         {Array.from({ length: steps }, (_, step) => (
-          <div key={step} className={cellClass(step)}>
-            {step % STEPS_PER_BAR === 0
-              ? `${step / STEPS_PER_BAR + 1}小節`
-              : step % STEPS_PER_BEAT === 0
-                ? (step % STEPS_PER_BAR) / STEPS_PER_BEAT + 1
-                : ""}
-          </div>
+          <div key={step} className={cellClass(step, phase)} aria-hidden="true">{mark(step)}</div>
+        ))}
+        {outside.map((step) => (
+          <span key={step} className="room-mark" aria-hidden="true" style={{ left: `calc(var(--step-w) * ${step})` }}>{barMark(step, phase)}</span>
         ))}
         <Playhead engine={engine} playing={playing} steps={steps} knob />
+        <RangeMark side="start" steps={steps} engine={engine} act={act} />
+        <RangeMark side="end" steps={steps} engine={engine} act={act} />
       </div>
     </div>
   );
@@ -326,9 +375,12 @@ export function Playhead({ engine, playing, steps, knob = false }: { engine: Eng
     };
   }, [engine, playing, steps, knob]);
   return (
-    <div className={knob ? "playhead-track knob" : "playhead-track"} aria-hidden="true">
-      <div ref={ref} className="playhead" data-still={playing ? undefined : ""} style={{ width: `${100 / steps}%` }} />
-    </div>
+    <>
+      {!knob && <SpareBars steps={steps} />}
+      <div className={knob ? "playhead-track knob" : "playhead-track"} aria-hidden="true">
+        <div ref={ref} className="playhead" data-still={playing ? undefined : ""} style={{ width: `${100 / steps}%` }} />
+      </div>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 // 曲を1つのファイル（.narqse.json）にする。声の録音も中に入れる。
+import { anchorChords } from "../core/chordTracks";
 import { z } from "zod";
 import { fillMissingSongFields, songSchema, type Song } from "../core/song";
 import type { RecordedAudio } from "./recordings";
@@ -8,7 +9,7 @@ export const FILE_EXTENSION = ".narqse.json";
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const NAME_MAX = 50;
 const FORMAT = "narqse-song";
-const MAX_RECORDING_SEC = 61;
+const MAX_RECORDING_SEC = 101;
 
 const fileSchema = z.object({
   format: z.literal(FORMAT),
@@ -72,10 +73,10 @@ export function readSongFile(text: string): SongFile {
   const song = songSchema.safeParse(fillMissingSongFields(file.data.song));
   if (!song.success) throw new Error("ファイルの中の曲が壊れているため、読み込めません");
   const { audio } = file.data;
-  if (!audio || !song.data.recording) return { name: file.data.name, song: song.data };
+  if (!audio || !song.data.recording) return { name: file.data.name, song: anchorChords(song.data) };
   const samples = decodeSamples(audio.pcm16);
   if (samples.length === 0 || samples.length > audio.sampleRate * MAX_RECORDING_SEC) {
     throw new Error("ファイルの中の録音の長さが正しくありません");
   }
-  return { name: file.data.name, song: song.data, audio: { sampleRate: audio.sampleRate, samples } };
+  return { name: file.data.name, song: anchorChords(song.data), audio: { sampleRate: audio.sampleRate, samples } };
 }
