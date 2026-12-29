@@ -213,7 +213,7 @@ export function createCommands({
   return [
     define(
       "get_song",
-      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、音の加工と響きの場所（effects）が分かる。kits は番号を付けて登録したドラムのキット、drumRows はドラムの行（上から順。id、音の種類 sound、キットの番号 slot）で、どちらもどのパターンでも同じ。drums は行のIDごとの、鳴らすステップ。keys はキーで、start から次のキーの手前まで続く。chords はコードの段で、メロディの音色で一緒に鳴る。コードは長調で数えた番号（degree。短調のキーでは、半音3つ上の長調で数える）で覚えていて、name と pitches は今のキーでの名前と高さ。song の drums、keys、chords、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
+      "現在の曲を返す。テンポ（BPM）、音量（0〜100）、声の録音の有無と長さ（秒）、メロディの音色（melodySound）、ベースの音色（bassSound）、音の加工と響きの場所（effects）が分かる。kits は番号を付けて登録したドラムのキット、drumRows はドラムの行（上から順。id、音の種類 sound、キットの番号 slot）で、どちらもどのパターンでも同じ。drums は行のIDごとの、鳴らすステップ。keys はキーで、start から次のキーの手前まで続く。chords はコードの段で、メロディの音色で一緒に鳴る。コードは長調で数えた番号（degree。短調のキーでは、半音3つ上の長調で数える）で覚えていて、name と pitches は今のキーでの名前と高さ。song の drums、keys、chords、melody、bass（ベースの音符）、bars（小節数）と totalSteps（16分音符の数）は、選んでいるパターンのもの。headCut と tailCut は、最初の小節の頭と最後の小節の終わりから切ってあるステップ数（省略時0）、firstBar は最初の小節の番号（0以下なら1小節目より前。省略時は、headCut があれば0、なければ1）。patterns は全部のパターンと中身、selectedPattern は選んでいる記号、arrangement は通し再生の並び。",
       none,
       () => {
         const song = history.getSong();

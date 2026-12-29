@@ -7,7 +7,6 @@ import { DEFAULT_MIX, mixSchema } from "./mixer";
 export const STEPS_PER_BEAT = 4;
 export const BEATS_PER_BAR = 4;
 export const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR;
-/** 曲の長さ（小節数）として選べる値。 */
 /** お手本を入れるときなどに、のばす先の長さ。曲の長さは1〜BARS_MAX小節で自由に決められる。 */
 export const BARS_OPTIONS = [2, 4, 8] as const;
 export const BARS_MAX = 16;

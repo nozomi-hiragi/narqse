@@ -23,6 +23,9 @@ describe("選んだ音符をまとめて変える", () => {
     const top = changeGroup(notes, { up: 127 }, 32);
     expect(semitones(top[0]!.pitch, top[1]!.pitch)).toBe(4);
   });
+  it("動かしながらのばしても、曲の終わりを越えない", () => {
+    expect(changeGroup([{ pitch: "C4", start: 0, length: 2 }], { by: 10, longer: 10 }, 16)).toEqual([{ pitch: "C4", start: 10, length: 6 }]);
+  });
   it("長さは、次に選んだ音符の手前までのばし、1より短くしない", () => {
     expect(changeGroup(notes, { longer: 10 }, 16).map(({ length }) => length)).toEqual([6, 12, 10]);
     expect(changeGroup(notes, { longer: -9 }, 16).map(({ length }) => length)).toEqual([1, 1, 1]);

@@ -26,8 +26,8 @@ export function changeGroup(notes: readonly Note[], { up = 0, by = 0, longer = 0
   const rise = clamp(up, Math.min(first, last) - Math.min(...heights), Math.max(first, last) - Math.max(...heights));
   const shift = clamp(by, -Math.min(...notes.map(({ start }) => start)), total - Math.max(...notes.map(({ start, length }) => start + length)));
   return notes.map((note) => {
-    // のばした音符が、一緒に選んだ次の音符にかからないようにする
-    const next = Math.min(total, ...notes.filter((each) => each.pitch === note.pitch && each.start > note.start).map(({ start }) => start));
+    // のばした音符が、一緒に選んだ次の音符にかからず、動かした先で曲の終わりも越えないようにする
+    const next = Math.min(total - shift, ...notes.filter((each) => each.pitch === note.pitch && each.start > note.start).map(({ start }) => start));
     const length = longer === 0 ? note.length : clamp(note.length + longer, 1, next - note.start);
     return { pitch: PITCHES[(height(note.pitch) + rise) * UP]!, start: note.start + shift, length };
   });

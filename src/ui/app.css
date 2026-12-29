@@ -121,6 +121,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .range-mark { position: absolute; top: 0; z-index: 4; box-sizing: border-box; width: 26px; height: 15px; font-size: 10px; line-height: 15px; font-weight: 700; text-align: center; color: var(--panel); background: var(--range); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .range-mark::before { content: ""; position: absolute; inset: -4px -8px -1px; }
 .range-mark[data-side="start"] { border-radius: 0 8px 8px 0; }
+/* つまめる広さが台からはみ出すと、この段だけ横に長くなり、右の端でほかの段と線がずれる */
+.range-mark[data-side="end"]::before { right: 0; }
 .range-mark[data-side="end"] { border-radius: 8px 0 0 8px; transform: translateX(-100%); }
 .sheet { --range: #7fd6c2; }
 /* 曲の外。始まりか終わりの印をつかんでいる間だけ見せる */
