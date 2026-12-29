@@ -11,6 +11,7 @@ import { createRecorder } from "./recording/recorder";
 import { createEngine } from "./audio/engine";
 import { createHistory } from "./core/history";
 import { callCommand, createCommands } from "./core/commands";
+import { preventPinchZoom } from "./touch/guard";
 import { App } from "./ui/App";
 import { startPwa } from "./pwa/start";
 
@@ -52,6 +53,8 @@ hum.subscribe(() => {
 });
 const client = createClient({ app: "narqse", tools: aiCommands, transport: openWebSocket });
 const pwa = startPwa({ autosave: songs, engine, recorder });
+
+preventPinchZoom();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root が見つかりません");
