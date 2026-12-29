@@ -26,6 +26,7 @@ import { blackStyle } from "./blackKey";
 import { ChordPads } from "./ChordPads";
 import { DrumPads } from "./DrumPads";
 import { activityStores, sectionStore, notePart, panelStore, playKindStore, recordingStore } from "./layoutState";
+import { clickedByKey } from "./blur";
 import { useStore } from "./store";
 import {
   chordStore, chordViewStore, pickStore, playedKeymap, useChords, useChordView, usePick, usePlayedKeymap,
@@ -519,7 +520,7 @@ export function KeyboardPanel({ song, engine, act }: { song: Song; engine: Engin
                 onBlur={() => player.release(`button:${pitch}`)}
                 // 読み上げソフトからの操作は押しっぱなしにできないので、短く鳴らす
                 onClick={(event) => {
-                  if (event.detail !== 0) return;
+                  if (!clickedByKey(event)) return;
                   player.press(`click:${pitch}`, pitch);
                   setTimeout(() => player.release(`click:${pitch}`), 300);
                 }}

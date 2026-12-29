@@ -14,6 +14,7 @@ import { MelodyGrid } from "./MelodyGrid";
 import { ChordLane } from "./ChordLane";
 import { useFoldMotion } from "./Fold";
 import { isNoteSection, panelStore, sectionStore, useShort } from "./layoutState";
+import { pickWhilePlayingStore } from "./PickOverlay";
 import { useStore } from "./store";
 import { TouchPlay } from "./TouchPlay";
 import { useTouchMode } from "./touchMode";
@@ -78,6 +79,9 @@ export function App({ history, engine, autosave, recorder, run, client, songs, p
   useUiAction("touch-play", touch.show);
   // マス目が見えなくなったら、音程モードのマイクも止める
   const gridHidden = panelOnly || touch.open || !isNoteSection(section);
+  // スピーカーから出る曲を拾わないように、再生中は聞き取りを休む
+  const pickWhilePlaying = useStore(pickWhilePlayingStore);
+  useEffect(() => pitch.rest(playing && !pickWhilePlaying), [pitch, playing, pickWhilePlaying]);
   useEffect(() => {
     if (gridHidden) pitch.stop();
   }, [gridHidden, pitch]);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "
 import { layNote } from "../core/chordTracks";
 import type { Pitch } from "../core/song";
 import type { Engine } from "../core/types";
+import { AGAIN_MS, clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import { listen, pressKey } from "./listen";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
@@ -59,6 +60,8 @@ interface Held {
   moved: boolean;
   /** 押したときに、もう音を鳴らした。 */
   heard: boolean;
+  /** 置いたばかりの音を、すぐにもう一度押した。動かさずに離しても消さない。 */
+  again: boolean;
 }
 
 /** 曲の頭から終わりまで横につながった、打ち込みの行。置けるのは regions の中だけ。 */
@@ -94,6 +97,8 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
   function create() {
     let held: Held | null = null;
     let next: RowNote | null = null;
+    /** 最後に置いた音と、その時刻。 */
+    let placed: { id: string; row: number; start: number; at: number } | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let x = 0;
     let y = 0;
@@ -160,6 +165,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
           note: found || { row, start: at, length: 1 },
           grab: found ? at - found.start : 0,
           x, y, waiting: touch, moved: false, heard: !touch && !found,
+          again: !!found && placed?.id === region.id && placed.row === row && placed.start === found.start && event.timeStamp - placed.at < AGAIN_MS,
         };
         if (held.heard) latest.current.hear(region, held.note);
         if (touch) {
@@ -190,11 +196,12 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
         const was = held;
         const wanted = next;
         stop();
-        const { kind, region, note, moved } = was;
+        const { kind, region, note, moved, again } = was;
+        if (kind === "add") placed = { id: region.id, row: note.row, start: note.start, at: event.timeStamp };
         const { save, put } = latest.current;
         const done =
           kind === "add" ? put(region, region.notes, wanted ?? note, was.heard)
-          : !moved || !wanted ? (kind === "move" ? save(region, others(was)) : null)
+          : !moved || !wanted ? (kind === "move" && !again ? save(region, others(was)) : null)
           : same(wanted, note) ? null : put(region, others(was), wanted);
         void Promise.resolve(done).finally(() => setPreview(null));
       },
@@ -254,7 +261,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
                   aria-label={`${region.name}の${pitch}、${stepName(step)}に置く`}
                   onClick={(event) => {
                     // マウスと指はポインター側で扱う
-                    if (event.detail === 0) void put(region, region.notes, { row, start: step - region.start, length: 1 });
+                    if (clickedByKey(event)) void put(region, region.notes, { row, start: step - region.start, length: 1 });
                   }}
                   {...rovingCell(row, step, cursorCol(row), onCursor)}
                 >
@@ -279,7 +286,7 @@ export function NoteRows({ rows, regions, steps, engine, scrollRef, save, focus,
                       style={{ left: `${(start / steps) * 100}%`, width: `${(note.length / steps) * 100}%` }}
                       aria-label={`${pitch}、${stepName(start)}、長さ${note.length}。押すと消す`}
                       onClick={(event) => {
-                        if (event.detail === 0) void save(region, region.notes.filter((each) => !same(each, note)));
+                        if (clickedByKey(event)) void save(region, region.notes.filter((each) => !same(each, note)));
                       }}
                     >
                       {note.length > 1 && pitch}

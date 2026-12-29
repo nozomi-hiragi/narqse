@@ -93,6 +93,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .melody .body .cells { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .note { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; border-radius: 4px; background: var(--accent); border: 1px solid var(--panel); border-left: 4px solid var(--note-edge); pointer-events: none; z-index: 1; }
+/* 右の端。つかむと長さが変わる */
+.note-grip { position: absolute; top: 0; right: 0; bottom: 0; width: min(8px, 40%); box-sizing: border-box; border-right: 3px solid rgb(0 0 0 / 0.35); border-radius: 0 3px 3px 0; cursor: ew-resize; pointer-events: auto; }
+@media (pointer: coarse) { .note-grip { width: min(20px, 45%); } }
+.panel.melody[data-mini] .note-grip { display: none; }
 .note.preview { opacity: 0.65; }
 .note.replaced { opacity: 0.25; }
 .note.ghost { z-index: 0; border: 0; background: var(--ghost); opacity: 0.3; }

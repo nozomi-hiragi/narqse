@@ -13,6 +13,9 @@ export const octaveStore = createStore<number>(0, "narqse:pick-octave", (text) =
   return Number.isInteger(value) && Math.abs(value) <= MAX_OCTAVE ? value : null;
 });
 
+/** 曲の再生中も高さを拾うか。スピーカーの音を拾わないように、選んでいなければ休む。 */
+export const pickWhilePlayingStore = createStore<boolean>(false, "narqse:pick-while-playing", (text) => text === "true");
+
 /** 自分でスクロールしたあと、勝手に動かさない時間。 */
 const PAUSE_MS = 1500;
 /** 指を離したあとの、惰性のスクロールを見分ける間隔。 */
@@ -107,13 +110,15 @@ export function usePickFollow(
 }
 
 /** マス目の上に小さく重ねる、拾った音の名前とオクターブ。失敗などの知らせもここに出す。 */
-export function PickOverlay({ listener, state, lit, missed, onMissedEnd }: {
+export function PickOverlay({ listener, state, lit, missed, onMissedEnd, resting }: {
   listener: PitchListener;
   state: PitchState;
   lit: Pitch | null;
   /** 拾う前にマスを押した回数。0なら出さない。 */
   missed: number;
   onMissedEnd(): void;
+  /** 再生中なので、拾うのを休んでいる。 */
+  resting: boolean;
 }) {
   const octave = useStore(octaveStore);
   useEffect(() => {
@@ -141,7 +146,7 @@ export function PickOverlay({ listener, state, lit, missed, onMissedEnd }: {
       {state.phase !== "off" && (
         <div className="pick-badge" role="group" aria-label="拾った高さ">
           <span className="pick-name" title={lit ? pitchName(lit) : undefined}>
-            {state.phase === "preparing" ? "準備中" : lit ? <>{solfege(lit)} <small>{lit}</small></> : "…"}
+            {state.phase === "preparing" ? "準備中" : lit ? <>{solfege(lit)} <small>{lit}</small></> : resting ? "休み中" : "…"}
           </span>
           <span className="pick-octave">オクターブ{octave ? (octave > 0 ? `+${octave}` : octave) : ""}</span>
           {button(-1, "▼", "1オクターブ下げる")}
@@ -153,7 +158,7 @@ export function PickOverlay({ listener, state, lit, missed, onMissedEnd }: {
           {state.message}
           <button type="button" onClick={listener.dismiss}>閉じる</button>
         </p>
-      ) : missed > 0 && <p className="pick-message" role="status">まだ音が拾えていません。声を出してみてください</p>}
+      ) : missed > 0 && <p className="pick-message" role="status">{resting ? "再生中は拾いません。「再生中も拾う」で変えられます" : "まだ音が拾えていません。声を出してみてください"}</p>}
     </div>
   );
 }

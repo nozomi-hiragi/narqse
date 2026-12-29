@@ -6,6 +6,7 @@ import type { Engine } from "../core/types";
 import { listen } from "./listen";
 import type { Act } from "./App";
 import { ChordBeatSelect } from "./ChordBeatSelect";
+import { clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 import { cellClass, columns, rovingCell, stepName, useRovingGrid } from "./grid";
 import { ProgressionSelect } from "./ProgressionSelect";
@@ -271,7 +272,7 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
                 aria-label={`${stepName(step)}にノートを置く`}
                 onClick={(event) => {
                   // マウスと指はポインター側で扱う
-                  if (event.detail === 0) void add({ start: step, length: roomFor(notes, step, steps) });
+                  if (clickedByKey(event)) void add({ start: step, length: roomFor(notes, step, steps) });
                 }}
                 {...rovingCell(0, step, cursorCol(0), onCursor)}
               />
@@ -288,7 +289,7 @@ export function ChordTrackRow({ song, track, removable, engine, act, scrollRef, 
                 aria-label={`${stepName(chord.start)}、${chord.name}、長さ${chord.length}。押すと中の音を打ち込む`}
                 data-hint="押すと下に開いて、中の音を打ち込めます。ドラッグで移動、右の端をドラッグで長さが変わります。"
                 onClick={(event) => {
-                  if (event.detail === 0) toggle(chord.start);
+                  if (clickedByKey(event)) toggle(chord.start);
                 }}
                 onKeyDown={onChipKey(chord)}
                 aria-expanded={opened === chord.start}

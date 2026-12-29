@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import { clickedByKey } from "./blur";
 import { createEdgeScroll } from "./edgeScroll";
 
 /** 指で長く押したと見なすまでの時間と、スクロールと見なす動き。 */
@@ -101,7 +102,7 @@ export function useChordDrag(
       },
       /** 動かしたあとのクリックで、進行を選ぶ画面を開かない。 */
       click(event: MouseEvent<HTMLElement>) {
-        if (!swallow || event.detail === 0) return;
+        if (!swallow || clickedByKey(event)) return;
         swallow = false;
         event.stopPropagation();
         event.preventDefault();

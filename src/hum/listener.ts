@@ -10,6 +10,8 @@ import { trackPitch } from "./steady";
 const KEEP_SEC = 3;
 /** 電話の着信などで音が届かなくなったら、あきらめる。 */
 const SILENCE_MS = 3000;
+/** 再生を止めてから、余韻がマイクに届き終わるまで。 */
+const RESUME_MS = 700;
 
 export interface PitchState {
   readonly phase: "off" | "preparing" | "on";
@@ -31,6 +33,10 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
   let cleanups: (() => void)[] | null = null;
   /** この時刻までに拾った高さは使わない。 */
   let deafUntil = 0;
+  /** 曲を鳴らしている間など、拾わずに休んでいる。 */
+  let resting = false;
+  /** 休んだあと、この時刻からまた拾う。ignore で短くならないように、deafUntil とは分ける。 */
+  let restedUntil = 0;
 
   function set(change: Partial<PitchState>): void {
     const next = { ...state, ...change };
@@ -69,7 +75,7 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
       let fresh = false;
       let heardAt = performance.now();
       const detector = createPitchDetector(ctx.sampleRate, ({ sample, midi, clarity, level }) => {
-        if (performance.now() < deafUntil) return;
+        if (resting || performance.now() < Math.max(deafUntil, restedUntil)) return;
         frames.push({ time: sample / ctx.sampleRate, midi, clarity, level });
         fresh = true;
       });
@@ -113,6 +119,13 @@ export function createPitchListener({ engine }: { engine: Pick<TakeEngine, "unlo
     /** アプリが鳴らす音をスピーカーから拾って光らないように、ms の間だけ聞き流す。光っている高さはそのまま。 */
     ignore(ms: number) {
       deafUntil = performance.now() + ms;
+    },
+    /** 曲を再生している間、高さを拾うのを休む。マイクは開いたままで、やめると少し待ってからまた拾う。 */
+    rest(on: boolean) {
+      if (resting === on) return;
+      resting = on;
+      if (on) set({ live: false });
+      else restedUntil = performance.now() + RESUME_MS;
     },
     /** 出した失敗の説明を消す。 */
     dismiss: () => set({ message: null }),
