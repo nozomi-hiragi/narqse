@@ -1,19 +1,20 @@
 import { useState, type RefObject } from "react";
 import { keyAt, moveKey } from "../core/keys";
-import { KEY_NAMES, SCALE_NAMES, SCALES, STEPS_PER_BAR, type Scale, type SongKey } from "../core/song";
+import { KEY_NAMES, SCALE_NAMES, SCALES, type Scale, type SongKey } from "../core/song";
 import { keyLabel } from "../live/chords";
 import type { Act } from "./App";
 import { blurOnMouse } from "./blur";
 import { SmallDialog } from "./ConfirmDialog";
 import { cellClass, columns, rovingCell, useRovingGrid } from "./grid";
+import { barName, inBar, usePhase } from "./phase";
 import { useChordDrag } from "./useChordDrag";
 
 const labelOf = ({ key, scale }: Pick<SongKey, "key" | "scale">) => keyLabel(KEY_NAMES.indexOf(key), scale === "minor");
 
 /** 「2小節目の5マス目」。小節の頭なら、小節だけ。 */
-function placeName(step: number): string {
-  const inBar = step % STEPS_PER_BAR;
-  return `${Math.floor(step / STEPS_PER_BAR) + 1}小節目${inBar ? `の${inBar + 1}マス目` : ""}`;
+function placeName(step: number, phase: number): string {
+  const at = inBar(step, phase);
+  return `${barName(step, phase)}${at ? `の${at + 1}マス目` : ""}`;
 }
 
 /** キーの行。押したマスにキーが入り、次に入れた所まで続く。 */
@@ -27,6 +28,7 @@ export function KeyRow({ keys, steps, act, open, scrollRef }: {
   const { moving, dragProps } = useChordDrag(scrollRef, open, steps, ({ start, to }) => act("move_key", { start, to }), {
     cells: ".key-cells", chip: ".key-mark",
   });
+  const phase = usePhase();
   // 動かしている間は、離したときの形を見せる
   const shown = moving ? moveKey(keys, moving.start, moving.to) : keys;
   const { cursorCol, onCursor, gridProps } = useRovingGrid(1, steps);
@@ -54,11 +56,11 @@ export function KeyRow({ keys, steps, act, open, scrollRef }: {
               <button
                 key={step}
                 type="button"
-                className={key ? `${cellClass(step)} key-mark` : cellClass(step)}
+                className={key ? `${cellClass(step, phase)} key-mark` : cellClass(step, phase)}
                 data-start={key ? step : undefined}
                 data-lift={moving?.to === step || undefined}
                 aria-haspopup="dialog"
-                aria-label={key ? `${placeName(step)}から ${labelOf(key)} ${SCALE_NAMES[key.scale]}、押すと変える` : `${placeName(step)}でキーを変える`}
+                aria-label={key ? `${placeName(step, phase)}から ${labelOf(key)} ${SCALE_NAMES[key.scale]}、押すと変える` : `${placeName(step, phase)}でキーを変える`}
                 data-hint={key ? "ここからのキーです。押すと変えられ、ドラッグで動かせます。" : "押すと、ここからのキーを変えられます（転調）。コードも一緒に変わります。"}
                 onClick={(event) => { blurOnMouse(event); void press(step); }}
                 {...rovingCell(0, step, cursorCol(0), onCursor)}
@@ -70,7 +72,7 @@ export function KeyRow({ keys, steps, act, open, scrollRef }: {
         </div>
       </div>
       {edited && (
-        <SmallDialog title={`${placeName(edited.start)}からのキー`} onClose={() => setEditing(null)}>
+        <SmallDialog title={`${placeName(edited.start, phase)}からのキー`} onClose={() => setEditing(null)}>
           {(close) => (
             <>
               <p>

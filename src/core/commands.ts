@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { barsAfter, inWholeBars, moveStart, resizePattern, resizeTo } from "./edges";
+import { changeGroup, changeHits } from "./noteGroup";
 import { bassNotes, BASS_STYLES, BASS_STYLE_IDS } from "../presets/bass";
 import { addChordNotes, chordNotes, PROGRESSIONS, PROGRESSION_IDS } from "../presets/chords";
 import { drumPatternRhythm, DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
-import { barsForShinko, findShinko, SHINKO, SHINKO_IDS, shinkoBlocks, shinkoNotes, shinkoSteps } from "../presets/shinko";
+import { barsForShinko, findShinko, SHINKO, SHINKO_IDS, shinkoNotes, shinkoPass, shinkoSteps } from "../presets/shinko";
 import {
   ARRANGEMENT_MAX,
-  BARS_OPTIONS,
+  BARS_MAX,
   DRUM_NAMES,
   DRUM_ROWS_MAX,
   DRUM_SOUNDS,
@@ -23,6 +25,8 @@ import {
   TEMPO_MAX,
   TEMPO_MIN,
   barsSchema,
+  STEPS_MIN,
+  stretch,
   bassSoundSchema,
   trackChordSchema,
   chordBeatSchema,
@@ -50,7 +54,6 @@ import {
   tempoSchema,
   volumeSchema,
   volumeTargetSchema,
-  type Bars,
   type ChordTrack,
   type DrumHits,
   type KitSlot,
@@ -65,13 +68,13 @@ import {
 import {
   EFFECT_PRESETS, EFFECT_PRESET_IDS, SPACE_NAMES, SPACES, amountSchema, balanceSchema, spaceSchema,
 } from "./effects";
-import { cutChords, namedChords } from "./chordLane";
+import { namedChords } from "./chordLane";
 import {
-  CHORD_TRACKS_MAX, chordOnly, layNote, moveNote, notesOf, putTrack, removeTrack, repeatNotes, resequence, tracksOf, type ChordNote,
+  CHORD_TRACKS_MAX, chordOnly, layNote, layPasses, moveNote, notesOf, putTrack, removeTrack, tracksOf, withFrom, type ChordNote,
 } from "./chordTracks";
 import { moveKey, putKey, withMajorRoot } from "./keys";
 import {
-  addDrumRow, applyRhythm, changeDrumRow, countAllHits, countHits, firstSlot, kitSlots, mapHits, removeDrumRow, removeKit, rowForSound,
+  addDrumRow, applyRhythm, changeDrumRow, countAllHits, countHits, firstSlot, kitSlots, removeDrumRow, removeKit, rowForSound,
   setKit, tidyHits,
 } from "./drumRows";
 import { effectSchema, mixTrackSchema, panSchema } from "./mixer";
@@ -129,33 +132,6 @@ function placeNotes(old: readonly Note[], added: readonly Note[]): Note[] {
   let notes = [...old];
   for (const note of added) notes = [...notes.filter((other) => !notesOverlap(other, note)), note];
   return sortNotes(notes);
-}
-
-/** パターンの長さを変える。長くするとき、fill が repeat なら今の中身をくり返して埋める。 */
-function resizePattern(song: Song, bars: Bars, fill: "repeat" | "empty"): Song {
-  if (bars === song.bars) return song;
-  const from = songSteps(song);
-  const to = bars * STEPS_PER_BAR;
-  // 小節数は 2、4、8 なので、長くするときは今の長さの整数倍になる
-  const offsets = fill === "repeat" && to > from ? Array.from({ length: to / from }, (_, i) => i * from) : [0];
-  const resize = (notes: Song["melody"]) =>
-    sortNotes(offsets.flatMap((offset) => notes.map((n) => ({ ...n, start: n.start + offset }))))
-      .filter((n) => n.start < to)
-      .map((n) => ({ ...n, length: Math.min(n.length, to - n.start) }));
-  return resequence({
-    ...song,
-    bars,
-    drums: mapHits(song.drums, (steps) =>
-      offsets.flatMap((offset) => steps.map((step) => step + offset)).filter((step) => step < to),
-    ),
-    // キーが1つなら、のばした所へもそのまま続く
-    keys: (song.keys.length > 1 ? offsets : [0])
-      .flatMap((offset) => song.keys.map((key) => ({ ...key, start: key.start + offset })))
-      .filter((key) => key.start < to),
-    chords: cutChords(offsets.flatMap((offset) => song.chords.map((c) => ({ ...c, start: c.start + offset }))), to),
-    melody: resize(song.melody),
-    bass: resize(song.bass),
-  });
 }
 
 export function createCommands({
@@ -229,7 +205,7 @@ export function createCommands({
     const steps = songSteps(song);
     if (end <= steps) return;
     throw new CommandError(
-      `${name} の位置が曲の長さをはみ出します。今の曲は${song.bars}小節で、使えるステップは0〜${steps - 1}です（音符は start + length が${steps}以下）。長くするには set_bars を使ってください`,
+      `${name} の位置が曲の長さをはみ出します。今の曲は${song.headCut || song.tailCut ? `${steps}ステップ` : `${song.bars}小節`}で、使えるステップは0〜${steps - 1}です（音符は start + length が${steps}以下）。長くするには set_bars を使ってください`,
       "invalid_input",
     );
   }
@@ -313,6 +289,26 @@ export function createCommands({
       },
     ),
     define(
+      "change_notes",
+      "メロディかベースの列（part）で、notes の音符（pitch と、始まりの start で選ぶ）をまとめて変える。up は半音、by はステップ、longer はのばす長さで、形を崩さずに動き、端に当たったらそこで止まる。remove=true なら全部消す。行き先の同じ高さで重なる、選んでいない音符は取り除かれる。undo で1回で戻せる。",
+      z.strictObject({
+        part: notePart,
+        notes: z.array(z.strictObject({ pitch, start: step })).min(1).max(MAX_STEPS * 10).describe("選ぶ音符"),
+        up: z.int().min(-127).max(127).optional().describe("上へ動かす半音の数。下げるなら負"),
+        by: z.int().min(-MAX_STEPS).max(MAX_STEPS).optional().describe("後ろへ動かすステップ数。前なら負"),
+        longer: z.int().min(-MAX_STEPS).max(MAX_STEPS).optional().describe("のばすステップ数。縮めるなら負（1より短くはならない）"),
+        remove: z.boolean().optional().describe("true なら消す"),
+      }),
+      ({ part = "melody", notes, remove, ...change }) => {
+        const keys = new Set(notes.map(({ pitch, start }) => `${pitch}:${start}`));
+        const chosen = (note: Note) => keys.has(`${note.pitch}:${note.start}`);
+        const group = history.getSong()[part].filter(chosen);
+        if (group.length === 0) throw new CommandError("変える音符がありません", "invalid_input");
+        const after = remove ? [] : changeGroup(group, change, songSteps(history.getSong()));
+        return { changed: apply((song) => ({ ...song, [part]: placeNotes(song[part].filter((note) => !chosen(note)), after) })), notes: after };
+      },
+    ),
+    define(
       "move_drum",
       "ドラムの行 row のステップ step に付いている音を、行 toRow のステップ toStep へ動かす。行き先にもう音があれば1つになる。",
       z.strictObject({ row: rowId, step, toRow: rowId, toStep: step }),
@@ -327,6 +323,32 @@ export function createCommands({
             drums[input.toRow] = [...new Set([...(drums[input.toRow] ?? []), input.toStep])].sort((a, b) => a - b);
             return { ...song, drums };
           }),
+        };
+      },
+    ),
+    define(
+      "change_drums",
+      "hits で選んだドラムの音をまとめて動かす。by はステップ、down は下へ動かす行の数で、形を崩さずに動き、端に当たったらそこで止まる。remove=true なら全部消す。行き先にもう音があれば1つになる。undo で1回で戻せる。",
+      z.strictObject({
+        hits: z.array(z.strictObject({ row: rowId, step })).min(1).max(MAX_STEPS * DRUM_ROWS_MAX).describe("選ぶ音"),
+        by: z.int().min(-MAX_STEPS).max(MAX_STEPS).optional().describe("後ろへ動かすステップ数。前なら負"),
+        down: z.int().min(-DRUM_ROWS_MAX).max(DRUM_ROWS_MAX).optional().describe("下へ動かす行の数。上なら負"),
+        remove: z.boolean().optional().describe("true なら消す"),
+      }),
+      ({ hits, remove, ...change }) => {
+        const { drums, drumRows } = history.getSong();
+        const group = hits.filter(({ row, step }) => drums[row]?.includes(step));
+        if (group.length === 0) throw new CommandError("変える音がありません", "invalid_input");
+        const after = remove ? [] : changeHits(group, change, drumRows, songSteps(history.getSong()));
+        return {
+          changed: apply((song) => {
+            const next: Record<string, number[]> = Object.fromEntries(
+              Object.entries(song.drums).map(([id, steps]) => [id, steps.filter((at) => !group.some((hit) => hit.row === id && hit.step === at))]),
+            );
+            for (const { row, step } of after) (next[row] ??= []).push(step);
+            return { ...song, drums: tidyHits(song.drumRows, next) };
+          }),
+          hits: after,
         };
       },
     ),
@@ -573,7 +595,7 @@ export function createCommands({
     ),
     define(
       "set_bars",
-      "選んでいるパターンの長さを 2、4、8小節のどれかに変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符とコードとキーは消え、またぐ音符とコードは曲の終わりで切れる。録音は残る。undo で戻せる。",
+      `選んでいるパターンの長さを1〜${BARS_MAX}小節に変える。長くするとき、fill=repeat（省略時）は今の中身をくり返して埋め、fill=empty は空のまま足す。短くすると、はみ出すドラムと音符とコードとキーは消え、またぐ音符とコードは曲の終わりで切れる。頭か終わりを小節の途中にしてあるとき（move_edge）は、途中から始まる最初の小節も1つと数え、終わりは最後の小節の終わりになる。録音は残る。undo で戻せる。`,
       z.strictObject({
         bars: barsSchema.describe("曲の長さ（小節数）。1小節は16ステップ"),
         fill: z
@@ -581,10 +603,27 @@ export function createCommands({
           .optional()
           .describe("長くするときの埋め方。repeat=今の中身をくり返す（省略時）、empty=空のまま"),
       }),
-      ({ bars, fill = "repeat" }) => ({
-        changed: apply((song) => resizePattern(song, bars, fill)),
-        totalSteps: songSteps(history.getSong()),
+      ({ bars, fill = "repeat" }) => {
+        if (!stretch({ bars, headCut: history.getSong().headCut }, {})) throw new CommandError("曲が短すぎます", "invalid_input");
+        const changed = apply((song) => resizePattern(song, bars, fill));
+        return { changed, totalSteps: songSteps(history.getSong()) };
+      },
+    ),
+    define(
+      "move_edge",
+      `選んでいるパターンの頭（side=start）か終わり（side=end）を、by ステップだけ外へ動かす。負なら内へ動かす。小節の途中でもよい。広げた所は空で、縮めた所の音は消える（終わりをまたぐ音は切れる）。頭を動かすと、中身の位置も同じだけずれる。長さは${STEPS_MIN}ステップから${BARS_MAX}小節まで。undo で戻せる。`,
+      z.strictObject({
+        side: z.enum(["start", "end"]).describe("動かす側。start=曲の頭、end=曲の終わり"),
+        by: z.int().min(-MAX_STEPS).max(MAX_STEPS).describe("外へ動かすステップ数。内へなら負"),
       }),
+      ({ side, by }) => {
+        if (!stretch(history.getSong(), { [side]: by })) {
+          throw new CommandError(`曲の長さは${STEPS_MIN}ステップから${BARS_MAX}小節までです`, "invalid_input");
+        }
+        const changed = apply((song) => (side === "start" ? moveStart(song, by) : resizeTo(song, stretch(song, { end: by })!, "empty")));
+        if (changed && side === "start") transport.shift?.(by);
+        return { changed, totalSteps: songSteps(history.getSong()) };
+      },
     ),
     define(
       "set_melody_sound",
@@ -602,14 +641,14 @@ export function createCommands({
       "apply_drum_pattern",
       `お手本のドラムを曲の長さぶん入れる。今のドラムは置き換わる。同じ音の行が何本もあれば、一番上の行に入る。行（drumRows）にない音は、行が下に足される。undo で戻せる。pattern は ${DRUM_PATTERN_IDS.map((id) => `${id}=${DRUM_PATTERNS[id].name}`).join("、")}。`,
       z.strictObject({ pattern: z.enum(DRUM_PATTERN_IDS).describe("リズムの名前") }),
-      ({ pattern }) => ({ changed: apply((song) => applyRhythm(song, drumPatternRhythm(pattern))) }),
+      ({ pattern }) => ({ changed: apply((song) => inWholeBars(song, (whole) => applyRhythm(whole, drumPatternRhythm(pattern)))) }),
     ),
     define(
       "apply_rhythm",
       "自分で決めたリズムを、曲の長さまでくり返して入れる。今のドラムは置き換わる。rows の同じ音は、曲の同じ音の行へ上から順に入り、足りない行は下に足される。undo で戻せる。",
       z
         .strictObject({
-          bars: z.literal([1, ...BARS_OPTIONS]).describe("リズム1回分の長さ（小節数）"),
+          bars: barsSchema.describe("リズム1回分の長さ（小節数）"),
           rows: z
             .array(z.strictObject({ sound: drumSoundSchema, steps: z.array(stepSchema).max(MAX_STEPS) }))
             .max(DRUM_ROWS_MAX)
@@ -619,7 +658,7 @@ export function createCommands({
           ({ bars, rows }) => rows.every(({ steps }) => steps.every((at) => at < bars * STEPS_PER_BAR)),
           "リズムの長さをはみ出しています",
         ),
-      (rhythm) => ({ changed: apply((song) => applyRhythm(song, rhythm)) }),
+      (rhythm) => ({ changed: apply((song) => inWholeBars(song, (whole) => applyRhythm(whole, rhythm))) }),
     ),
     define(
       "apply_chords",
@@ -632,10 +671,10 @@ export function createCommands({
           .describe("add=今のメロディに足す（省略時。同じ高さで重なる音符は取り除く）、replace=メロディを全部置き換える"),
       }),
       ({ progression, mode = "add" }) => ({
-        changed: apply((song) => {
-          const chords = chordNotes(progression, song.bars);
-          return { ...song, melody: mode === "add" ? addChordNotes(song.melody, chords) : chords };
-        }),
+        changed: apply((song) => inWholeBars(song, (whole) => {
+          const chords = chordNotes(progression, whole.bars);
+          return { ...whole, melody: mode === "add" ? addChordNotes(whole.melody, chords) : chords };
+        })),
       }),
     ),
     define(
@@ -652,19 +691,22 @@ export function createCommands({
       }),
       ({ progression: id, key, to = "melody", mode = "add" }) => {
         const progression = findShinko(id)!;
-        const changed = apply((song) => {
-          const bars = barsForShinko(progression, song.bars);
+        const lay = (song: Song) => putTrack(
+          song,
+          { ...tracksOf(song)[0]!, edited: undefined, from: undefined, name: progression.name, progression: progression.chords.map(chordOnly) },
+          layPasses(shinkoPass(progression), song, songSteps(song)),
+        );
+        const changed = apply((now) => (to === "chords" ? lay : (song: Song) => song)(inWholeBars(now, (song) => {
+          const bars = to === "chords" ? barsAfter(now, (own) => barsForShinko(progression, own)) : barsForShinko(progression, song.bars);
           const resized = resizePattern(song, bars, "repeat");
           const [first, ...later] = resized.keys;
           const moved = key ? withMajorRoot(first!, KEY_NAMES.indexOf(key)) : first!;
           if (to === "chords") {
-            const track = { ...tracksOf(song)[0]!, edited: undefined, name: progression.name, progression: progression.chords.map(chordOnly) };
-            const notes = shinkoBlocks(progression, bars).map(({ start, length }) => ({ start, length }));
-            return putTrack({ ...resized, keys: [moved, ...later] }, track, notes);
+            return { ...resized, keys: [moved, ...later] };
           }
           const chords = shinkoNotes(progression, key ? [moved] : resized.keys, bars);
           return { ...resized, melody: mode === "add" ? addChordNotes(resized.melody, chords) : chords };
-        });
+        })));
         const { bars } = history.getSong();
         return { changed, bars, cut: shinkoSteps(progression) > bars * STEPS_PER_BAR };
       },
@@ -705,7 +747,7 @@ export function createCommands({
     ),
     define(
       "set_chord_track",
-      "コードの段のトラックの進行を決める。track を省略すると、新しいトラックを下に足す（最大6本）。preset（進行のID。apply_progression と同じ）か own（自分の進行）のどちらかを渡す。トラックにはノートを置き、進行のコードが前から順に、くり返しながら付く。ノートの置き方を変えてあれば、置き方は残して、コードだけを替える。そうでなければ、進行の長さどおりに置き直す（入らなければ曲を伸ばす）。undo で戻せる。",
+      "コードの段のトラックの進行を決める。track を省略すると、新しいトラックを下に足す（最大6本）。preset（進行のID。apply_progression と同じ）か own（自分の進行）のどちらかを渡す。トラックにはノートを置き、進行のコードが1小節目から順に、くり返しながら付く（1小節目より前は、進行の終わりからさかのぼる）。ノートの置き方を変えてあれば、置き方は残して、コードだけを替える。そうでなければ、進行の長さどおりに置き直す（入らなければ曲を伸ばす）。undo で戻せる。",
       z
         .strictObject({
           track: trackId.optional(),
@@ -714,7 +756,7 @@ export function createCommands({
             .strictObject({
               name: z.string().min(1).max(30),
               progression: z.array(trackChordSchema).min(1).max(64),
-              bars: z.literal([1, ...BARS_OPTIONS]),
+              bars: barsSchema,
               notes: z.array(z.strictObject({ start: step, length: lengthSchema, style: chordStyleSchema.optional(), beat: chordBeatSchema.optional(), hits: chordHitsSchema.optional(), link: chordLinkSchema.optional() })).min(1),
             })
             .refine(({ bars, notes }) => notes.every((n) => n.start + n.length <= bars * STEPS_PER_BAR), "進行の長さをはみ出しています")
@@ -729,7 +771,7 @@ export function createCommands({
         const shinko = preset && findShinko(preset);
         return {
           changed: apply((song) => {
-            const old = tracks.find((each) => each.id === id);
+            const old = tracksOf(song).find((each) => each.id === id);
             const track: ChordTrack = {
               id: id ?? Math.max(...tracks.map((each) => each.id)) + 1,
               name: shinko ? shinko.name : own!.name,
@@ -739,11 +781,23 @@ export function createCommands({
             };
             const kept = old?.edited ? notesOf(song, old.id) : [];
             if (kept.length > 0) return putTrack(song, { ...track, edited: true }, kept);
-            const bars = shinko ? barsForShinko(shinko, song.bars) : BARS_OPTIONS.find((each) => each >= song.bars && each >= own!.bars)!;
-            const notes: ChordNote[] = shinko ? shinkoBlocks(shinko, bars).map(({ start, length }) => ({ start, length })) : repeatNotes(own!, bars);
-            return putTrack(resizePattern(song, bars, "repeat"), track, notes);
+            const bars = barsAfter(song, (each) => (shinko ? barsForShinko(shinko, each) : Math.max(each, own!.bars)));
+            const once = shinko ? shinkoPass(shinko) : { steps: own!.bars * STEPS_PER_BAR, notes: own!.notes };
+            const resized = inWholeBars(song, (whole) => resizePattern(whole, bars, "repeat"));
+            return putTrack(resized, track, layPasses(once, resized, songSteps(resized)));
           }),
         };
+      },
+    ),
+    define(
+      "set_chord_start",
+      "コードの段のトラックで、1小節目の最初のノートに、進行の何番目のコードを付けるかを決める。後ろはそこから順に、1小節目より前のノートは逆にさかのぼって付く。undo で戻せる。",
+      z.strictObject({ track: trackId, from: z.int().min(1).max(64).describe("進行の何番目か（1から）。進行の長さを超える番号は使えない") }),
+      ({ track, from }) => {
+        checkTrack(track);
+        const count = trackOf(history.getSong(), track).progression.length;
+        if (from > count) throw new CommandError(`この進行のコードは${count}個です`, "invalid_input");
+        return { changed: apply((song) => putTrack(song, withFrom(trackOf(song, track), from), notesOf(song, track))) };
       },
     ),
     define(
@@ -784,7 +838,7 @@ export function createCommands({
     ),
     define(
       "add_chord_note",
-      "コードの段のトラックにノートを置く。コードは、前から数えた順番で進行から決まるので、間に足すと後ろのコードが1つずつずれる。重なったノートは、重ならない所だけが残る。",
+      "コードの段のトラックにノートを置く。コードは、1小節目から数えた順番で進行から決まるので、間に足すと後ろのコードが1つずつずれる。重なったノートは、重ならない所だけが残る。",
       z.strictObject({ track: trackId, start: step, length: lengthSchema.describe("長さのステップ数") }),
       ({ track, ...note }) => editNotes("add_chord_note", track, note, (notes) => layNote(notes, note)),
     ),
@@ -848,7 +902,7 @@ export function createCommands({
         style: z.enum(BASS_STYLE_IDS).describe("ベースの弾き方"),
       }),
       ({ progression, style }) => ({
-        changed: apply((song) => ({ ...song, bass: bassNotes(progression, style, song.bars) })),
+        changed: apply((song) => inWholeBars(song, (whole) => ({ ...whole, bass: bassNotes(progression, style, whole.bars) }))),
       }),
     ),
     define(

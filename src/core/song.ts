@@ -8,10 +8,12 @@ export const STEPS_PER_BEAT = 4;
 export const BEATS_PER_BAR = 4;
 export const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR;
 /** 曲の長さ（小節数）として選べる値。 */
+/** お手本を入れるときなどに、のばす先の長さ。曲の長さは1〜BARS_MAX小節で自由に決められる。 */
 export const BARS_OPTIONS = [2, 4, 8] as const;
+export const BARS_MAX = 16;
 export const DEFAULT_BARS = 2;
 /** 一番長い曲のステップ数。今の曲のステップ数は songSteps で調べる。 */
-export const MAX_STEPS = 8 * STEPS_PER_BAR;
+export const MAX_STEPS = BARS_MAX * STEPS_PER_BAR;
 
 export const TEMPO_MIN = 40;
 export const TEMPO_MAX = 240;
@@ -70,7 +72,7 @@ export type PitchedPart = (typeof PITCHED_PARTS)[number];
 /** ベースの列で選べる音色。 */
 export const BASS_SOUNDS = ["bass", "synthbass"] as const satisfies readonly (typeof MELODY_SOUNDS)[number][];
 
-export const barsSchema = z.literal(BARS_OPTIONS);
+export const barsSchema = z.int().min(1).max(BARS_MAX);
 export const melodySoundSchema = z.enum(MELODY_SOUNDS);
 export const bassSoundSchema = z.enum(BASS_SOUNDS);
 export const notePartSchema = z.enum(NOTE_PARTS);
@@ -148,6 +150,8 @@ export const chordTrackSchema = z.strictObject({
   id: trackIdSchema,
   name: z.string().max(30),
   progression: z.array(trackChordSchema).max(64).readonly(),
+  /** 1小節目の最初のノートに付ける、進行の何番目か。省略すると1番目。 */
+  from: z.int().min(1).max(64).optional(),
   /** ノートの置き方を変えたか。変えていれば、進行を選び直しても置き方を残す。 */
   edited: z.boolean().optional(),
   /** 弾き方。省略すると伸ばす。 */
@@ -215,11 +219,13 @@ export const ARRANGEMENT_MAX = 32;
 /** 録音の情報。音の本体は大きいので曲には入れず、id で IndexedDB に置く。 */
 export const recordingSchema = z.strictObject({
   id: z.string().min(1).max(100),
-  durationSec: z.number().positive().max(60),
+  durationSec: z.number().positive().max(100),
   /** 録ったときのテンポ。 */
   tempo: tempoSchema,
   /** 録ったときのパターン。パターンがなかった版の録音には無く、Aを指す。 */
   pattern: patternIdSchema.optional(),
+  /** 録音が始まるステップ。録ったあとで曲の頭を動かすと変わる。省略すると0。負の数なら、頭が切れている。 */
+  start: z.int().optional(),
 });
 export const DEFAULT_RECORDING_VOLUME = 80;
 /** ベースは耳に大きく届くので、ドラムとそろう大きさにする。 */
@@ -242,19 +248,53 @@ export type SongKey = Readonly<z.infer<typeof songKeySchema>>;
 export type ChordBlock = Readonly<z.infer<typeof chordBlockSchema>>;
 export type Note = Readonly<z.infer<typeof noteSchema>>;
 
+/** 曲の頭と終わりをマス単位で決めるための、はじめの小節の頭と、最後の小節の終わりから切るステップ数。省略すると0。 */
+const cutSchema = z.int().min(1).max(STEPS_PER_BAR - 1).optional();
+export interface Length {
+  readonly bars: number;
+  readonly headCut?: number | undefined;
+  readonly tailCut?: number | undefined;
+  /** 最初の小節の番号。頭を動かしても1小節目の場所が変わらないように、増減した分だけずれる。1小節目より前は0以下。 */
+  readonly firstBar?: number | undefined;
+}
+/** 番号のない短い小節は、1小節目の手前とみなす。 */
+const defaultFirstBar = (headCut: number | undefined) => (headCut ? 0 : 1);
+/** 曲の頭が、1小節目の頭から数えて何ステップ目か。手前なら負。 */
+export const startPhase = ({ headCut, firstBar = defaultFirstBar(headCut) }: Pick<Length, "headCut" | "firstBar">): number => (firstBar - 1) * STEPS_PER_BAR + (headCut ?? 0);
+/** 一番短い曲のステップ数。 */
+export const STEPS_MIN = STEPS_PER_BEAT;
+/** パターンのステップ数。 */
+export const patternSteps = ({ bars, headCut = 0, tailCut = 0 }: Length): number => bars * STEPS_PER_BAR - headCut - tailCut;
+
+/** 頭と終わりを、それぞれステップ数だけ外へ広げる（負なら縮める）。長すぎるか短すぎれば null。 */
+export function stretch(length: Length, { start = 0, end = 0 }: { start?: number; end?: number }): Length | null {
+  const side = (cut: number, by: number) => {
+    const bars = Math.ceil((by - cut) / STEPS_PER_BAR);
+    return { bars, cut: bars * STEPS_PER_BAR + cut - by };
+  };
+  const head = side(length.headCut ?? 0, start);
+  const tail = side(length.tailCut ?? 0, end);
+  const bars = length.bars + head.bars + tail.bars;
+  const headCut = head.cut || undefined;
+  const firstBar = (length.firstBar ?? defaultFirstBar(length.headCut)) - head.bars;
+  const next = { bars, headCut, tailCut: tail.cut || undefined, firstBar: firstBar === defaultFirstBar(headCut) ? undefined : firstBar };
+  return bars >= 1 && bars <= BARS_MAX && patternSteps(next) >= STEPS_MIN ? next : null;
+}
+
 /** パターンの中身が、長さに収まっているか。 */
-function fitsBars(p: {
-  bars: number;
+function fitsBars(p: Length & {
   drums: DrumHits;
   keys: readonly SongKey[];
   chords: readonly ChordBlock[];
   melody: readonly Note[];
   bass: readonly Note[];
 }): boolean {
+  const total = patternSteps(p);
   return (
-    Object.values(p.drums).every((steps) => steps.every((step) => step < p.bars * STEPS_PER_BAR)) &&
-    p.keys.every(({ start }) => start < p.bars * STEPS_PER_BAR) &&
-    [...p.chords, ...p.melody, ...p.bass].every((n) => n.start + n.length <= p.bars * STEPS_PER_BAR)
+    total >= STEPS_MIN &&
+    Object.values(p.drums).every((steps) => steps.every((step) => step < total)) &&
+    p.keys.every(({ start }) => start < total) &&
+    [...p.chords, ...p.melody, ...p.bass].every((n) => n.start + n.length <= total)
   );
 }
 
@@ -263,6 +303,9 @@ export const patternSchema = z
     id: patternIdSchema,
     name: z.string().max(PATTERN_NAME_MAX),
     bars: barsSchema,
+    headCut: cutSchema,
+    tailCut: cutSchema,
+    firstBar: z.int().min(-BARS_MAX * 100).max(BARS_MAX * 100).optional(),
     drums: drumHitsSchema,
     keys: keysSchema,
     chords: z.array(chordBlockSchema).readonly(),
@@ -280,6 +323,9 @@ export const songSchema = z
   .strictObject({
     version: z.literal(1),
     bars: barsSchema,
+    headCut: cutSchema,
+    tailCut: cutSchema,
+    firstBar: z.int().min(-BARS_MAX * 100).max(BARS_MAX * 100).optional(),
     tempo: tempoSchema,
     volumes: z.strictObject({
       master: volumeSchema,
@@ -450,7 +496,7 @@ export function pitchName(pitch: Pitch): string {
 }
 
 export function songSteps(song: Song): number {
-  return song.bars * STEPS_PER_BAR;
+  return patternSteps(song);
 }
 
 export function notesOverlap(a: Note, b: Note): boolean {

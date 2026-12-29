@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { PITCHES, pitchMidi, pitchName, solfege, STEPS_PER_BAR, type Note } from "../core/song";
+import { barName, inBar, usePhase } from "./phase";
 import type { Candidate } from "../hum/model";
 
 const LOWEST = pitchMidi(PITCHES[0]!);
@@ -14,6 +15,7 @@ export function HumRoll({ candidates, existing, totalSteps, selected, onSelect }
   selected: number | null;
   onSelect(candidate: Candidate): void;
 }) {
+  const phase = usePhase();
   const rollRef = useRef<HTMLDivElement>(null);
   const numbers = candidates.map((note) => pitchMidi(note.pitch));
   const min = numbers.length ? Math.min(...numbers) : 60;
@@ -49,6 +51,8 @@ export function HumRoll({ candidates, existing, totalSteps, selected, onSelect }
           minWidth: `calc(${totalSteps} * 12px)`,
           // 小節の線
           backgroundSize: `${(STEPS_PER_BAR / totalSteps) * 100}% 100%`,
+          // 背景の位置の％は、余った幅に対する割合
+          backgroundPositionX: totalSteps === STEPS_PER_BAR ? 0 : `${(-inBar(0, phase) / (totalSteps - STEPS_PER_BAR)) * 100}%`,
         }}
       >
         {existing.filter(inRange).map((note) => (
@@ -60,7 +64,7 @@ export function HumRoll({ candidates, existing, totalSteps, selected, onSelect }
             type="button"
             style={style(note)}
             aria-pressed={selected === note.id}
-            aria-label={`${pitchName(note.pitch)} ${Math.floor(note.start / STEPS_PER_BAR) + 1}小節目`}
+            aria-label={`${pitchName(note.pitch)} ${barName(note.start, phase)}`}
             onClick={() => onSelect(note)}
           />
         ))}

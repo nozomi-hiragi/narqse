@@ -4,8 +4,8 @@ import { PATTERN_IDS, type Pattern, type PatternId, type Song } from "./song";
 import type { PlayMode } from "./types";
 
 export function selectedPattern(song: Song): Pattern {
-  const { patternId: id, patternName: name, bars, drums, keys, chords, chordTracks, melody, bass } = song;
-  return { id, name, bars, drums, keys, chords, chordTracks, melody, bass };
+  const { patternId: id, patternName: name, bars, headCut, tailCut, firstBar, drums, keys, chords, chordTracks, melody, bass } = song;
+  return { id, name, bars, headCut, tailCut, firstBar, drums, keys, chords, chordTracks, melody, bass };
 }
 
 const byId = (a: Pattern, b: Pattern) => a.id.localeCompare(b.id);
@@ -34,10 +34,13 @@ export function effectiveMode(mode: PlayMode, song: Song): PlayMode {
 
 /** patterns を曲に入れ、id を選ぶ。 */
 function place(song: Song, patterns: readonly Pattern[], id: PatternId): Song {
-  const { name, bars, drums, keys, chords, chordTracks, melody, bass } = patterns.find((p) => p.id === id)!;
+  const { name, bars, headCut, tailCut, firstBar, drums, keys, chords, chordTracks, melody, bass } = patterns.find((p) => p.id === id)!;
   return {
     ...song,
     bars,
+    headCut,
+    tailCut,
+    firstBar,
     drums,
     keys,
     chords,
@@ -60,7 +63,7 @@ export function addPattern(song: Song, copy: boolean, name = ""): Song {
   const id = PATTERN_IDS.find((candidate) => !hasPattern(song, candidate));
   if (!id) return song;
   const source = selectedPattern(song);
-  const added = copy ? { ...source, id, name } : { id, name, bars: source.bars, drums: {}, keys: source.keys, chords: [], melody: [], bass: [] };
+  const added = copy ? { ...source, id, name } : { id, name, bars: source.bars, headCut: source.headCut, tailCut: source.tailCut, firstBar: source.firstBar, drums: {}, keys: source.keys, chords: [], melody: [], bass: [] };
   return place(song, [...allPatterns(song), added], id);
 }
 

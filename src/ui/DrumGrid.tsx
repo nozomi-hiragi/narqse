@@ -1,18 +1,21 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { countHits, drumRowNames, kitOfRow, kitSlots } from "../core/drumRows";
 import {
   DRUM_KIT_NAMES, DRUM_ROWS_MAX, DRUM_SHORT_NAMES, DRUMS_BY_ROLE, songSteps, type DrumKit, type DrumRow, type DrumSound, type Song,
 } from "../core/song";
+import { changeHits, type Hit } from "../core/noteGroup";
 import type { Engine } from "../core/types";
 import type { Act } from "./App";
 import { ConfirmDialog, SmallDialog } from "./ConfirmDialog";
 import { DrumKitSlots } from "./DrumKitSelect";
 import { Fold, useLabelWidth } from "./Fold";
 import {
-  Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, sheetStyle, stepName, useRovingGrid, useSyncedScroll,
+  Playhead, Ruler, VolumeSlider, cellClass, columns, rovingCell, Sheet, stepName, useRovingGrid, useSyncedScroll,
 } from "./grid";
+import { usePhase } from "./phase";
 import { RhythmSelect } from "./RhythmSelect";
-import { useDrumDrag } from "./useDrumDrag";
+import { hitKey, noteSelection, selectedHits, useSelectedHits } from "./noteSelection";
+import { useDrumDrag, type DrumBox, type DrumPlace } from "./useDrumDrag";
 import "./drum-grid.css";
 
 /** 役割ごとに分けた、音の選択肢。 */
@@ -33,18 +36,22 @@ interface RowActions {
 }
 
 /** 中身が変わった行だけを描き直す。pattern は、付いているステップが"1"の文字列。kits は "番号:キット" を並べた文字列。 */
-const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pattern, removable, cursorCol, onCursor, actions }: {
+const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pattern, chosen, removable, cursorCol, onCursor, actions }: {
   row: DrumRow;
   index: number;
   name: string;
   kit: DrumKit;
   kits: string;
   pattern: string;
+  /** 選んでいるステップを並べたもの。 */
+  chosen: string;
   removable: boolean;
   cursorCol: number;
   onCursor(row: number, col: number): void;
   actions: RowActions;
 }) {
+  const phase = usePhase();
+  const picked = new Set(chosen ? chosen.split(",").map(Number) : []);
   const slots = kits.split(",").map((text) => text.split(":") as [string, DrumKit]);
   return (
     <div className="row">
@@ -80,9 +87,10 @@ const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pat
           <button
             key={step}
             type="button"
-            className={cellClass(step)}
-            aria-label={`${name} ${stepName(step)}`}
+            className={cellClass(step, phase)}
+            aria-label={`${name} ${stepName(step, phase)}`}
             aria-pressed={mark === "1"}
+            data-chosen={picked.has(step) || undefined}
             onClick={() => actions.toggle(row, kit, step, mark !== "1")}
             {...rovingCell(index, step, cursorCol, onCursor)}
           />
@@ -92,13 +100,15 @@ const DrumRowView = memo(function DrumRowView({ row, index, name, kit, kits, pat
   );
 });
 
-export function DrumGrid({ song, open, engine, playing, act }: {
+export function DrumGrid({ song, open, engine, playing, act, songKey }: {
   song: Song;
   /** 段が開いているか。閉じている間は、細く見せるだけ。 */
   open: boolean;
   engine: Engine;
   playing: boolean;
   act: Act;
+  /** 曲やパターンが替わると変わる値。 */
+  songKey: string;
 }) {
   const steps = songSteps(song);
   const scrollRef = useSyncedScroll();
@@ -142,14 +152,62 @@ export function DrumGrid({ song, open, engine, playing, act }: {
     },
   }));
 
-  const dragProps = useDrumDrag(scrollRef, open, (from, to) => {
-    const row = rows[from.row];
-    const toRow = rows[to.row];
-    if (!row || !toRow) return;
-    void act("move_drum", { row: row.id, step: from.step, toRow: toRow.id, toStep: to.step }).then((done) => {
-      if (done) listen(toRow, kitOfRow(songRef.current, toRow));
-    });
+  const chosen = useSelectedHits(song.drums);
+  const [box, setBox] = useState<DrumBox | null>(null);
+  const hitAt = ({ row, step }: DrumPlace): Hit => ({ row: rows[row]!.id, step });
+  const select = (hits: readonly Hit[]) => noteSelection.setKeys("drums", hits.map(hitKey));
+  const dragProps = useDrumDrag(scrollRef, {
+    open,
+    chosen: chosen.map(({ row, step }) => ({ row: rows.findIndex(({ id }) => id === row), step })),
+    toggle(place) {
+      const hit = place && hitAt(place);
+      const now = selectedHits(songRef.current.drums);
+      const rest = hit ? now.filter((each) => hitKey(each) !== hitKey(hit)) : [];
+      select(hit && rest.length === now.length ? [...now, hit] : rest);
+    },
+    choose(places) {
+      // ほかの段の選択は、ここで選んだときだけ外す
+      if (places.length > 0 || noteSelection.get().part === "drums") select(places.map(hitAt));
+    },
+    box: setBox,
+    drop(from, to) {
+      const row = rows[from.row];
+      const toRow = rows[to.row];
+      if (!row || !toRow) return;
+      select([]);
+      void act("move_drum", { row: row.id, step: from.step, toRow: toRow.id, toStep: to.step }).then((done) => {
+        if (done) listen(toRow, kitOfRow(songRef.current, toRow));
+      });
+    },
+    dropAll({ step: by, row: down }) {
+      const hits = selectedHits(songRef.current.drums);
+      select(changeHits(hits, { by, down }, rows, steps));
+      void act("change_drums", { hits, by, down });
+    },
   });
+
+  // 段を閉じたときと、曲やパターンが替わったときは、選択をやめる
+  useEffect(() => () => {
+    if (noteSelection.get().part === "drums") select([]);
+  }, [open, songKey]);
+  const choosing = chosen.length > 0;
+  useEffect(() => {
+    if (!choosing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.metaKey || event.ctrlKey || event.altKey || target?.closest("input, select, textarea, dialog, [contenteditable]")) return;
+      const removing = event.key === "Delete" || event.key === "Backspace";
+      if (!removing && event.key !== "Escape") return;
+      // 弾くキーなど、ほかの割り当てには渡さない
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const hits = selectedHits(songRef.current.drums);
+      noteSelection.setKeys("drums", []);
+      if (removing && hits.length > 0) void act("change_drums", { hits, remove: true });
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [choosing, act]);
 
   const add = async (sound: string) => {
     added.current = true;
@@ -167,12 +225,13 @@ export function DrumGrid({ song, open, engine, playing, act }: {
         tools={<>
           <RhythmSelect song={song} act={act} />
           <DrumKitSlots song={song} engine={engine} act={act} />
+          <span className="hint" title="Shiftを押しながらドラッグすると四角で囲んで選べ、選んだ音はまとめて動かしたり、Deleteで消したりできます。Shiftを押しながら音を押すと、1つずつ足したり外したりできます。"><span className="for-mouse">Shiftとドラッグで囲んで選択。</span></span>
         </>}
         volume={<VolumeSlider label="ドラムの音量" target="drums" value={song.volumes.drums} act={act} />}
       >
         <div className="scroll" ref={scrollRef}>
-          <div className="sheet" style={sheetStyle(steps)}>
-            <Ruler steps={steps} engine={engine} playing={playing} />
+          <Sheet steps={steps}>
+            <Ruler steps={steps} engine={engine} playing={playing} act={act} />
             <div
               className="body"
               role="group"
@@ -198,6 +257,7 @@ export function DrumGrid({ song, open, engine, playing, act }: {
                     kit={kitOfRow(song, row)}
                     kits={kits}
                     pattern={Array.from({ length: steps }, (_, step) => (on.has(step) ? "1" : "0")).join("")}
+                    chosen={chosen.filter((hit) => hit.row === row.id).map(({ step }) => step).join()}
                     removable={rows.length > 1}
                     cursorCol={cursorCol(index)}
                     onCursor={onCursor}
@@ -205,9 +265,10 @@ export function DrumGrid({ song, open, engine, playing, act }: {
                   />
                 );
               })}
+              {box && <div className="note-box" aria-hidden="true" style={box} />}
               <Playhead engine={engine} playing={playing} steps={steps} />
             </div>
-          </div>
+          </Sheet>
         </div>
         <div className="fold-foot">
           <select

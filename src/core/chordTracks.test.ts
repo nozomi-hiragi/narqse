@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { strikesOf } from "./chordBeats";
 import { chordLaneNotes, laneLinks } from "./chordLane";
-import { notesOf, onceNotes, repeatNotes, tracksOf } from "./chordTracks";
+import { anchorChords, fromOf, notesOf, onceNotes, repeatNotes, savedPass, tracksOf } from "./chordTracks";
 import { callCommand, createCommands } from "./commands";
 import { createHistory } from "./history";
 import { CHORD_LINKS, CHORD_STYLES, EXAMPLE_SONG, songSchema, type ChordLink, type Song } from "./song";
@@ -38,6 +38,49 @@ describe("コードのトラック", () => {
     expect(tracksOf(history.getSong())).toHaveLength(2);
     await call("remove_chord_track", { track: 1 });
     expect(history.getSong().chords).toEqual(before);
+  });
+
+  it("進行の頭は1小節目で、その前は終わりのコードからさかのぼる", async () => {
+    const { history, call, degrees } = await setup();
+    await call("move_edge", { side: "start", by: 32 });
+    expect(degrees()).toEqual(["32:4", "48:5", "64:3", "80:6"]);
+    await call("add_chord_note", { track: 0, start: 16, length: 16 });
+    expect(degrees()).toEqual(["16:6", "32:4", "48:5", "64:3", "80:6"]);
+    await call("add_chord_note", { track: 0, start: 0, length: 16 });
+    expect(degrees()).toEqual(["0:3", "16:6", "32:4", "48:5", "64:3", "80:6"]);
+    const song = history.getSong();
+    expect(songSchema.parse(song)).toEqual(song);
+    expect(anchorChords(song)).toEqual(song);
+    // 1小節目より前を消しても、番号は進まない
+    await call("move_edge", { side: "start", by: -16 });
+    expect(degrees()).toEqual(["0:6", "16:4", "32:5", "48:3", "64:6"]);
+    expect(fromOf(tracksOf(history.getSong())[0]!)).toBe(1);
+  });
+
+  it("何番目から始めるかを選べて、頭を切ると残ったコードに合わせて進む", async () => {
+    const { history, call, degrees } = await setup();
+    await call("set_chord_start", { track: 0, from: 3 });
+    expect(degrees()).toEqual(["0:3", "16:6", "32:4", "48:5"]);
+    expect(savedPass(history.getSong(), tracksOf(history.getSong())[0]!).progression.map(({ degree }) => degree)).toEqual([3, 6, 4, 5]);
+    await call("move_edge", { side: "start", by: -16 });
+    expect(degrees()).toEqual(["0:6", "16:4", "32:5"]);
+    expect(fromOf(tracksOf(history.getSong())[0]!)).toBe(4);
+    await call("set_chord_start", { track: 0, from: 1 });
+    expect(degrees()).toEqual(["0:4", "16:5", "32:3"]);
+    await expect(call("set_chord_start", { track: 0, from: 5 })).rejects.toThrow();
+  });
+
+  it("1小節目より前がある曲に進行を入れても、1小節目が進行の頭になる", async () => {
+    const { history, call, degrees } = await setup();
+    await call("move_edge", { side: "start", by: 19 });
+    await call("set_chord_track", { track: 0, own: OWN });
+    expect(degrees()).toEqual(["0:3", "3:6", "19:4", "35:5", "51:3", "67:6"]);
+    expect(history.getSong().chords.map(({ length }) => length)).toEqual([3, 16, 16, 16, 16, 16]);
+    expect(songSchema.parse(history.getSong())).toEqual(history.getSong());
+    const saved = savedPass(history.getSong(), tracksOf(history.getSong())[0]!);
+    expect(saved).toMatchObject({ bars: 1, notes: [{ start: 0, length: 16 }] });
+    await call("apply_progression", { progression: "p4536", to: "chords" });
+    expect(degrees().slice(0, 4)).toEqual(["0:3", "3:6", "19:4", "35:5"]);
   });
 
   it("くり返しのノートは、1回分にしてまた戻せる", () => {

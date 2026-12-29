@@ -31,6 +31,8 @@ export interface Transport {
   play(mode?: PlayMode): Promise<void>;
   /** stay なら、次の再生を今聞こえている所から始める。省くと、鳴らし始めた所に戻る。 */
   stop(options?: { stay?: boolean }): void;
+  /** 開いているパターンの頭に steps だけ足した（負なら消した）ときに、棒を同じ中身の所に残す。 */
+  shift?(steps: number): void;
 }
 
 /** ベンダーでずらせる高さの上限（半音）。 */

@@ -1,6 +1,6 @@
 .panel.chords { --accent: var(--chord); }
-.chords:not([data-mini]) { --row-h: 36px; }
-.chords .body > .key-row { height: calc(var(--row-h) * 5 / 6); }
+.chords:not([data-mini]) { --row-h: 44px; }
+.chords .body > .key-row { height: calc(var(--row-h) * 15 / 22); }
 .chords .key-row .cell { background: color-mix(in srgb, var(--key) 14%, var(--panel)); }
 .chords .key-row .cell.key-mark { padding: 0; overflow: visible; border-radius: 4px; background: var(--key); color: var(--on-accent); font-size: 12px; font-weight: bold; text-align: center; white-space: nowrap; }
 .chords .chord-chip, .chords .chord-empty { box-sizing: border-box; min-width: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-align: left; }
@@ -16,6 +16,8 @@
 .chords .chord-cells { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chords .chord-chip { position: absolute; top: 1px; bottom: 1px; z-index: 1; min-height: 0; border-radius: 5px; box-shadow: 0 0 0 1px var(--panel); }
 .chords:not([data-mini]) .chord-chip { cursor: grab; }
+/* 刻みがあるときは、コードの名前を上、刻みを下に分ける */
+.chords:not([data-mini]) .chord-chip[data-hits] { display: flex; align-items: flex-start; padding-top: 2px; font-size: 13px; line-height: 16px; }
 /* 右の端。つかむと長さが変わる */
 .chords .chord-grip { position: absolute; top: 0; right: 0; bottom: 0; width: min(10px, 40%); cursor: ew-resize; border-right: 3px solid rgb(0 0 0 / 0.35); }
 @media (pointer: coarse) { .chords .chord-grip { width: min(20px, 45%); } }
@@ -23,12 +25,15 @@
 .chords .chord-empty select, .chords .chord-track-name select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .chords[data-mini] .chord-empty { font-size: 0; }
 .chords :is(.chord-empty, .chord-track-name):has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
-.chords .chord-track-name { position: relative; max-width: 8.5em; }
+.chords .chord-track-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.chords .chord-track-name { position: relative; max-width: 8.5em; line-height: 16px; }
 .chords .chord-track-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chords .chord-track-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .panel.chords .chord-track-remove { margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 20px; }
 .panel.chords .chord-track-remove:hover { color: var(--text); }
-.panel.chords .chord-style { min-height: 0; height: 22px; max-width: 8em; padding: 0 2px; font-size: 11px; }
+.panel.chords .chord-style { min-height: 0; height: 20px; max-width: 8em; padding: 0 2px; font-size: 11px; }
+.chords .chord-track-picks { display: flex; gap: 3px; }
+.panel.chords .chord-from { width: 3.6em; }
 .chords[data-mini] .chord-style { display: none; }
 .panel.chords .chord-notes-head .chord-style { max-width: 12em; }
 .chords .chord-hit { position: absolute; height: 2px; border-radius: 1px; background: currentColor; opacity: 0.8; pointer-events: none; }
@@ -55,7 +60,7 @@
 .chords .chord-notes-head span { color: var(--muted); font-size: 12px; }
 .panel.chords .chord-notes-head button { padding: 2px 8px; font-size: 12px; }
 /* コードの境目のつなぎ */
-.chords .chord-link { position: absolute; bottom: 1px; z-index: 3; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--beat); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 10px; line-height: 1; transform: translateX(-50%); }
+.chords .chord-link { position: absolute; bottom: 1px; z-index: 2; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--beat); border-radius: 50%; background: var(--panel); color: var(--text); font-size: 10px; line-height: 1; transform: translateX(-50%); }
 .chords .chord-link[data-last] { transform: translateX(-100%); }
 .chords .chord-link[data-kind] { border-color: var(--text); background: var(--text); color: var(--panel); font-weight: bold; }
 .chords .chord-link select { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); min-height: 0; padding: 0; opacity: 0; cursor: pointer; }

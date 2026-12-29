@@ -1,3 +1,4 @@
+import { anchorChords } from "../core/chordTracks";
 import { EXAMPLE_SONG, fillMissingSongFields, songSchema, type Song } from "../core/song";
 import type { Autosave, History, SaveStatus } from "../core/types";
 
@@ -26,7 +27,7 @@ export function defaultStorage(): SongStorage | null {
 export function parseSong(raw: string): Song | null {
   try {
     const result = songSchema.safeParse(fillMissingSongFields(JSON.parse(raw)));
-    return result.success ? result.data : null;
+    return result.success ? anchorChords(result.data) : null;
   } catch {
     return null;
   }

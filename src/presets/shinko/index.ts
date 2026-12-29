@@ -124,7 +124,8 @@ export function shinkoSlots({ chords }: Shinko, keyRoot: number): ShinkoSlot[] {
 /** 進行を入れたあとのパターンの長さ。1回ぶんが入らなければ、入る長さ（最大8小節）まで伸ばす。 */
 export function barsForShinko(progression: Shinko, bars: Bars): Bars {
   const steps = shinkoSteps(progression);
-  return BARS_OPTIONS.find((each) => each >= bars && each * STEPS_PER_BAR >= steps) ?? BARS_OPTIONS.at(-1)!;
+  if (bars * STEPS_PER_BAR >= steps) return bars;
+  return BARS_OPTIONS.find((each) => each >= bars && each * STEPS_PER_BAR >= steps) ?? Math.max(bars, BARS_OPTIONS.at(-1)!);
 }
 
 /** パターンの長さぶんの、コードの段の中身。余る分は頭からくり返し、はみ出す分は切る。 */
@@ -145,7 +146,18 @@ export function shinkoBlocks(progression: Shinko, bars: number): ChordBlock[] {
   return blocks;
 }
 
+/** 進行の1回分の、ノートの置き方。 */
+export function shinkoPass(progression: Shinko): { steps: number; notes: { start: number; length: number }[] } {
+  let at = 0;
+  const notes = progression.chords.map((each) => {
+    const length = chordSteps(each);
+    at += length;
+    return { start: at - length, length };
+  });
+  return { steps: at, notes };
+}
+
 /** パターンの長さぶんの和音を、その場所のキーで音符にする。 */
 export function shinkoNotes(progression: Shinko, keys: readonly SongKey[], bars: number): Note[] {
-  return sortNotes(chordLaneNotes({ keys, chords: shinkoBlocks(progression, bars), bars: BARS_OPTIONS.find((each) => each >= bars) ?? BARS_OPTIONS.at(-1)! }));
+  return sortNotes(chordLaneNotes({ keys, chords: shinkoBlocks(progression, bars), bars }));
 }

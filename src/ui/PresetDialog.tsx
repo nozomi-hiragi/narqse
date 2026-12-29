@@ -5,6 +5,7 @@ import { PROGRESSIONS, PROGRESSION_IDS, type ProgressionId } from "../presets/ch
 import { DRUM_PATTERNS, DRUM_PATTERN_IDS } from "../presets/drums";
 import type { Engine } from "../core/types";
 import { SHINKO } from "../presets/shinko";
+import { lengthName } from "./phase";
 import type { Act } from "./App";
 import { ProgressionDialog } from "./ProgressionDialog";
 import { useUiAction } from "./uiActions";
@@ -46,7 +47,7 @@ export function PresetDialog({ song, engine, playing, canUndo, act }: Props) {
         <button type="button" onClick={() => dialogRef.current?.close()}>閉じる</button>
       </div>
       <div className="presets-body">
-        <p>押すと、今の曲の長さ（{song.bars}小節）ぶん入ります。</p>
+        <p>押すと、今の曲の長さ（{lengthName(song)}）ぶん入ります。</p>
 
         <h3>ドラムのリズム</h3>
         <p>今のドラムは置き換わります。</p>
