@@ -10,6 +10,11 @@ export function preventGestures(): () => void {
   };
 }
 
+/** iPhoneとiPadで、ピンチの拡大を止める。Macのトラックパッドでの拡大は止めない。 */
+export function preventPinchZoom(): void {
+  if (navigator.maxTouchPoints > 0) document.addEventListener("gesturestart", (event) => event.preventDefault());
+}
+
 /** 画面が暗くならないようにする。画面を離れると切れるので、戻ったら keep を呼び直す。 */
 export function createScreenLock() {
   let lock: WakeLockSentinel | null = null;
